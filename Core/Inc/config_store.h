@@ -1,0 +1,95 @@
+/*
+ * config_store.h
+ *
+ * Persistent configuration storage backing CANDispatch_onFlashStoreRequested/
+ * onFlashLoadRequested (can_dispatch.h), per this session's task brief item 6.
+ *
+ * Storage location: the last 2KB page (page 63, 0x0801F800-0x0801FFFF) of this MCU's 128KB
+ * single-bank flash, address/page choice adopted from reference/BHL_Recoil/motor_controller.h's
+ * FLASH_CONFIG_ADDRESS/FLASH_CONFIG_PAGE -- reused as-is because it's a flash-geometry fact (last
+ * page of a 128K/64-page single-bank part), not a board-specific computed constant; this board's
+ * MCU (STM32G431CBU6) is confirmed to have the identical 128KB/64-page/single-bank geometry BHL's
+ * target used (decisions.md D-2026-09-07-20, RM0440 + datasheet Table 46). STM32G431xx_FLASH.ld
+ * has been updated to carve this page out of the linker's FLASH region (a separate CONFIG memory
+ * region) so ordinary code/rodata/data can never be placed there by the linker.
+ *
+ * Flash-stall safety: ConfigStore_save() erases + programs flash, which per decisions.md
+ * D-2026-09-07-20 (RM0440 Category-2 single-bank behavior, confirmed with real timing numbers)
+ * stalls ALL code execution on this MCU for ~22-24.5ms during the page erase -- this function
+ * must ONLY ever be called from the main loop (via CANDispatch_serviceFlashRequest(), per
+ * can_dispatch.h's documented FUNC_FLASH deferral contract, D-2026-09-07-18), never from an ISR.
+ *
+ * Field list is a first cut, not exhaustive -- extend ConfigStore_Data as the rest of the
+ * controller's persistent state is designed. Notably: bus over/undervoltage thresholds are stored
+ * as fields here for future use, but are NOT read/compared/acted on anywhere yet (D-2026-09-10-03
+ * is still OPEN -- see bus_voltage.h) -- do not treat their presence in this struct as an implicit
+ * threshold decision. The current-limit field is an explicitly-marked conservative PLACEHOLDER
+ * per KGR-20260830-01 (motor current rating still unconfirmed org-wide) -- never a final number.
+ */
+
+#ifndef INC_CONFIG_STORE_H_
+#define INC_CONFIG_STORE_H_
+
+#include <stdint.h>
+#include "stm32g4xx_hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define CONFIG_STORE_FLASH_ADDRESS   0x0801F800UL
+#define CONFIG_STORE_FLASH_PAGE      63U
+#define CONFIG_STORE_MAGIC           0x4D435347UL   /* ASCII 'MCSG', marks a valid saved config */
+#define CONFIG_STORE_VERSION         1U
+
+/* Struct size MUST stay a multiple of 8 bytes (STM32G4 flash is programmed in 64-bit
+ * double-words) -- currently 40 bytes (5 double-words). Add to `reserved` (or grow it) to keep
+ * this true if new fields are added; a static_assert-style check isn't used here to avoid
+ * depending on a newer C standard feature than this project's C11 setting guarantees, but the
+ * comment above should not be treated as optional. */
+typedef struct {
+  uint32_t magic;                          /* CONFIG_STORE_MAGIC if this is a valid saved config */
+  uint32_t struct_version;                 /* CONFIG_STORE_VERSION */
+  uint32_t device_id;                      /* PARAM_DEVICE_ID, DEVICE_CAN_ID convention [1,63] */
+  uint32_t watchdog_timeout_ms;            /* PARAM_WATCHDOG_TIMEOUT-equivalent */
+  float    bus_undervoltage_threshold_v;   /* TODO D-2026-09-10-03 OPEN -- unused placeholder */
+  float    bus_overvoltage_threshold_v;    /* TODO D-2026-09-10-03 OPEN -- unused placeholder */
+  uint32_t pole_pairs;                     /* motor-profile value, Motor Controls Engineer's to set */
+  float    flux_offset_rad;                /* calibration output, Motor Controls Engineer's to set */
+  uint32_t current_limit_placeholder_mA;   /* CONSERVATIVE PLACEHOLDER ONLY, KGR-20260830-01 OPEN.
+                                               NOT a final current-loop limit -- see motor_hal.h. */
+  uint32_t reserved0;                      /* padding to a multiple of 8 bytes; free for future use */
+} ConfigStore_Data;
+
+/* Loads from flash if a valid (magic+version match) record is found, else fills in conservative
+ * defaults (see config_store.c). Applies the loaded/default values to the other modules that own
+ * them (ModeStateMachine's watchdog timeout, MotorHAL's pole_pairs/flux_offset). Call once at
+ * startup, after ModeStateMachine_init() and MotorHAL_init(). */
+void ConfigStore_init(void);
+
+/* Read-only access to the live in-RAM config (already loaded/defaulted by ConfigStore_init()).
+ * Safe to read from anywhere; not safe to write through this pointer without going through
+ * ConfigStore_save() afterward if persistence is desired. */
+const ConfigStore_Data *ConfigStore_getData(void);
+
+/* Direct field setters -- update the in-RAM copy only, do NOT touch flash. Call ConfigStore_save()
+ * afterward to persist. */
+void ConfigStore_setDeviceId(uint32_t device_id);
+void ConfigStore_setWatchdogTimeoutMs(uint32_t timeout_ms);
+void ConfigStore_setPolePairs(uint32_t pole_pairs);
+void ConfigStore_setFluxOffsetRad(float flux_offset_rad);
+
+/* Erases CONFIG_STORE_FLASH_PAGE and programs the current in-RAM config to it. Blocking,
+ * ~22-24.5ms (page erase) + ~84us x 5 double-words (program) -- MAIN LOOP ONLY, see file header. */
+HAL_StatusTypeDef ConfigStore_save(void);
+
+/* Re-reads from flash into the in-RAM config (same load-or-default logic as ConfigStore_init())
+ * and re-applies to the other modules. Main loop only (matches CANDispatch's FUNC_FLASH-load
+ * contract, though a plain flash read itself doesn't stall the bus the way an erase does). */
+void ConfigStore_load(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* INC_CONFIG_STORE_H_ */

@@ -1,0 +1,82 @@
+/*
+ * as5600.h
+ *
+ * AS5600L I2C magnetic rotary encoder driver, I2C1 (D-2026-09-07-13 kickoff doc Section 2: U3,
+ * AS5600L-ASOM, I2C1 SDA/SCL -> U8 pins 45/46, already configured by CubeMX as hi2c1 in main.c).
+ *
+ * Register map adopted from reference/BHL_Recoil/encoder.h (I2C address 0x36, RAW_ANGLE/ANGLE/
+ * STATUS/etc. register addresses) per the standing rule in this session's task brief: these are
+ * the AS5600-family IC's own fixed register addresses, not a board-specific computed constant
+ * (unlike current-sense gain or the bus-voltage divider), so BHL's literal values are reused
+ * as-is rather than re-derived. NOT independently re-verified against a primary AS5600L datasheet
+ * anywhere in this repo's docs/ -- flag for bench confirmation (I2C scan address ACK, register
+ * readback sanity check) once hardware is available. AS5600 and AS5600L share the same functional
+ * register map per ams's own product-family naming convention (the "L" variant differs in output
+ * interface options and adds the DIR pin, per docs/decisions.md D-2026-08-30-02's AS5600L-ASOM
+ * datasheet citation) -- this has not been independently cross-checked against a primary AS5600L
+ * register-map datasheet in this session, only inherited from BHL's AS5600 (non-L) driver.
+ *
+ * This board's DIR pin (R4 populated / R5 DNP per D-2026-08-30-02) sets the mechanical
+ * rotation-to-count direction in hardware -- no software direction inversion is applied here.
+ */
+
+#ifndef INC_AS5600_H_
+#define INC_AS5600_H_
+
+#include <stdint.h>
+#include "stm32g4xx_hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* 7-bit I2C address 0x36, pre-shifted for STM32 HAL's 8-bit DevAddress convention. */
+#define AS5600_I2C_ADDR         (0x36U << 1)
+
+#define AS5600_REG_ZMCO         0x00U
+#define AS5600_REG_ZPOS         0x01U
+#define AS5600_REG_MPOS         0x03U
+#define AS5600_REG_MANG         0x05U
+#define AS5600_REG_CONF         0x07U
+#define AS5600_REG_RAW_ANGLE    0x0CU
+#define AS5600_REG_ANGLE        0x0EU
+#define AS5600_REG_STATUS       0x0BU
+#define AS5600_REG_AGC          0x1AU
+#define AS5600_REG_MAGNITUDE    0x1BU
+#define AS5600_REG_BURN         0xFFU
+
+#define AS5600_STATUS_MH_BIT    (1U << 3)   /* AGC minimum overflow, magnet too strong */
+#define AS5600_STATUS_ML_BIT    (1U << 4)   /* AGC maximum overflow, magnet too weak */
+#define AS5600_STATUS_MD_BIT    (1U << 5)   /* magnet detected */
+
+typedef struct {
+  I2C_HandleTypeDef *hi2c;
+  uint16_t raw_angle;   /* [0, 4095], 12-bit RAW_ANGLE register */
+  uint8_t  status;      /* raw STATUS register byte (MD/ML/MH in bits [5:3]) */
+  uint8_t  fault;       /* nonzero if last I2C transaction failed OR magnet not detected */
+} AS5600_HandleTypeDef;
+
+/* Sanity-checks the device responds (HAL_I2C_IsDeviceReady) and zeroes the handle. Does NOT read
+ * STATUS/RAW_ANGLE yet -- call AS5600_update() at least once before trusting the handle's data. */
+HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c);
+
+/* Reads RAW_ANGLE (2 bytes) and STATUS (1 byte) over I2C1. Blocking, HAL_MAX_DELAY-bounded by a
+ * short local timeout -- NOT designed to be called from the 10kHz current-loop ISR (I2C at
+ * whatever hi2c1.Init.Timing yields is far slower than that loop period); call from a slower
+ * position-loop-rate context or on-demand from MotorHAL_getFeedback(), matching how this project
+ * currently uses it (see motor_hal.c). Sets dev->fault if the I2C transaction fails OR the
+ * magnet-detected status bit (MD) is clear. */
+HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev);
+
+/* Mechanical angle in radians, [0, 2*pi), derived from the last AS5600_update() raw_angle. Does
+ * NOT apply any pole-pair scaling or flux-angle offset -- that conversion to an electrical
+ * (commutation) angle is explicitly out of scope for this driver, see motor_hal.h/.c. */
+float AS5600_getAngleRad(const AS5600_HandleTypeDef *dev);
+
+uint8_t AS5600_isMagnetDetected(const AS5600_HandleTypeDef *dev);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* INC_AS5600_H_ */

@@ -1,0 +1,180 @@
+/*
+ * can_dispatch.h
+ *
+ * DRAFT -- written overnight 2026-09-07/08 by Claude (Cowork), updated 2026-09-10 per Owner
+ * review of the Item 4 options memo. NOT bench-validated, NOT reviewed by Owner against the real
+ * firmware repo. Implements Section 5 Item 5 of firmware_design_kickoff.md as decided in
+ * decisions.md D-2026-09-07-15 through -20 (design walkthrough), plus the Item 4 sub-decisions
+ * 1 and 3 pieces that touch this module (D-2026-09-10-01/02). This module owns CAN frame routing
+ * and SDO/PDO/NMT dispatch ONLY. It does not implement FOC, position/velocity/torque control,
+ * encoder handling, calibration sequences, the mode state machine, or the watchdog timer itself
+ * -- none of that was part of today's design discussion, and inventing it unilaterally would mean
+ * making dozens of undiscussed engineering calls. See README.md in this folder before using this.
+ *
+ * Protocol content (FrameFunction codes, Parameter IDs, ID packing) is fixed and sourced from
+ * Sources/Web/BHL/Recoil/{motor_controller_conf.h, can.c, app.c} per Owner decision
+ * (decisions.md D-2026-09-03-01/02/03/05) -- "keep BHL's CAN protocol." Implementation choices
+ * below deliberately diverge from BHL's own code where a decision log entry says so; each
+ * divergence is cited. FUNC_FAULT_REPORT (added 2026-09-10, D-2026-09-10-02) is the one exception
+ * to "protocol content is fixed" -- it's a new reservation, not something BHL defines.
+ */
+
+#ifndef INC_CAN_DISPATCH_H_
+#define INC_CAN_DISPATCH_H_
+
+#include <stdint.h>
+#include "stm32g4xx_hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ===================== CAN ID packing (fixed protocol, D-2026-09-03-05) =====================
+ * CAN_ID (11-bit Standard ID) = (FrameFunction << 7) | DeviceID
+ * FrameFunction: bits [10:7] (4 bits). DeviceID: bits [6:0] (7 bits of room; BHL's own
+ * DEVICE_CAN_ID is documented/constrained to [1,63], 6 bits used, 1 bit headroom by design).
+ * DeviceID == 0 is a broadcast address (matches every node), sourced from
+ * MotorController_handleCANMessage's `if (device_id && device_id != controller->device_id) return;`
+ */
+#define CAN_DISPATCH_DEVICE_ID_MASK   (0x7FU)   /* 7 bits */
+#define CAN_DISPATCH_FUNC_SHIFT       (7U)
+#define CAN_DISPATCH_BROADCAST_ID     (0U)
+
+typedef enum {
+  FUNC_NMT               = 0b0000U,
+  FUNC_SYNC_EMCY         = 0b0001U,
+  FUNC_TIME              = 0b0010U,
+  FUNC_TRANSMIT_PDO_1    = 0b0011U,
+  FUNC_RECEIVE_PDO_1     = 0b0100U,
+  FUNC_TRANSMIT_PDO_2    = 0b0101U,
+  FUNC_RECEIVE_PDO_2     = 0b0110U,
+  FUNC_TRANSMIT_PDO_3    = 0b0111U,
+  FUNC_RECEIVE_PDO_3     = 0b1000U,
+  FUNC_TRANSMIT_PDO_4    = 0b1001U,
+  FUNC_RECEIVE_PDO_4     = 0b1010U,
+  FUNC_TRANSMIT_SDO      = 0b1011U,
+  FUNC_RECEIVE_SDO       = 0b1100U,
+  FUNC_FLASH             = 0b1101U,
+  FUNC_HEARTBEAT         = 0b1110U,
+  /* RESERVED (D-2026-09-10-02, Owner request): placeholder for a future dedicated active
+   * fault-reporting frame. NOT implemented -- no payload format or handler behavior decided.
+   * This is the LAST unused 4-bit FrameFunction code; adding it uses up the remaining protocol
+   * code space. Worth noting for context (not a reason to have picked differently): BHL's own
+   * protocol already has a similarly reserved-but-inert code, FUNC_SYNC_EMCY (0b0001) -- "EMCY"
+   * is CANopen's standard term for an emergency/fault broadcast, but BHL's own handler for it
+   * just echoes the device ID back and never implements real EMCY semantics either. */
+  FUNC_FAULT_REPORT      = 0b1111U,
+} CANDispatch_FrameFunction;
+
+/* Representative subset of BHL's Parameter table (motor_controller_conf.h), same numeric IDs so
+ * the wire protocol matches. EXTEND this as the rest of this board's own controller-state struct
+ * is designed -- not done here, out of scope for today's CAN-dispatch-only walkthrough. */
+typedef enum {
+  PARAM_DEVICE_ID                            = 0x000U,
+  PARAM_FIRMWARE_VERSION                      = 0x004U,
+  PARAM_MODE                                  = 0x010U,
+  PARAM_ERROR                                 = 0x014U,
+  PARAM_CURRENT_CONTROLLER_I_A_MEASURED       = 0x080U,
+  PARAM_CURRENT_CONTROLLER_I_B_MEASURED       = 0x084U,
+  PARAM_CURRENT_CONTROLLER_I_C_MEASURED       = 0x088U,
+  PARAM_POWERSTAGE_BUS_VOLTAGE_MEASURED       = 0x100U,
+} CANDispatch_Parameter;
+
+/* Error bitmask (module-local; how this feeds a wider system `error` word is Item 4's call,
+ * not decided here -- PARAM_ERROR above is a placeholder address until that exists). */
+#define CAN_ERROR_RX_FAULT   (1U << 0)
+/* D-2026-09-07-17: set for BOTH a malformed frame within a recognized FrameFunction (BHL's own
+ * behavior) AND an unrecognized FrameFunction value (BHL leaves this second case completely
+ * silent -- this is a deliberate improvement over BHL, not parity). */
+
+/* HAL-decoupled frame representation, mirrors BHL's own can.h CAN_Frame abstraction. */
+typedef struct {
+  uint32_t id;
+  uint8_t  size;      /* 0-8 data bytes */
+  uint8_t  data[8];
+} CANDispatch_Frame;
+
+/* Parameter lookup table entry (D-2026-09-07-16): SDO parameter_id is looked up through this
+ * table to an explicit backing address, NOT used as a raw `(uint8_t*)controller + parameter_id`
+ * offset the way BHL's motor_controller.c does. `writable` is a deliberate addition BHL's raw-
+ * offset approach has no equivalent for -- it gates SDO "download" (write) requests per
+ * parameter, rather than allowing any in-range offset to be overwritten. */
+typedef struct {
+  uint16_t id;
+  void    *addr;
+  uint8_t  writable;   /* nonzero = SDO write ("download", ccs==1) allowed for this ID */
+} CANDispatch_ParamEntry;
+
+/* --- Lifecycle --- */
+
+/* Configures the FDCAN hardware filter as accept-all (FilterID1=0, FilterID2=0, matching BHL's
+ * can.c CAN_init(&hfdcan1, 0, 0) exactly -- D-2026-09-07-15), starts FDCAN, and activates the
+ * RX FIFO0 new-message notification. Does NOT enable the FDCAN NVIC interrupt line itself --
+ * that must be done by the caller (HAL_FDCAN_MspInit or main.c), with a priority set numerically
+ * LOWER than TIM1's update-interrupt priority so the 10kHz current loop can preempt CAN handling
+ * (D-2026-09-07-18) -- NOT verified against BHL's own NVIC priority configuration in this draft;
+ * check before relying on it.
+ */
+HAL_StatusTypeDef CANDispatch_init(FDCAN_HandleTypeDef *hfdcan, uint16_t device_id);
+
+/* Registers the parameter table the SDO handler reads/writes through. Call once, after the
+ * backing state (wherever PARAM_* addresses point) exists. `table`/`count` must remain valid for
+ * the life of the program (pass a static/global array). Safe to call again later to swap tables
+ * if that's ever useful, but not designed around hot-swapping.
+ */
+void CANDispatch_registerParamTable(const CANDispatch_ParamEntry *table, uint16_t count);
+
+/* --- Runtime --- */
+
+/* Call this directly from HAL_FDCAN_RxFifo0Callback. Runs in ISR context for every
+ * FrameFunction EXCEPT FUNC_FLASH (D-2026-09-07-18): FUNC_FLASH only records a pending
+ * store/load request here and returns immediately -- it does NOT touch flash from this
+ * function. Confirmed via RM0440 + STM32G431 datasheet Table 46 (D-2026-09-07-20): a page erase
+ * on this MCU stalls ALL code execution (single-bank flash, no read-while-write) for
+ * ~22-24.5ms -- roughly 220-245 missed 10kHz current-loop ticks -- so it must never run
+ * synchronously inside this ISR.
+ */
+void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame);
+
+/* Call from the main loop (NOT an interrupt). Services a pending FUNC_FLASH request set by
+ * CANDispatch_handleRxFrame, if any; no-op otherwise. Calls the CANDispatch_onFlashStoreRequested/
+ * CANDispatch_onFlashLoadRequested hooks below, which the rest of the firmware must implement.
+ */
+void CANDispatch_serviceFlashRequest(void);
+
+/* Returns the module's own sticky error bitmask (CAN_ERROR_RX_FAULT etc). Read-only; there is
+ * deliberately no way to clear it from outside this file yet -- error-clearing policy is part of
+ * Item 4 (safety/fault philosophy), not decided today.
+ */
+uint32_t CANDispatch_getErrorFlags(void);
+
+/* --- Hooks the rest of the firmware must implement (weak stubs provided in can_dispatch.c so
+ * this module links standalone before those subsystems exist). None of these are implemented as
+ * part of this draft -- they need design decisions/subsystems this session did not cover. --- */
+
+/* Called when a valid NMT frame addressed to this device requests a mode change. Actually
+ * changing `controller->mode` and any associated safe-state transition logic belongs to Item 4
+ * (safety/fault philosophy) and the not-yet-designed mode state machine -- stub only. */
+void CANDispatch_onModeChangeRequested(uint8_t requested_mode);
+
+/* D-2026-09-10-01 (Item 4 sub-decision 1, watchdog timeout -- Option A, BHL's own mechanism):
+ * called whenever a frame arrives that counts as "host is alive" -- currently FUNC_HEARTBEAT and
+ * FUNC_RECEIVE_PDO_1 below. BHL's own implementation kicks a dedicated free-running hardware
+ * timer here (__HAL_TIM_SET_COUNTER(&htim2, 0)); the actual timer setup and the timeout response
+ * (MODE_DAMPING + ERROR_WATCHDOG_TIMEOUT, gated off in MODE_DISABLED/IDLE/CALIBRATION) live in
+ * that timer's own period-elapsed ISR, which is NOT part of this module -- this hook is only the
+ * wire-up point. When FUNC_RECEIVE_PDO_2/_PDO_3 get implemented (currently no-ops below, out of
+ * scope for today), they must call this too -- BHL kicks the same timer from those cases. */
+void CANDispatch_onHostTrafficReceived(void);
+
+/* Called by CANDispatch_serviceFlashRequest(), from the main loop, never from an ISR. Must
+ * implement the actual flash store/load of persistent config -- not written here; belongs with
+ * whatever config-storage design the firmware ends up using. */
+void CANDispatch_onFlashStoreRequested(void);
+void CANDispatch_onFlashLoadRequested(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* INC_CAN_DISPATCH_H_ */

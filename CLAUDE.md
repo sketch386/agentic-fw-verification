@@ -1,0 +1,61 @@
+# Custom Motor Controller Firmware (STM32G431CBU6)
+
+Clean-sheet FOC motor controller firmware for a custom board. NOT a port of the BHL/Recoil
+reference firmware — original implementation, FOC as the control concept only. Full sourced
+hardware/protocol reference: see `docs/firmware_design_kickoff.md` in this repo (copy it in from
+the HumanoidSkillLibrary project folder before starting real work) — read it before writing any
+driver, PWM, current-sense, or CAN code.
+
+## Hardware quick reference
+- MCU: STM32G431CBU6
+- Gate driver: STDRIVE101TR, 6 independent input lines (UH/VH/WH, UL/VL/WL). PWM scheme is
+  DECIDED (`docs/decisions.md` D-2026-09-07-13/-14): PC13 supports TIM1_CH1N, all 6 lines run on
+  TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3, PC13/PA12/PB1 =
+  CH1N/CH2N/CH3N), TIM1 = CenterAligned1/Period=3999/RepetitionCounter=3/CH4 driving TRGO=OC4REF,
+  matching BHL's reference values exactly — implement this, don't re-derive it. One open
+  bench-check (D-2026-09-10-04): PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very
+  likely fine at this board's ~20kHz switching frequency, but confirm against STDRIVE101TR's
+  input spec or scope it once boards arrive.
+- Current sense: 3x 0.003 ohm shunts through STDRIVE101TR's own sense amps; gain chain not
+  finalized — do not hardcode a current-scaling constant without checking
+  `docs/firmware_design_kickoff.md` section 5.
+- Encoder: AS5600L over I2C1.
+- CAN: FDCAN1, Standard ID, Classic CAN, ~1 Mbps (verify on real bus).
+- Debug probe: STLINK-V3SET.
+
+## CAN protocol (fully specified, implement as-is)
+`CAN_ID = (FrameFunction << 7) | DeviceID`. Standard 11-bit ID. FrameFunction and Parameter
+table definitions: see `docs/firmware_design_kickoff.md` section 3. Host is an NVIDIA Jetson
+Orin Nano Super over SocketCAN (`can0`).
+
+## Build & flash
+- Build: `cmake --preset Debug && cmake --build --preset Debug` (CMake + Ninja + arm-none-eabi-gcc,
+  per `CMakePresets.json`/`cmake/gcc-arm-none-eabi.cmake` in this repo). `Release` preset also
+  defined.
+- Flash (STM32CubeProgrammer via STLINK-V3SET): `TODO` — exact CLI invocation not yet confirmed in
+  this repo.
+- Debug: `TODO` (OpenOCD or STM32CubeIDE debugger)
+
+## Constraints
+- Do not assume any Recoil/reference-firmware constant (gain, timing, thresholds) is correct for
+  this board without checking `docs/firmware_design_kickoff.md` — several are explicitly flagged
+  as unconfirmed for this hardware.
+- Safety/fault philosophy is a fresh design decision for this board, not inherited from the
+  reference — flag any fault-handling change for review rather than assuming a default. As of
+  2026-09-10 this is PARTIALLY decided: watchdog timeout and active-fault-reporting policy are
+  settled (`docs/decisions.md` D-2026-09-10-01/02), bus over/undervoltage response is still
+  OPEN (D-2026-09-10-03) — do not invent threshold values or a response action for that one.
+- One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
+  anywhere in the org) — don't hardcode final current-loop limit numbers until that's confirmed;
+  placeholder/conservative values with a clear TODO are fine in the meantime. Battery
+  voltage/chemistry IS confirmed (6S1P LiPo, 19.2V min / 25.2V max, `docs/decisions.md`
+  D-2026-09-07-08) and the bus-voltage divider is fully characterized (D-2026-09-07-21) — safe to
+  use those numbers now.
+- `reference/BHL_Recoil/` (added 2026-09-10) is background reading only, not part of the build —
+  see its own `README.md` for what's actually decided-to-keep (the CAN wire protocol) vs. just
+  informative.
+- `drafts/2026-09-07_can_dispatch/` (added 2026-09-10) is a CKE-authored, syntax-checked-only
+  (not compiled against this repo's real HAL types, not reviewed) draft of the CAN dispatch and
+  current-sense modules, matching the Section 5 Item 5 design walkthrough exactly. Treat it as a
+  strong starting point to adapt into `Core/Src`/`Core/Inc`, not as finished code to drop in
+  verbatim — see its own `README.md` for exactly what it does and doesn't cover.
