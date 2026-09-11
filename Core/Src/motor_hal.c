@@ -56,6 +56,25 @@ void MotorHAL_disablePWM(void) {
   HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_2);
   HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_3);
   HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_3);
+
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: force TIM1's counter
+   * (CR1.CEN) back on immediately after the 6 Stop calls above. stm32g4xx_hal_tim.h's
+   * __HAL_TIM_DISABLE() macro (called internally by HAL_TIM_PWM_Stop(), once every CCx/CCxN
+   * channel is disabled -- true here, since this function always stops all 6) clears CEN as a side
+   * effect once the LAST channel is stopped. That's correct for a plain PWM-output driver, but
+   * wrong on this board: TIM1's free-running counter is also what drives TRGO->ADC-injected
+   * current-sense sampling and the 10kHz update interrupt that ticks FocController_tick() (see
+   * D-2026-09-10-10, which added a one-time HAL_TIM_Base_Start_IT() at boot specifically trying to
+   * keep the counter independent of PWM start/stop -- but that fix did not actually hold, since
+   * ANY later HAL_TIM_PWM_Stop() call, which this function makes on every single
+   * ModeStateMachine_setMode() transition, clears CEN again regardless of how the counter was
+   * originally started). Without this line, entering MODE_IDLE/MODE_DISABLED/MODE_DEBUG -- this
+   * device's normal resting states, which never call MotorHAL_enablePWM() to restart the counter --
+   * permanently stalls the entire control loop and current-sense chain. Safe to re-enable here: the
+   * Stop calls above already cleared BDTR.MOE (Main Output Enable), so the physical gate-driver
+   * outputs stay forced off regardless of the counter running -- this only keeps the ISR/ADC-sync
+   * alive, it does not re-energize anything. */
+  __HAL_TIM_ENABLE(s_htim1);
 }
 
 static float clamp01(float x) {

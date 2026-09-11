@@ -3142,3 +3142,91 @@ local documentation cleanup.
 **Confidence:** Very High — `dev->fault`/`AS5600_isMagnetDetected()` non-use confirmed by grepping
 the entire `Core/` tree; `ERROR_ENCODER_FAULT`/`ERROR_I2C_FAULT` dead-definition confirmed the same
 way.
+
+## D-FW-2026-09-11-10 — `/code-review xhigh` (Phase-3 multi-agent sweep) follow-up on D-FW-2026-09-11-09: 2 of 15 findings fixed (both independently confirmed critical); 13 deferred to open_gaps.md for triage
+
+**Role:** motor-controls-engineer (same session), acting on a `/code-review xhigh` pass (a
+multi-phase, multi-agent sweep) run immediately after D-FW-2026-09-11-09 landed. This pass
+returned 15 findings, a much larger batch than the prior medium/high/xhigh follow-ups. Given the
+severity and scope, the two most severe findings were independently verified against the actual
+source (not just taken on the review's word) before fixing; the Owner was then asked how to scope
+the remaining 13, and chose "fix the 2 confirmed-critical ones now, defer the rest to
+`docs/open_gaps.md` for separate triage" rather than working through all 15 in this pass.
+
+**Finding A (fixed) — `config_store.c`'s `applyDefaults()` still set `cfg->pole_pairs = 1U`,
+contradicting `docs/decisions.md` D-2026-09-10-09's own explicit claim that this exact field had
+already been changed to 14 alongside `motor_hal.c`'s `s_pole_pairs` default.** Independently
+confirmed by direct read: `config_store.c` line 24 (pre-fix) genuinely still read `1U`, and
+D-2026-09-10-09's own text says "Changed the default to 14 in both `Core/Src/motor_hal.c`
+(`s_pole_pairs`) and `Core/Src/config_store.c` (`applyDefaults()`'s `cfg->pole_pairs`)" -- the
+`config_store.c` half of that claimed action was never actually applied (`git log`/diff history
+shows no such edit ever landed in this file). **Real consequence:** on any boot with
+blank/unformatted flash (this board's actual current state, no hardware yet), `main.c` runs
+`MotorHAL_init()` first, then `ConfigStore_init()` second (confirmed by direct read, `main.c` lines
+175/177, and its own ordering comment: "MotorHAL before ModeStateMachine..., ConfigStore after
+both (it applies loaded/default values into them)") -- so `ConfigStore_init()`'s `applyToSubsystems()` unconditionally
+calls `MotorHAL_setPolePairs(cfg->pole_pairs)`, overwriting `motor_hal.c`'s correct compile-time
+default of 14 with the stale 1 -- breaking `theta_e`'s pole-pair scaling for the entire session, and
+(via `runCalibrationSequence()` reading the now-corrupted value through `MotorHAL_getPolePairs()`)
+persisting the wrong value back to flash on any subsequent calibration, making the error permanent.
+
+**Action taken:** `config_store.c`'s `applyDefaults()` now sets `cfg->pole_pairs = 14U`, matching
+`motor_hal.c` and actually fulfilling D-2026-09-10-09's own already-recorded decision (this fix
+does not re-litigate that decision -- 14 remains the same sourced-but-UNCONFIRMED
+`MOTORPROFILE_MAD_M6C12_150KV` value from `reference/BHL_Recoil/motor_profiles.h`, per
+D-2026-09-07-04, unchanged).
+
+**Finding B (fixed) — the 10kHz control loop (and ADC-injected current-sense sampling) can
+permanently stop while the device sits in `MODE_IDLE`, its normal resting state.** Independently
+traced through the actual HAL source (`Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_tim.c`) rather
+than taken on the review's word: `HAL_TIM_PWM_Stop()` calls `stm32g4xx_hal_tim.h`'s
+`__HAL_TIM_DISABLE()` macro, which clears `CR1.CEN` (stops the counter) once every CCx/CCxN channel
+on the instance is already disabled -- true by the time `MotorHAL_disablePWM()`'s 6th and final
+`HAL_TIM_PWM_Stop()`/`HAL_TIMEx_PWMN_Stop()` call runs (it always stops all 6: CH1/1N, CH2/2N,
+CH3/3N). `ModeStateMachine_setMode()` calls `MotorHAL_disablePWM()` unconditionally at the top of
+every mode transition, but `MODE_IDLE`/`MODE_DISABLED`/`MODE_DEBUG`'s switch cases never call
+`MotorHAL_enablePWM()` afterward to restart the counter. D-2026-09-10-10 (this file, 2026-09-10)
+already anticipated needing the counter to survive PWM start/stop cycling and added a one-time
+`HAL_TIM_Base_Start_IT(&htim1)` call at boot specifically to address it -- but that fix's reasoning
+does not actually hold: a `HAL_TIM_PWM_Stop()` call made AFTER boot still clears CEN via the
+mechanism above regardless of how/when the counter was originally started, so the boot-time-only
+fix does not prevent this. **Real consequence:** the very first transition into `MODE_IDLE` (e.g.
+`runCalibrationSequence()`'s own final `ModeStateMachine_setMode(MODE_IDLE)` call,
+`foc_controller.c`) permanently halts TIM1's counter -- and with it, TRGO-triggered ADC injected
+current-sense conversions and the update interrupt that ticks `FocController_tick()` -- until the
+device happens to re-enter `MODE_CALIBRATION` or a closed-loop mode. All CAN-exposed telemetry
+(current/torque/velocity/position measured) freezes at stale values indefinitely while idle, a
+state a host polling telemetry (a common monitoring pattern) would have no reason to expect.
+
+**Action taken:** `MotorHAL_disablePWM()` now calls `__HAL_TIM_ENABLE(s_htim1)` (the raw
+`CR1|=CEN` macro) immediately after its existing 6 `HAL_TIM_PWM_Stop()`/`HAL_TIMEx_PWMN_Stop()`
+calls, forcing the counter back on regardless of what those calls did to it. Verified this is safe:
+by the time all 6 Stop calls complete, `BDTR.MOE` (Main Output Enable) has already been cleared by
+the same mechanism (`__HAL_TIM_MOE_DISABLE()`'s own "only once every channel is disabled" guard is
+satisfied by the same 6th call) -- so the physical gate-driver outputs stay forced off regardless
+of the counter running; re-enabling CEN only keeps the ISR/ADC-sync alive, it does not re-energize
+anything. `MotorHAL_enablePWM()` was NOT changed -- it already correctly re-enables channels/MOE/CEN
+via `HAL_TIM_PWM_Start()`/`HAL_TIMEx_PWMN_Start()`, unaffected by this fix.
+
+**Deferred (13 findings, NOT fixed this pass):** recorded verbatim (unverified beyond the review's
+own report) in `docs/open_gaps.md`'s new entry for this pass, for separate Owner/engineer triage --
+ranging from a real interrupt-priority race (watchdog ISR vs. TIM1 ISR acting on a stale mode
+during a transition), an ADC re-entrancy hazard (`BusVoltage_read()` called from both main-loop and
+ISR context on the same `hadc1` handle), a `MODE_VABC_OVERRIDE` clamp gap (per-phase clamping
+doesn't bound the combined vector magnitude the way the other override modes do), several
+lower-severity documentation-staleness/robustness items, to a pre-commit hook regex bug
+(`^\+## D-` only matches H2 `##` headers, silently missing H3 `###` decisions.md entries like this
+very file's own D-2026-09-07-22 through D-2026-09-11-01 range). None of these were independently
+re-verified by this role beyond the two fixed above -- treat as reported-but-unconfirmed until
+triaged.
+
+**BHL precedent:** neither fix needed a BHL check -- finding A restates an already-recorded local
+decision (D-2026-09-10-09) that was never actually applied; finding B is a pure HAL-mechanics
+correctness fix specific to this board's own TIM1 wiring, not ported code.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after both fixes.
+
+**Confidence:** Very High on both -- finding A confirmed by direct read of `config_store.c` before
+the fix and direct comparison against D-2026-09-10-09's own text; finding B confirmed by direct
+read of `__HAL_TIM_DISABLE()`/`__HAL_TIM_MOE_DISABLE()`'s actual macro definitions in
+`stm32g4xx_hal_tim.h`, not assumed from the review's description alone.

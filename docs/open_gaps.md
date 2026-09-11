@@ -670,6 +670,98 @@ was committed (`e14137d`). Findings:
 `cmake --build --preset Debug` verified clean (zero warnings). No BHL precedent needed (finding 1
 uses this repo's own already-defined enum value; findings 2/3 are documentation-only).
 
+## NEW (2026-09-11): `/code-review xhigh` (multi-agent sweep) -- 15 findings, 2 fixed (independently verified critical), 13 deferred here for triage
+Ran `/code-review xhigh` (a multi-phase, multi-agent deep sweep) against the working tree right
+after the entry above was committed (`9198acf`). Returned 15 findings, a much larger batch than
+prior passes. The Owner was asked how to scope this given the size/severity and chose: fix the 2
+most severe (independently verified against source before fixing, not taken on the review's word
+alone), defer the rest here rather than working through all 15 in one pass.
+
+**FIXED (2, both independently re-verified against source):**
+1. **`config_store.c`'s `applyDefaults()` still set `pole_pairs = 1U`**, contradicting
+   `decisions.md` D-2026-09-10-09's own explicit claim that this field had already been changed to
+   14 alongside `motor_hal.c` -- it never actually was (confirmed by direct read + `git` history).
+   On any boot with blank/unformatted flash, this silently overwrote the correct 14 default,
+   breaking commutation-angle math and persisting the wrong value back to flash on any subsequent
+   calibration. **FIXED:** now sets `pole_pairs = 14U`, actually fulfilling the already-recorded
+   D-2026-09-10-09 decision.
+2. **TIM1's counter can permanently stop while the device sits in `MODE_IDLE`** (its normal
+   resting state), halting the whole 10kHz control loop and ADC-injected current-sense sampling
+   until the device happens to re-enter `MODE_CALIBRATION` or a closed-loop mode. Traced through
+   the actual HAL macro source (`stm32g4xx_hal_tim.h`) to confirm: `HAL_TIM_PWM_Stop()` clears
+   `CR1.CEN` once every channel is disabled, which `MotorHAL_disablePWM()` always triggers (it
+   stops all 6 channels), and `MODE_IDLE`/`MODE_DISABLED`/`MODE_DEBUG` never call
+   `MotorHAL_enablePWM()` to restart it. A prior fix (D-2026-09-10-10) tried to prevent exactly
+   this with a one-time boot-time `HAL_TIM_Base_Start_IT()` call, but that reasoning didn't survive
+   a later `HAL_TIM_PWM_Stop()` call re-clearing CEN. **FIXED:** `MotorHAL_disablePWM()` now
+   force-re-enables CEN (`__HAL_TIM_ENABLE()`) immediately after its existing Stop calls -- safe,
+   since those same calls already clear `BDTR.MOE`, so physical gate-driver outputs stay off
+   regardless of the counter running.
+
+Both logged as decisions.md D-FW-2026-09-11-10, `cmake --build --preset Debug` verified clean.
+
+**DEFERRED (13, reported by the review but NOT independently re-verified by this role beyond what's
+summarized below -- treat as unconfirmed until triaged):**
+3. Race condition: `ModeStateMachine_setMode()` calls `MotorHAL_enablePWM()` several instructions
+   before its final `s_mode = mode` write, with no critical section, across 3 different interrupt
+   priorities -- a higher-priority ISR (TIM1, priority 2) can act on the stale pre-transition mode
+   while PWM is already physically re-enabled (e.g. during a TIM2-watchdog-triggered
+   MODE_DAMPING transition).
+4. ADC re-entrancy: `MotorHAL_getFeedback()`'s `BusVoltage_read()` does a blocking
+   `HAL_ADC_Start/PollForConversion/Stop` on `hadc1`; now called from both the main loop and the
+   10kHz TIM1 ISR (this diff's own addition), which can preempt mid-conversion and race for the
+   same ADC state machine/EOC flag -- potentially stalling the ISR for up to the full timeout.
+5. `MotorHAL_pollEncoder()` stamps the sample timestamp only after `AS5600_update()` fully
+   returns, but `raw_angle` is written ~400-500us earlier (after just the first I2C read) --
+   if TIM1 preempts mid-call, a (fresh-angle, stale-timestamp) pair is observable, reintroducing a
+   narrower version of the dt-corruption bug D-FW-2026-09-11-07/-08 fixed.
+6. `FocController_tick()` unconditionally computes/exposes `i_q_measured`/`i_d_measured`/
+   `torque_measured` via `theta_e` every tick, even during `MODE_CALIBRATION` when
+   `runCalibrationSequence()` has hijacked `theta_e` for its own raw-mechanical-angle purposes --
+   a host polling those CAN parameters during calibration reads meaningless values (and
+   `torque_measured`'s low-pass filter carries the corruption ~5-10 ticks past calibration's end,
+   since `PositionController_reset()` never resets it).
+7. `MODE_VABC_OVERRIDE` clamps `v_a`/`v_b`/`v_c` independently via `FOC_clampf()`, unlike
+   `MODE_VQD_OVERRIDE`/`MODE_VALPHABETA_OVERRIDE`'s joint `FOC_clampVectorMagnitude()` -- combined
+   vector magnitude can exceed the linear-SVPWM ceiling by ~33% for a combination that passes each
+   independent per-phase check.
+8. `ModeStateMachine_setErrorBits()`'s `s_error |= bits` is a non-atomic read-modify-write called
+   from 3+ priority contexts, including the new high-frequency main-loop `ERROR_ENCODER_FAULT`
+   caller added by D-FW-2026-09-11-09 -- a race can silently drop a bit set by a preempted ISR
+   (e.g. `ERROR_WATCHDOG_TIMEOUT` lost under a main-loop encoder-fault report).
+9. **`hooks/pre-commit`'s own enforcement regex, `^\+## D-`, only matches exactly two `#`
+   characters** -- an `### D-...` (H3) entry, the style this repo's own decisions.md already used
+   for 14 entries (D-2026-09-07-22 through D-2026-09-11-01), is silently invisible to the D-FW-
+   format check the hook exists to enforce.
+10. `foc_controller.h`'s top-level dead-time safety-warning paragraph still says DeadTime is
+    unset/unfixed, but `main.c` set it to 32 back in D-FW-2026-09-11-06 -- stale, and specifically
+    omits the real remaining caveat (CKD assumption still needs independent EFE confirmation).
+11. `runCalibrationSequence()`'s ~100ms `MotorHAL_calibrateCurrentOffsets()` call has no
+    `calibrationAborted()` check around it, unlike every other stage of the same function -- a
+    mode change mid-call stops TIM1's TRGO/ADC-injected trigger (via `MotorHAL_disablePWM()`) but
+    the offset-averaging loop keeps reading now-frozen ADC values into the persisted zero offset.
+12. `runCalibrationSequence()`'s final `ConfigStore_save()` call discards its `HAL_StatusTypeDef`
+    return -- a flash-programming failure after a successful calibration is never detected/reported;
+    the next power cycle silently reverts to defaults.
+13. `s_pole_pairs`/`s_flux_offset_rad`/`s_encoder_sample_tick_ms` (`motor_hal.c`) are shared between
+    main-loop/calibration writers and the 10kHz ISR reader but not qualified `volatile`, unlike
+    `s_mode`/`s_error`/`s_calibration_requested` -- currently masked by real cross-TU function calls
+    at `-O0`/`-Os` without LTO, but fragile against a future inlining/LTO change.
+14. Calibration sweep samples the rotor's absolute-zero position twice as heavily as every other
+    position (forward+backward sweep both include index 0 and the wrap-around endpoint) -- a small
+    systematic skew in the averaged `flux_offset`, unrelated to actual motor physics.
+15. `main.c`'s boot order lets `CANDispatch_init()` (which can synchronously call
+    `MotorHAL_enablePWM()` via an NMT mode-change frame) run before
+    `HAL_ADCEx_InjectedStart()`/`HAL_TIM_Base_Start_IT(&htim1)` later in the same sequence -- a CAN
+    frame landing in that narrow window could enable PWM before current-sense data exists and
+    before `FocController_tick()` is wired to fire. Reported as mitigated in practice (neutral duty
+    is always set immediately before `MotorHAL_enablePWM()`) but not structurally prevented.
+
+Also noted by the review but not detailed above (cut from the original 15-slot ranking, per the
+review's own note, but flagged as real/low-severity, worth a follow-up look): a calibration
+voltage-ramp lag, a dormant position_offset read/write asymmetry, and a missing sign-guard on
+`v_limit`.
+
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file
 earlier the same day. It's since been done and independently confirmed twice: once by whichever

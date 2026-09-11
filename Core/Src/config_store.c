@@ -21,7 +21,19 @@ static void applyDefaults(ConfigStore_Data *cfg) {
   cfg->watchdog_timeout_ms = 1000U;              /* BHL app.c default */
   cfg->bus_undervoltage_threshold_v = 0.f;       /* TODO D-2026-09-10-03 OPEN -- unused */
   cfg->bus_overvoltage_threshold_v = 0.f;        /* TODO D-2026-09-10-03 OPEN -- unused */
-  cfg->pole_pairs = 1U;                          /* placeholder, see motor_hal.h */
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: was 1U (a purely
+   * arbitrary placeholder, wrong for any real PMSM), despite decisions.md D-2026-09-10-09 already
+   * claiming this exact field had been changed to 14 alongside motor_hal.c's s_pole_pairs default
+   * -- it never actually was. On any boot with blank/unformatted flash, ConfigStore_init()'s
+   * applyToSubsystems() calls MotorHAL_setPolePairs(cfg->pole_pairs), silently overwriting
+   * motor_hal.c's correct compile-time default of 14 with this file's stale 1, breaking theta_e's
+   * pole-pair scaling for the whole session (and persisting the same wrong value back to flash if
+   * runCalibrationSequence() is later run, since it reads the already-corrupted value via
+   * MotorHAL_getPolePairs()). 14 = MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV,
+   * reference/BHL_Recoil/motor_profiles.h -- same sourced-but-UNCONFIRMED default as
+   * motor_hal.c's s_pole_pairs, see that file's own doc comment and docs/decisions.md
+   * D-2026-09-10-09/D-2026-09-07-04. */
+  cfg->pole_pairs = 14U;
   cfg->flux_offset_rad = 0.f;                    /* uncalibrated */
   cfg->current_limit_placeholder_mA = 5000U;     /* CONSERVATIVE PLACEHOLDER, KGR-20260830-01 OPEN.
                                                      ~5A -- well under even the low end of the
