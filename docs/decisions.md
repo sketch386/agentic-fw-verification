@@ -3230,3 +3230,239 @@ correctness fix specific to this board's own TIM1 wiring, not ported code.
 the fix and direct comparison against D-2026-09-10-09's own text; finding B confirmed by direct
 read of `__HAL_TIM_DISABLE()`/`__HAL_TIM_MOE_DISABLE()`'s actual macro definitions in
 `stm32g4xx_hal_tim.h`, not assumed from the review's description alone.
+
+## D-FW-2026-09-11-11 — Continuing D-FW-2026-09-11-10's deferred `/code-review xhigh` list: 3 more findings fixed (mode-transition PWM-enable race; ADC1 regular-conversion re-entrancy; encoder torn-read timestamp)
+
+**Role:** motor-controls-engineer (same session), continuing through the 13 findings deferred by
+D-FW-2026-09-11-10, at the Owner's request to keep working the batch. Each finding below was
+independently re-verified against the actual source (HAL macro semantics, register behavior, or
+direct code reads) before fixing, same standard as D-FW-2026-09-11-10's two critical fixes.
+
+**Finding 3 (fixed) — `ModeStateMachine_setMode()` calls `MotorHAL_enablePWM()` several
+instructions before its (previously single, end-of-function) `s_mode = mode` write, with no
+critical section, while running at 3 different interrupt priorities.** Confirmed by direct read of
+`mode_state_machine.c`: TIM1's ISR (priority 2, the most urgent of the three contexts that touch
+this function -- main loop, TIM2 watchdog at priority 3, FDCAN1 at priority 5) can preempt
+`ModeStateMachine_setMode()` between its `MotorHAL_enablePWM()` call and the old end-of-function
+`s_mode = mode` write. In that window, `FocController_tick()` would read
+`ModeStateMachine_getMode()` and see the STALE pre-transition mode while PWM was already
+physically live -- e.g. a TIM2-watchdog-triggered `MODE_DAMPING` transition preempted at exactly
+this point would let `FocController_tick()` still see the old mode, skip its own
+reset-on-mode-change logic (`mode == s_prev_mode` from its point of view, since `s_mode` hadn't
+changed yet), and run a full closed-loop control update with a stale target through
+`applyPhaseVoltages()` -- driving real, non-neutral current for one 10kHz tick during what should
+have been an immediate, neutral-duty stop.
+
+**Action taken:** `s_mode = mode` is now written immediately before each of the two
+`MotorHAL_enablePWM()` call sites (the `MODE_CALIBRATION` case and the closed-loop-mode-group's
+valid-transition branch), not left solely to the common end-of-function write. Verified safe: any
+TIM1 preemption from that point onward already sees the new mode (and correctly runs its own
+reset-on-transition), and any control output `FocController_tick()` computes before
+`MotorHAL_enablePWM()` finishes is harmless -- `BDTR.MOE` (physical output enable) isn't set until
+that call completes, so nothing reaches the gate driver early. The end-of-function `s_mode = mode`
+write is left in place (a harmless idempotent no-op for the two fixed cases; still the only write
+for `MODE_DISABLED`/`MODE_IDLE`/`MODE_DEBUG`, which never touch PWM and have no equivalent race).
+
+**Finding 4 (fixed) — `BusVoltage_read()`'s blocking ADC1 regular-conversion transaction
+(`HAL_ADC_Start`/`PollForConversion`/`GetValue`/`Stop`, PA0/bus-voltage, software-triggered) is
+called from both the main loop and the 10kHz TIM1 ISR (via `MotorHAL_getFeedback()`) with no
+synchronization, unlike `current_sense.c`'s `CurrentSense_update()` (which only reads an
+already-latched, hardware-autonomous TIM1-TRGO-triggered INJECTED conversion register -- inherently
+reentrant-safe).** Confirmed by direct read of `main.c`'s `MX_ADC1_Init()`: ADC1 genuinely has both
+a regular group (channel 1/PA0, software-start, single-conversion) and an injected group (VOPAMP1,
+TRGO-triggered) configured simultaneously -- the injected side is fine (hardware-autonomous, no
+software Start/Stop races), but the regular side's software Start/Poll/Stop sequence has no
+protection against being re-entered from a higher-priority context mid-transaction. Also confirmed
+via `stm32g4xx_ll_adc.h` that this MCU's regular-group `ADSTART` auto-clears once a single
+conversion completes -- meaning a TIM1 preemption landing between the main loop's
+`PollForConversion` returning and its `GetValue()` call would see "no conversion ongoing," start a
+brand-new conversion, and race the main loop for the same `DR` register: the loser reads a value
+from whichever conversion happens to land in `DR`, not necessarily its own. (Note: the review's
+original failure-scenario text describing a possible "up to 10ms ISR stall" does NOT match
+`HAL_ADC_Start()`'s actual source -- it checks `LL_ADC_REG_IsConversionOngoing()` and returns
+`HAL_BUSY` immediately without ever calling `PollForConversion` if a conversion is already running,
+so that specific worst case doesn't occur; the real hazard is the DR-register data race described
+above, not an ISR stall.)
+
+**Action taken:** `BusVoltage_read()`'s entire Start/PollForConversion/GetValue/Stop transaction is
+now wrapped in a `__disable_irq()`/`__enable_irq()` critical section. Deliberately a software-only
+fix, not a CubeMX/ADC-channel change -- migrating bus-voltage onto an injected-conversion path
+(matching current-sense's inherently-safe pattern) would be the more architecturally consistent
+fix, but is a bigger, CubeMX-touching change not made here. The critical section is bounded by this
+single 12-bit conversion's real duration (a few ADC clock cycles at this board's
+`ADC_CLOCK_SYNC_PCLK_DIV4` setting), not the 10ms `PollForConversion` timeout ceiling.
+
+**Finding 5 (fixed) — `MotorHAL_pollEncoder()` stamped its sample timestamp only after
+`AS5600_update()` fully returned, but `as5600.c` writes `dev->raw_angle` ~400-500us earlier
+(immediately after the first, RAW_ANGLE, I2C read) -- a torn (fresh-angle, stale-timestamp) state
+was observable for that whole window on effectively every single poll**, since a ~800-900us I2C
+transaction (D-2026-09-10-11's own figure) vastly exceeds TIM1's 100us tick period, guaranteeing
+several decimated-position-loop ticks land inside this window on any given poll, not a rare edge
+case. Confirmed by direct read of `position_controller.c`'s `PositionController_update()`:
+`pc->position_measured` is updated unconditionally every call (line 129 as of this fix), while only
+`pc->velocity_measured` is gated on `dt_s > 1e-6f` (line 126) -- so a torn-read tick advances
+`position_measured` to the fresh angle with `dt=0` (velocity held), and the VERY NEXT tick (once
+the timestamp catches up) computes a near-zero position delta over a now-normal `dt`, producing a
+spurious near-zero velocity reading even under constant real rotation.
+
+**Action taken:** Moved timestamp capture to the actual source of freshness. `AS5600_HandleTypeDef`
+(`as5600.h`) gained a new `raw_angle_tick_ms` field, stamped by `as5600.c`'s `AS5600_update()`
+immediately after `raw_angle` itself is written (before the second, STATUS, I2C read even starts).
+`MotorHAL_getEncoderSampleTimestampMs()` now reads `s_encoder.raw_angle_tick_ms` directly;
+`motor_hal.c`'s own separately-stamped `s_encoder_sample_tick_ms` static (and the
+`HAL_OK`-gating logic around it, now redundant -- `raw_angle_tick_ms` is only ever written on the
+same success path that writes `raw_angle`) were removed. `AS5600_init()` initializes the new field
+to 0, matching the previous default.
+
+**BHL precedent:** none needed/checked for any of the three -- all are this board's own
+architecture-specific concurrency/timing bugs (interrupt priorities, this board's specific ADC
+channel layout, this board's specific I2C transaction timing), not ported code.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after all three
+fixes applied together (5 affected translation units rebuilt).
+
+**Confidence:** Very High on all three -- finding 3 confirmed by direct read of
+`mode_state_machine.c`'s actual control flow and NVIC priority assignments (documented elsewhere in
+this file); finding 4 confirmed by direct read of `MX_ADC1_Init()`'s channel configuration and
+`stm32g4xx_ll_adc.h`'s `ADSTART` semantics, correcting the review's own overstated failure-scenario
+claim in the process; finding 5 confirmed by direct read of `position_controller.c`'s actual
+per-line update-gating logic, not assumed from the review's description alone.
+
+## D-FW-2026-09-11-12 — Completing the `/code-review xhigh` list: findings 6-15 fixed, all 15 of the original 15 now closed (3 lower-priority "also noted" extras remain open)
+
+**Role:** motor-controls-engineer (same session), completing the remainder of the 13 findings
+deferred by D-FW-2026-09-11-10 (10 of them; findings 3-5 were already closed by D-FW-2026-09-11-11).
+Each independently verified against source before fixing, same standard as the prior two entries
+in this series.
+
+**Finding 6 (fixed) — `FocController_tick()` unconditionally computed/exposed
+`i_q_measured`/`i_d_measured`/`torque_measured` via `theta_e` every tick, even during
+`MODE_CALIBRATION`, when `runCalibrationSequence()` deliberately hijacks `theta_e`'s inputs
+(`MotorHAL_setPolePairs(1)`/`setFluxOffsetRad(0)`) for its own raw-mechanical-angle sweep math.**
+Confirmed by direct read: `i_q`/`i_d` are Park-transform outputs (theta_e-dependent) computed
+unconditionally before the mode-dispatch switch; `MODE_CALIBRATION`'s own switch case is a
+documented no-op ("Measured/feedback state above is still updated harmlessly" -- the "harmlessly"
+part was wrong). Fixed: `s_cc.i_q_measured`/`i_d_measured` and the decimated block's
+`torque_measured` low-pass update are now both skipped (frozen at pre-calibration values) when
+`mode == MODE_CALIBRATION`. `i_a/i_b/i_c/i_alpha/i_beta` (Clark-transform outputs, theta_e-
+independent) and `PositionController_update()`'s position/velocity tracking (driven by
+`MotorHAL_getMechanicalAngleRad()`, the raw encoder angle, also theta_e-independent) were
+confirmed NOT affected by the hijack and are left ungated.
+
+**Finding 7 (fixed) — `MODE_VABC_OVERRIDE` clamped `v_a`/`v_b`/`v_c` independently via
+`FOC_clampf()`, which does not bound the combined vector magnitude the way
+`MODE_VQD_OVERRIDE`/`MODE_VALPHABETA_OVERRIDE`'s joint `FOC_clampVectorMagnitude()` does.**
+Confirmed the review's arithmetic (`va=+v_limit, vb=vc=-v_limit` passes all 3 independent clamps
+but Clarke-transforms to an equivalent magnitude of `(4/3)*v_limit`, ~33% over the linear-SVPWM
+ceiling). Fixed by computing the equivalent `(v_alpha, v_beta)` via `FOC_clarkTransform()` (reused
+for voltages -- unit-agnostic linear math) and, if its magnitude exceeds `v_limit`, scaling all
+three raw phase voltages down by the same factor. Deliberately uniform 3-phase scaling, not
+`FOC_invClarkSVPWM()` (which would apply third-harmonic injection and change the commanded
+waveform shape, defeating this mode's "raw ABC voltages" debug purpose).
+
+**Finding 8 (fixed) — `ModeStateMachine_setErrorBits()`'s `s_error |= bits` is a non-atomic
+read-modify-write, called from at least 3 different interrupt priorities (main loop, TIM2 watchdog
+at priority 3, FDCAN1 at priority 5) with no synchronization.** A preemption mid-RMW can silently
+drop a bit set by the preempting context (e.g. main-loop `ERROR_ENCODER_FAULT` losing TIM2's
+`ERROR_WATCHDOG_TIMEOUT`, or vice versa). Fixed: `ModeStateMachine_setErrorBits()` now wraps its
+RMW in `__disable_irq()`/`__enable_irq()`. Also found and fixed 3 more direct `s_error |= ...`
+write sites in the same file (`ModeStateMachine_setMode()`'s two `ERROR_INVALID_MODE` paths,
+`HAL_TIM_PeriodElapsedCallback()`'s `ERROR_WATCHDOG_TIMEOUT` set) that bypassed the function
+entirely -- all now routed through the now-atomic `ModeStateMachine_setErrorBits()` instead.
+
+**Finding 9 (fixed) — `hooks/pre-commit`'s own D-FW-format enforcement regex, `^\+## D-`, only
+matches exactly two `#` characters (H2), silently missing an added `### D-...` (H3) entry** --
+this file's own history already uses H3 for 14 entries (D-2026-09-07-22 through D-2026-09-11-01).
+Fixed: both the match and exclusion patterns changed to `^\+#{2,3} D-`/`^\+#{2,3} D-FW-...`,
+covering both heading levels genuinely used in this file (confirmed via
+`grep -oE '^#+ D-' docs/decisions.md`). Deliberately not a bare `#+` (would also match an unrelated
+H1). Sanity-tested against synthetic H2/H3 valid/invalid lines before committing to the change.
+
+**Finding 10 (fixed) — `foc_controller.h`'s dead-time safety-warning paragraph (and the closely
+related one in `motor_hal.h`'s `MotorHAL_enablePWM()` doc comment) still asserted `DeadTime=0`/
+unfixed/"NOT decided anywhere in this repo,"** stale since D-FW-2026-09-11-06 actually set it to 32.
+Both rewritten to state the current status accurately: value applied, still needing (a) independent
+Embedded Firmware Engineer confirmation of the `CKD`-at-reset assumption (self-check by the same
+role who wrote the fix doesn't count per that entry's own framing), (b) a bench oscilloscope
+check (Moderate-High confidence, ~70%, not bench-validated), (c) `BreakState = TIM_BREAK_DISABLE`
+remaining a separate, untouched, still-open fault-philosophy question.
+
+**Finding 11 (fixed) — `runCalibrationSequence()`'s ~100ms `MotorHAL_calibrateCurrentOffsets()`
+call had no `calibrationAborted()` check before or during it,** unlike every other stage of the
+function. Note: the original failure scenario ("frozen ADC reads" from `MotorHAL_disablePWM()`
+stopping TIM1's counter/TRGO) no longer applies as originally described, since D-FW-2026-09-11-10's
+finding-B fix already keeps the counter (and therefore TRGO/ADC-injected-conversion refresh)
+running through a mode change -- but silently continuing to run and apply a ~100ms calibration step
+after an abort was requested is still wrong regardless of whether the ADC data stays live. Fixed:
+bracketed with `calibrationAborted()` checks immediately before and after the call (setting the
+existing `cal_aborted` flag, routing into the function's existing shared abort-handling tail, not a
+bare early `return` -- the earlier `MotorHAL_setPolePairs(1U)`/`setFluxOffsetRad(0.f)` calls at
+this point in the function need the existing tail's restoration logic, which a bare return would
+have skipped). No abort check was added INSIDE `MotorHAL_calibrateCurrentOffsets()`
+itself -- that would require threading mode-state-machine knowledge into `current_sense.c`'s
+driver-layer code, breaking this codebase's existing layering; bracketing before/after is the
+appropriately-scoped fix.
+
+**Finding 12 (fixed) — `runCalibrationSequence()`'s final `ConfigStore_save()` call discarded its
+`HAL_StatusTypeDef` return,** so a flash erase/program failure after an otherwise-successful
+calibration went completely unreported -- next power cycle silently reverts to defaults. Fixed:
+return value now checked; on failure, sets `ERROR_CALIBRATION_ERROR` (no dedicated
+"persistence failed" bit exists in this project's error enum; inventing a new CAN-exposed error bit
+was judged out of scope for this fix). The live-applied `flux_offset`
+(`MotorHAL_setFluxOffsetRad()`, already run before this check) is deliberately NOT reverted on a
+save failure -- it's correct for the current session regardless of whether it persists.
+
+**Finding 13 (fixed, partially) — `s_pole_pairs`/`s_flux_offset_rad`/`s_encoder_sample_tick_ms`
+(`motor_hal.c`) are shared between main-loop/calibration writers and the 10kHz ISR reader but were
+not qualified `volatile`,** unlike `s_mode`/`s_error`/`s_calibration_requested` elsewhere in this
+codebase. Currently masked (this project builds at `-O0`/`-Os` without LTO, and every access goes
+through a real cross-translation-unit function call the compiler can't see through) -- fragile, not
+actively wrong, against a future LTO/inlining change. Fixed: `s_pole_pairs`/`s_flux_offset_rad` now
+`volatile`. `s_encoder_sample_tick_ms` no longer exists as a separate variable (folded into
+`AS5600_HandleTypeDef.raw_angle_tick_ms` by D-FW-2026-09-11-11's finding-5 fix). **NOT extended to
+`s_encoder` itself** (the `AS5600_HandleTypeDef` instance, also main-loop-written/ISR-read) in this
+pass -- marking that whole struct `volatile` would require volatile-qualifying every `AS5600_*()`
+function signature in `as5600.h`/`.c` too, a bigger, more invasive ripple-effect change judged out
+of scope here. Flagged as a known remaining gap in `docs/open_gaps.md`.
+
+**Finding 14 (fixed) — the calibration sweep sampled the rotor's absolute-zero position twice as
+heavily as every other position** (forward loop `i=0..FOC_CAL_SWEEP_STEPS` inclusive and the
+backward loop's mirror both included the wrap-around endpoint, which is the SAME physical position
+as `i=0` -- one full mechanical revolution later, electrically equivalent). Confirmed by direct
+read and hand-verification of the loop bounds. Fixed: forward loop's bound changed to
+`i < FOC_CAL_SWEEP_STEPS` (exclusive), backward loop's starting index changed from
+`FOC_CAL_SWEEP_STEPS + 1U` to `FOC_CAL_SWEEP_STEPS` -- both now cover exactly the same
+`FOC_CAL_SWEEP_STEPS` distinct physical positions, each sampled exactly once per direction (2 total
+per position, uniformly), removing the small systematic skew in the averaged `flux_offset`.
+
+**Finding 15 (fixed) — `main.c`'s boot order let `CANDispatch_init()` (which activates the FDCAN
+RX-new-message notification, and can synchronously call `MotorHAL_enablePWM()` via an NMT
+mode-change frame dispatched straight from the ISR) run BEFORE
+`HAL_ADCEx_InjectedStart()`/`HAL_TIM_Base_Start_IT(&htim1)`** later in the same sequence -- a CAN
+frame landing in that window could enable PWM before current-sense ADC data existed and before
+`FocController_tick()` was wired to fire at all. Reported as mitigated in practice (neutral duty is
+always set immediately before `MotorHAL_enablePWM()`) but not structurally prevented. Fixed: moved
+the `HAL_ADCEx_InjectedStart()`/`HAL_TIM_Base_Start_IT()` block to run immediately after
+`FocController_init()`, before `CANDispatch_init()` -- confirmed via direct read that this block has
+no dependency on anything `CANDispatch_init()`/the param-table setup provides, so the reorder is
+safe. Closes the window structurally rather than relying solely on the existing "always set neutral
+duty first" mitigation.
+
+**Still open, NOT addressed by this entry or any prior one in this series:** 3 lower-priority items
+the original review noted but did not detail (cut from its 15-slot ranking) -- a calibration
+voltage-ramp lag, a dormant `position_offset` read/write asymmetry, and a missing sign-guard on
+`v_limit`. Recorded in `docs/open_gaps.md` for future triage, not fabricated or guessed at here.
+
+**BHL precedent:** none needed/checked for any of the 10 -- all are this board's own architecture-
+specific correctness/concurrency/robustness issues (calibration-sequence structure, error-bit
+concurrency, this repo's own pre-commit tooling, this repo's own stale documentation, this board's
+own boot sequence), not ported code.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after each individual
+fix in this batch (confirmed incrementally, not just once at the end).
+
+**Confidence:** Very High on all 10 -- each confirmed by direct source read (exact line-level
+control flow, HAL macro semantics, or hand-verified arithmetic) before fixing, not taken on the
+original review's description alone; finding 4's own confidence note (already logged in
+D-FW-2026-09-11-11) about the review's overstated ADC-stall claim is a useful precedent for why this
+discipline matters even for a review that got the underlying defect right.

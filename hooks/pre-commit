@@ -20,9 +20,16 @@ set -euo pipefail
 fail=0
 
 if git diff --cached --name-only | grep -qx 'docs/decisions.md'; then
+  # FIX (2026-09-11, code-review finding): both patterns below were '^\+## D-' (H2 only), silently
+  # missing any added '### D-...' (H3) entry -- this file's own history already uses both heading
+  # levels for decision entries (e.g. D-2026-09-07-22 through D-2026-09-11-01 are H3), so an H3
+  # entry with a malformed/missing D-FW- prefix would pass this hook uncaught, defeating the exact
+  # cross-repo ID collision this hook exists to prevent. '#{2,3}' matches both levels actually used
+  # in this file (confirmed via `grep -oE '^#+ D-' docs/decisions.md`); it is deliberately not a
+  # bare '#+' (would also match an unrelated H1) since only H2/H3 are ever used for entries here.
   bad_decisions=$(git diff --cached -- docs/decisions.md \
-    | grep -E '^\+## D-' \
-    | grep -vE '^\+## D-FW-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+' \
+    | grep -E '^\+#{2,3} D-' \
+    | grep -vE '^\+#{2,3} D-FW-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+' \
     || true)
   if [ -n "$bad_decisions" ]; then
     echo "pre-commit: new docs/decisions.md entries must use the D-FW-YYYY-MM-DD-NN ID format" >&2

@@ -31,16 +31,24 @@
  * time (see foc_controller.c) -- an explicitly-marked conservative placeholder pending
  * KGR-20260830-01 (motor current rating, still unconfirmed org-wide), never a final number.
  *
- * Dead time: *** NOT THIS MODULE'S RESPONSIBILITY, AND NOT DECIDED ANYWHERE IN THIS REPO. ***
- * main.c's MX_TIM1_Init() still has DeadTime=0 / BreakState=DISABLE (flagged by the Embedded
- * Firmware Engineer in motor_hal.h's MotorHAL_enablePWM() doc comment, and explicitly handed to
- * this role for review). This role searched docs/ for an STDRIVE101TR turn-on/turn-off propagation
- * timing spec to compute a correct DTG value and found none anywhere (decisions.md, this session) --
- * per this session's standing rule, this is a genuine "no BHL/datasheet answer to adopt" case, same
- * category as the still-open bus over/undervoltage threshold decision (D-2026-09-10-03). NOT fixed
- * here; escalated in docs/decisions.md and the final report. DO NOT energize the gate driver
- * (MotorHAL_enablePWM(), called by mode_state_machine.c on entry to MODE_CALIBRATION and the
- * closed-loop/override mode group) on real hardware until dead time has an Owner-reviewed value.
+ * Dead time: *** UPDATED (2026-09-11, code-review finding, see docs/decisions.md) -- this
+ * paragraph previously said DeadTime=0/unfixed; that is now stale. *** main.c's MX_TIM1_Init()'s
+ * `sBreakDeadTimeConfig.DeadTime` was changed from 0 to 32 (~200ns at this board's 160MHz TIM1
+ * clock) in D-FW-2026-09-11-06, applying the computed recommendation from D-2026-09-11-01
+ * (STDRIVE101TR/STL220N6F7 datasheet propagation-delay/switching-time figures -- a real answer WAS
+ * eventually found in design/incoming/'s manufacturer PDFs, superseding the "no BHL/datasheet
+ * answer to adopt" conclusion this paragraph originally recorded). **Still open, NOT fully closed:**
+ * (a) the 200ns value's derivation assumed `CR1.CKD` is at its reset value (no deadtime-generator
+ * clock division) -- independently read and confirmed true as of the D-FW-2026-09-11-06 edit, but
+ * per that entry's own framing this still needs a second, INDEPENDENT Embedded Firmware Engineer
+ * confirmation before being treated as fully closed, not just this role's own self-check; (b) the
+ * value itself is Moderate-High confidence (~70%), NOT bench-validated -- an oscilloscope check
+ * across each half-bridge's GHS/GLS nodes is still required before trusting this at real bus
+ * voltage/current; (c) `BreakState = TIM_BREAK_DISABLE` remains untouched, a separate, still-open
+ * fault-philosophy question (whether an external break/fault input should hard-disable PWM), not
+ * decided by the dead-time fix. DO NOT energize the gate driver (MotorHAL_enablePWM(), called by
+ * mode_state_machine.c on entry to MODE_CALIBRATION and the closed-loop/override mode group) on
+ * real hardware until (a) and (b) above are satisfied.
  */
 
 #ifndef INC_FOC_CONTROLLER_H_

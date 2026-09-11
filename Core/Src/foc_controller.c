@@ -212,16 +212,39 @@ static void runCalibrationSequence(void) {
    * of the explicit MODE_CALIBRATION sequence, with the motor confirmed de-energized. At this
    * point mode_state_machine.c's MODE_CALIBRATION entry has already commanded duty=(0.5,0.5,0.5)
    * (zero differential voltage, i.e. zero commanded current) and enabled PWM, satisfying
-   * MotorHAL_calibrateCurrentOffsets()'s documented precondition. Blocking, ~100ms. */
-  MotorHAL_calibrateCurrentOffsets();
+   * MotorHAL_calibrateCurrentOffsets()'s documented precondition. Blocking, ~100ms.
+   *
+   * *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: bracketed with abort
+   * checks before and after, matching every other stage of this function -- previously had
+   * neither. A mode change landing during this ~100ms call would previously let the offset
+   * averaging run to completion and silently persist into current_sense.c's
+   * adc_reading_offset[] regardless, then this function would carry on into the voltage-ramp
+   * stage below using a MODE_CALIBRATION state that no longer applied. (The original finding's
+   * "reads frozen ADC values" framing no longer applies on its own -- MotorHAL_disablePWM() no
+   * longer stops TIM1's counter/TRGO/ADC-injected-conversion refresh during a mode change, per the
+   * earlier D-FW-2026-09-11-10 fix -- but running/applying a ~100ms calibration step after an
+   * abort was requested is still wrong regardless of whether the ADC data itself stays live.) No
+   * abort check is possible INSIDE MotorHAL_calibrateCurrentOffsets() itself without threading
+   * mode-state-machine knowledge into current_sense.c's driver-layer code, which would break this
+   * codebase's existing layering -- bracketing before/after is the appropriately-scoped fix here. */
+  if (calibrationAborted()) {
+    cal_aborted = 1U;
+  } else {
+    MotorHAL_calibrateCurrentOffsets();
+    if (calibrationAborted()) {
+      cal_aborted = 1U;
+    }
+  }
 
   float voltage = FOC_CAL_START_VOLTAGE_V;
-  openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
-  HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+  if (!cal_aborted) {
+    openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
+    HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+  }
 
   float phase_current = 0.f;
   uint8_t cal_failed = 0U;
-  while (phase_current < FOC_CAL_TARGET_CURRENT_A) {
+  while (!cal_aborted && phase_current < FOC_CAL_TARGET_CURRENT_A) {
     if (calibrationAborted()) {
       cal_aborted = 1U;
       break;
@@ -245,7 +268,19 @@ static void runCalibrationSequence(void) {
     float sum = 0.f;
     uint32_t n = 0U;
 
-    for (uint32_t i = 0U; i <= FOC_CAL_SWEEP_STEPS && !cal_aborted; i++) {
+    /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: forward loop bound
+     * changed from `i <= FOC_CAL_SWEEP_STEPS` to `i < FOC_CAL_SWEEP_STEPS`. i=FOC_CAL_SWEEP_STEPS
+     * (angle = 2*pi*pole_pairs) is the SAME physical rotor position as i=0 (angle = 0) -- exactly
+     * one full mechanical revolution later, electrically equivalent (a whole multiple of 2*pi).
+     * Previously this endpoint was sampled by BOTH this forward loop (at i=FOC_CAL_SWEEP_STEPS) AND
+     * the backward loop below (at its own first iteration, idx=FOC_CAL_SWEEP_STEPS), while every
+     * interior position was sampled once per direction -- so the absolute-zero position was
+     * counted twice as heavily as any other position in the equal-weighted sum/n average below, a
+     * small systematic skew in the calibrated flux_offset unrelated to actual motor physics.
+     * Dropping the redundant i=FOC_CAL_SWEEP_STEPS sample here (see the matching backward-loop
+     * bound change below) makes every physical position get exactly 2 samples (one per direction),
+     * uniformly. */
+    for (uint32_t i = 0U; i < FOC_CAL_SWEEP_STEPS && !cal_aborted; i++) {
       if (calibrationAborted()) {
         cal_aborted = 1U;
         break;
@@ -260,7 +295,13 @@ static void runCalibrationSequence(void) {
     }
     if (!cal_aborted) {
       HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
-      for (uint32_t i = FOC_CAL_SWEEP_STEPS + 1U; i > 0U && !cal_aborted; i--) {
+      /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) *** -- matching bound
+       * change to the forward loop's above: starts at i=FOC_CAL_SWEEP_STEPS (idx=FOC_CAL_SWEEP_STEPS-1)
+       * instead of i=FOC_CAL_SWEEP_STEPS+1 (idx=FOC_CAL_SWEEP_STEPS), dropping this loop's own
+       * redundant sample of the same absolute-zero position the forward loop no longer double-counts
+       * either. Now covers idx=FOC_CAL_SWEEP_STEPS-1 down to idx=0 -- the same FOC_CAL_SWEEP_STEPS
+       * distinct positions the forward loop covers, each sampled exactly once per direction. */
+      for (uint32_t i = FOC_CAL_SWEEP_STEPS; i > 0U && !cal_aborted; i--) {
         if (calibrationAborted()) {
           cal_aborted = 1U;
           break;
@@ -305,7 +346,20 @@ static void runCalibrationSequence(void) {
   MotorHAL_setFluxOffsetRad(flux_offset);
   ConfigStore_setPolePairs(pole_pairs);
   ConfigStore_setFluxOffsetRad(flux_offset);
-  ConfigStore_save();
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: previously discarded
+   * ConfigStore_save()'s HAL_StatusTypeDef return -- a flash erase/program failure (page-erase
+   * timeout, ECC/write-protect fault, brown-out during the ~22-24.5ms stall, D-2026-09-07-20) after
+   * an otherwise-successful calibration went completely unreported: no error bit, and
+   * ModeStateMachine_setMode(MODE_IDLE) below ran exactly as if persistence had succeeded. The
+   * live-applied flux_offset (MotorHAL_setFluxOffsetRad() above) is correct for THIS session
+   * regardless of whether the flash write succeeded -- deliberately not reverted here -- but a
+   * host has no way to know the value won't survive a power cycle unless this is reported. Reuses
+   * ERROR_CALIBRATION_ERROR (no dedicated "persistence failed" bit exists in this project's error
+   * enum, and inventing a new CAN-exposed error bit is out of scope for this fix) -- semantically
+   * defensible: the calibration sequence as a whole did not fully complete/persist. */
+  if (ConfigStore_save() != HAL_OK) {
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
+  }
 
   CurrentController_reset(&s_cc);
   PositionController_reset(&s_pc);
@@ -364,8 +418,22 @@ void FocController_tick(void) {
   s_cc.i_c_measured = i_c;
   s_cc.i_alpha_measured = i_alpha;
   s_cc.i_beta_measured = i_beta;
-  s_cc.i_q_measured = i_q;
-  s_cc.i_d_measured = i_d;
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: i_q_measured/i_d_measured
+   * are the Park transform of the phase currents into the theta_e-referenced rotating frame.
+   * During MODE_CALIBRATION, runCalibrationSequence() (main-loop context) deliberately hijacks
+   * theta_e's inputs -- MotorHAL_setPolePairs(1)/setFluxOffsetRad(0) -- to get a raw
+   * mechanical-angle substitute for its own open-loop sweep math (see that function's own comment).
+   * theta_e during that window is NOT the real electrical angle, so Park-transforming through it
+   * produces meaningless i_q/i_d. i_a/i_b/i_c/i_alpha/i_beta above are unaffected (Clark transform
+   * doesn't depend on theta_e) and stay live throughout. Freezing i_q_measured/i_d_measured at
+   * their pre-calibration values instead of publishing garbage keeps
+   * PARAM_CURRENT_CONTROLLER_I_Q/D_MEASURED meaningful to a host polling during calibration --
+   * matches MODE_CALIBRATION's own switch case below, which likewise doesn't touch the current
+   * controller. */
+  if (mode != MODE_CALIBRATION) {
+    s_cc.i_q_measured = i_q;
+    s_cc.i_d_measured = i_d;
+  }
 
   /* Decimated position/velocity cascade -- see foc_controller.h for the real-achievable-rate
    * caveat vs. this nominal 2kHz label.
@@ -398,8 +466,20 @@ void FocController_tick(void) {
     float mech_angle = MotorHAL_getMechanicalAngleRad();
     PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
 
-    float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
-    s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
+    /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: skip during
+     * MODE_CALIBRATION, same reasoning as the i_q_measured/i_d_measured freeze above --
+     * torque_instant is derived from i_q_measured, which is itself frozen (not garbage) during
+     * calibration now, but explicitly skipping this update too keeps the low-pass filter state
+     * from ever seeing even a single freeze-input tick and makes the "frozen during calibration"
+     * behavior unambiguous rather than relying on the upstream freeze alone. Position/velocity
+     * (PositionController_update() above) are NOT gated -- mech_angle_rad comes from
+     * MotorHAL_getMechanicalAngleRad(), the raw encoder angle, independent of the
+     * pole_pairs/flux_offset hijack, so position/velocity telemetry stays meaningful throughout
+     * calibration. */
+    if (mode != MODE_CALIBRATION) {
+      float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
+      s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
+    }
 
     if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
       float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
@@ -443,14 +523,32 @@ void FocController_tick(void) {
     }
 
     case MODE_VABC_OVERRIDE: {
-      /* No invPark/invClark stage in this mode (targets are already phase voltages) -- clamp each
-       * phase independently to the same +-v_bus/sqrt(3) bound immediately before the point this
-       * mode hands off to applyPhaseVoltages(), the analogous "before it reaches the voltage
-       * synthesis stage" location for a mode that has no alpha-beta/dq stage to clamp at. */
+      /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: this case used to
+       * clamp each phase independently via FOC_clampf(), which does NOT bound the combined
+       * alpha-beta vector magnitude the way MODE_VQD_OVERRIDE/MODE_VALPHABETA_OVERRIDE's joint
+       * FOC_clampVectorMagnitude() does above -- e.g. va=+v_limit, vb=vc=-v_limit each pass an
+       * independent per-phase clamp, but the equivalent Clarke-transformed magnitude works out to
+       * (4/3)*v_limit, ~33% over the linear-SVPWM ceiling the other two override modes strictly
+       * enforce, causing waveform clipping/overmodulation for a combination that looks
+       * individually safe. Fixed by computing the equivalent (v_alpha, v_beta) via
+       * FOC_clarkTransform() (reused here for voltages -- the transform is unit-agnostic, same
+       * linear math as for currents) and, if ITS magnitude exceeds v_limit, scaling all three
+       * phases down by the same factor. Uniform 3-phase scaling (rather than routing through
+       * FOC_invClarkSVPWM(), like the other two modes) deliberately preserves this mode's "raw ABC
+       * voltages, no space-vector reshaping" semantics -- invClarkSVPWM's third-harmonic injection
+       * would change the actual commanded waveform shape, defeating the point of a raw-phase-
+       * voltage debug mode. */
       float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
-      float va = FOC_clampf(s_va_override, -v_limit, v_limit);
-      float vb = FOC_clampf(s_vb_override, -v_limit, v_limit);
-      float vc = FOC_clampf(s_vc_override, -v_limit, v_limit);
+      float va = s_va_override, vb = s_vb_override, vc = s_vc_override;
+      float v_alpha_eq, v_beta_eq;
+      FOC_clarkTransform(&v_alpha_eq, &v_beta_eq, va, vb, vc);
+      float mag = sqrtf(v_alpha_eq * v_alpha_eq + v_beta_eq * v_beta_eq);
+      if (mag > v_limit && mag > 1e-6f) {
+        float scale = v_limit / mag;
+        va *= scale;
+        vb *= scale;
+        vc *= scale;
+      }
       applyPhaseVoltages(va, vb, vc, fb.v_bus);
       break;
     }

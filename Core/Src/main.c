@@ -177,22 +177,6 @@ int main(void)
   ConfigStore_init();
   FocController_init();
 
-  s_device_id_param = ConfigStore_getData()->device_id;
-  s_error_param = 0U;
-
-  /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
-   * s_param_table's own comment above for why), after FocController_init(), before
-   * CANDispatch_registerParamTable() below. Indices match the FOC block's declaration order. */
-  s_param_table[6].addr  = (void *)FocController_getIqMeasuredPtr();
-  s_param_table[7].addr  = (void *)FocController_getIdMeasuredPtr();
-  s_param_table[8].addr  = (void *)FocController_getTorqueMeasuredPtr();
-  s_param_table[9].addr  = (void *)FocController_getVelocityMeasuredPtr();
-  s_param_table[10].addr = (void *)FocController_getPositionMeasuredPtr();
-
-  CANDispatch_init(&hfdcan1, (uint16_t)s_device_id_param);
-  CANDispatch_registerParamTable(s_param_table,
-      sizeof(s_param_table) / sizeof(s_param_table[0]));
-
   /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** -- infrastructure
    * this control loop depends on that nothing in the codebase wired up yet:
    *
@@ -208,10 +192,36 @@ int main(void)
    *    CEN, confirmed by reading stm32g4xx_hal_tim.c directly) matches
    *    reference/BHL_Recoil/powerstage.c's own PowerStage_start(), which likewise calls
    *    HAL_TIM_Base_Start_IT() once, separately from the per-channel HAL_TIM_PWM_Start() calls.
-   */
+   *
+   * *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: this block moved to
+   * BEFORE CANDispatch_init() below (previously ran after it). CANDispatch_init() activates the
+   * FDCAN RX-new-message notification, and a CAN NMT frame requesting MODE_CALIBRATION or a
+   * closed-loop mode dispatches synchronously from the FDCAN ISR (can_dispatch.h's documented
+   * contract) straight into ModeStateMachine_setMode(), which can call MotorHAL_enablePWM(). With
+   * the old ordering, a CAN frame landing in the window between CANDispatch_init() returning and
+   * this block running could enable PWM before current-sense ADC data existed and before
+   * FocController_tick() was wired to fire at all. Starting this infrastructure first closes that
+   * window structurally, rather than relying on ModeStateMachine_setMode() always setting neutral
+   * duty first as the only mitigation. */
   HAL_ADCEx_InjectedStart(&hadc1);
   HAL_ADCEx_InjectedStart(&hadc2);
   HAL_TIM_Base_Start_IT(&htim1);
+
+  s_device_id_param = ConfigStore_getData()->device_id;
+  s_error_param = 0U;
+
+  /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
+   * s_param_table's own comment above for why), after FocController_init(), before
+   * CANDispatch_registerParamTable() below. Indices match the FOC block's declaration order. */
+  s_param_table[6].addr  = (void *)FocController_getIqMeasuredPtr();
+  s_param_table[7].addr  = (void *)FocController_getIdMeasuredPtr();
+  s_param_table[8].addr  = (void *)FocController_getTorqueMeasuredPtr();
+  s_param_table[9].addr  = (void *)FocController_getVelocityMeasuredPtr();
+  s_param_table[10].addr = (void *)FocController_getPositionMeasuredPtr();
+
+  CANDispatch_init(&hfdcan1, (uint16_t)s_device_id_param);
+  CANDispatch_registerParamTable(s_param_table,
+      sizeof(s_param_table) / sizeof(s_param_table[0]));
 
   /* NOT called here: MotorHAL_calibrateCurrentOffsets() -- must run with the motor confirmed
    * de-energized, as part of an explicit calibration sequence (MODE_CALIBRATION). Now called from

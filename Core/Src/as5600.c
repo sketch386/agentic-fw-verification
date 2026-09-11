@@ -14,6 +14,7 @@ HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c
   dev->raw_angle = 0;
   dev->status = 0;
   dev->fault = 1;   /* fault until the first successful AS5600_update() */
+  dev->raw_angle_tick_ms = 0;
 
   /* Quick address-only transaction -- confirms the device ACKs on the bus before relying on it.
    * Not a substitute for AS5600_update()'s magnet-detected (MD) check. */
@@ -31,6 +32,12 @@ HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev) {
     return status;
   }
   dev->raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md and this field's own doc
+   * comment in as5600.h) ***: stamped HERE, immediately after raw_angle above, not left to the
+   * caller to stamp after this whole function returns -- the STATUS read below adds ~400-500us
+   * before that would happen, during which raw_angle is already fresh but a return-time-only
+   * timestamp would still read stale. */
+  dev->raw_angle_tick_ms = HAL_GetTick();
 
   /* See this function's doc comment in as5600.h for the HAL_OK return contract this depends on --
    * a STATUS-read failure below does NOT make this function return non-HAL_OK (angle already

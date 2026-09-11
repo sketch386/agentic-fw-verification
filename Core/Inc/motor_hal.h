@@ -132,18 +132,16 @@ void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
  * matching BHL's PowerStage_start() pattern (reference/BHL_Recoil/powerstage.c), adapted since
  * this project has no PowerStage struct.
  *
- * *** POWER-STAGE ASSUMPTION FLAGGED FOR MOTOR CONTROLS ENGINEER / OWNER REVIEW, NOT DECIDED
- * HERE *** -- main.c's MX_TIM1_Init() (CubeMX-generated, matching decisions.md D-2026-09-07-14's
- * decided Period/RepetitionCounter/CenterAligned1/CH4-TRGO values exactly) currently has
- * DeadTime = 0 and BreakState/OSSR/OSSI = DISABLE in its TIM_BreakDeadTimeConfigTypeDef. With
- * TIM1's hardware complementary-output feature driving all 6 STDRIVE101TR gate lines directly
- * (D-2026-09-07-13/-14), zero dead time between a channel's high-side and low-side complementary
- * outputs is a real shoot-through risk on real hardware. This was NOT part of the decided
- * Period/RepCounter/TRGO configuration and has not been assigned a value by anyone -- calling
- * this function enables switching with that configuration as-is. DO NOT energize the gate driver
- * with this code until dead time has been reviewed and set (a power-stage assumption, per this
- * role's charter, for the Motor Controls Engineer / Owner to weigh in on, not this role to
- * invent). */
+ * *** UPDATED (2026-09-11, code-review finding, see docs/decisions.md) -- this comment previously
+ * said DeadTime=0/unreviewed; that is now stale. *** main.c's MX_TIM1_Init()'s
+ * `sBreakDeadTimeConfig.DeadTime` was changed from 0 to 32 (~200ns at this board's 160MHz TIM1
+ * clock) in D-FW-2026-09-11-06, applying a computed recommendation derived from real
+ * STDRIVE101TR/STL220N6F7 datasheet timing figures (D-2026-09-11-01) -- see foc_controller.h's own
+ * dead-time paragraph for the full status, including what's STILL open (independent Embedded
+ * Firmware Engineer confirmation of the CKD-at-reset assumption; a bench oscilloscope check, since
+ * the value is Moderate-High confidence, not bench-validated; and `BreakState = TIM_BREAK_DISABLE`,
+ * a separate still-open fault-philosophy question, untouched by the dead-time fix). DO NOT
+ * energize the gate driver with this code until those items are satisfied. */
 void MotorHAL_enablePWM(void);
 
 /* Stops TIM1's PWM channels (HAL_TIM_PWM_Stop + HAL_TIMEx_PWMN_Stop for CH1/2/3). Safe state:

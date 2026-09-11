@@ -54,6 +54,16 @@ typedef struct {
   uint16_t raw_angle;   /* [0, 4095], 12-bit RAW_ANGLE register */
   uint8_t  status;      /* raw STATUS register byte (MD/ML/MH in bits [5:3]) */
   uint8_t  fault;       /* nonzero if last I2C transaction failed OR magnet not detected */
+  /* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: HAL_GetTick() timestamp
+   * captured INSIDE AS5600_update(), immediately after raw_angle above is written (i.e. right after
+   * the RAW_ANGLE I2C read succeeds) -- deliberately NOT left to the caller to stamp after
+   * AS5600_update() fully returns. AS5600_update() does a second I2C transaction (STATUS read)
+   * after raw_angle is already fresh, adding ~400-500us before the function returns; a caller
+   * timestamping only on return would see a torn (angle-already-fresh, timestamp-still-stale) state
+   * for that whole window on every single poll -- motor_hal.c's dt-based velocity calculation
+   * (D-FW-2026-09-11-03/-07/-08) depends on this timestamp accurately reflecting exactly when
+   * raw_angle changed, not some later point. */
+  uint32_t raw_angle_tick_ms;
 } AS5600_HandleTypeDef;
 
 /* Sanity-checks the device responds (HAL_I2C_IsDeviceReady) and zeroes the handle. Does NOT read

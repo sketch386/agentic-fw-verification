@@ -762,6 +762,93 @@ review's own note, but flagged as real/low-severity, worth a follow-up look): a 
 voltage-ramp lag, a dormant position_offset read/write asymmetry, and a missing sign-guard on
 `v_limit`.
 
+## RESOLVED (2026-09-11): 3 more of the 13 deferred `/code-review xhigh` findings fixed (mode-transition PWM-enable race, ADC1 regular-conversion re-entrancy, encoder torn-read timestamp)
+Continuing the deferred list above at the Owner's request. Each independently re-verified against
+source before fixing (same standard as the entry above's 2 critical fixes) -- see decisions.md
+D-FW-2026-09-11-11 for full detail on each:
+3. **Mode-transition PWM-enable race -- FIXED.** `ModeStateMachine_setMode()` now writes `s_mode`
+   immediately before each `MotorHAL_enablePWM()` call site, not only at the function's
+   end-of-function write, closing the window where a TIM1 preemption could see the stale
+   pre-transition mode while PWM was already physically live.
+4. **ADC1 regular-conversion re-entrancy -- FIXED.** `BusVoltage_read()`'s
+   Start/PollForConversion/GetValue/Stop transaction is now wrapped in a
+   `__disable_irq()`/`__enable_irq()` critical section. **Correction to the original finding:** the
+   review's "up to 10ms ISR stall" failure scenario does not match `HAL_ADC_Start()`'s actual
+   source (it returns `HAL_BUSY` immediately if a conversion is already ongoing, never entering
+   `PollForConversion`) -- the real hazard, confirmed by direct read, is a `DR`-register data race
+   (regular-group `ADSTART` auto-clears on completion, so a preemption in the narrow post-EOC
+   window can let the preempting context start a new conversion and race for the same register),
+   not a stall.
+5. **Encoder torn-read timestamp -- FIXED.** Timestamp capture moved from `motor_hal.c` (stamped
+   after `AS5600_update()` fully returns) into `as5600.c` itself (stamped immediately after
+   `raw_angle` is written, before the second/STATUS I2C read even starts) -- a new
+   `AS5600_HandleTypeDef.raw_angle_tick_ms` field. Confirmed this was NOT a rare edge case: the
+   ~800-900us I2C transaction vastly exceeds TIM1's 100us tick period, so the old torn-read window
+   was hit on essentially every single poll, not occasionally.
+
+`cmake --build --preset Debug` verified clean (zero warnings). No BHL precedent needed for any of
+the three (architecture/timing-specific to this board, not ported code). 10 of the original 15
+findings now remain deferred (6-15 above, minus nothing further resolved yet).
+
+## RESOLVED (2026-09-11): all remaining 10 deferred `/code-review xhigh` findings (6-15) fixed -- all 15 of the original list now closed
+Completed the deferred list at the Owner's continued request. See decisions.md D-FW-2026-09-11-12
+for full detail on each:
+6. **CAN telemetry corrupted during MODE_CALIBRATION -- FIXED.** `i_q_measured`/`i_d_measured`/
+   `torque_measured` are now frozen (not updated) during `MODE_CALIBRATION`, since `theta_e` is
+   deliberately hijacked for the calibration sweep's own raw-mechanical-angle math during that
+   window. Position/velocity telemetry confirmed NOT affected (angle source is theta_e-independent)
+   and left ungated.
+7. **`MODE_VABC_OVERRIDE` combined-magnitude clamp gap -- FIXED.** Now computes the equivalent
+   alpha-beta vector via `FOC_clarkTransform()` and uniformly scales all 3 phases if it exceeds
+   `v_limit`, instead of clamping each phase independently.
+8. **`ModeStateMachine_setErrorBits()` non-atomic RMW race -- FIXED.** Wrapped in
+   `__disable_irq()`/`__enable_irq()`; 3 other direct `s_error |=` write sites in the same file
+   (bypassing the function) routed through it instead.
+9. **Pre-commit hook regex missing H3 (`###`) decisions.md entries -- FIXED.** Both the match and
+   exclusion patterns broadened from `^\+## D-` to `^\+#{2,3} D-`. Sanity-tested against synthetic
+   H2/H3 valid/invalid lines.
+10. **Stale dead-time warnings in `foc_controller.h`/`motor_hal.h` -- FIXED.** Both rewritten to
+    reflect that `DeadTime=32` was actually applied (D-FW-2026-09-11-06), and what specifically
+    remains open (independent EFE confirmation of the `CKD` assumption; bench oscilloscope check;
+    `BreakState` unchanged/still open).
+11. **No abort check around the ~100ms `MotorHAL_calibrateCurrentOffsets()` call -- FIXED.**
+    Bracketed with `calibrationAborted()` checks before and after, routed into the function's
+    existing abort-handling tail (not a bare early return, which would have skipped restoring
+    `pole_pairs`/`flux_offset`). Note: the original "frozen ADC reads" framing no longer applies on
+    its own since D-FW-2026-09-11-10 already fixed `MotorHAL_disablePWM()` to keep TIM1's
+    counter/TRGO running -- but running/persisting a calibration step after an abort was requested
+    is still wrong regardless.
+12. **`ConfigStore_save()`'s return value discarded -- FIXED.** Now checked; sets
+    `ERROR_CALIBRATION_ERROR` on failure (no dedicated "persistence failed" bit exists; a new one
+    was judged out of scope). Live-applied flux_offset deliberately not reverted on a save failure.
+13. **Non-`volatile` ISR/main-loop-shared state -- FIXED for `s_pole_pairs`/`s_flux_offset_rad`.**
+    `s_encoder_sample_tick_ms` no longer exists as a separate variable (folded into
+    `AS5600_HandleTypeDef.raw_angle_tick_ms`). **Known remaining gap, not fixed:** `s_encoder`
+    itself (the `AS5600_HandleTypeDef` instance) is also main-loop-written/ISR-read but not
+    `volatile` -- fixing that would require volatile-qualifying every `AS5600_*()` function
+    signature in `as5600.h`/`.c` too, judged too invasive for this pass. Flagging for a future pass.
+14. **Calibration sweep double-sampling the absolute-zero rotor position -- FIXED.** Forward loop
+    bound changed to exclude the redundant wrap-around endpoint; backward loop's start index
+    adjusted to match -- both now sample exactly the same set of distinct positions, once per
+    direction.
+15. **`main.c` boot ordering (CAN before ADC/TIM1 ready) -- FIXED.** The
+    `HAL_ADCEx_InjectedStart()`/`HAL_TIM_Base_Start_IT()` block moved to run before
+    `CANDispatch_init()`, closing the window structurally instead of relying solely on the existing
+    "neutral duty set first" mitigation.
+
+`cmake --build --preset Debug` verified clean (zero warnings) after each fix in this batch,
+confirmed incrementally. No BHL precedent needed for any of the 10 (all architecture/repo-specific,
+not ported code).
+
+**Still open, genuinely not addressed by any entry in this whole series:**
+- The `s_encoder` (`AS5600_HandleTypeDef`) `volatile`-qualification gap noted under finding 13
+  above.
+- 3 lower-priority items the original `/code-review xhigh` review noted but did not detail (cut
+  from its 15-slot ranking, per its own note): a calibration voltage-ramp lag, a dormant
+  `position_offset` read/write asymmetry, and a missing sign-guard on `v_limit`. Never independently
+  investigated by this role -- flagged here for whoever picks this up next, not fabricated or
+  guessed at.
+
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file
 earlier the same day. It's since been done and independently confirmed twice: once by whichever

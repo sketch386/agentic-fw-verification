@@ -18,10 +18,28 @@ static CurrentSense s_current_sense;
 static AS5600_HandleTypeDef s_encoder;
 
 /* 14 = MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV, reference/BHL_Recoil/motor_profiles.h --
- * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md. */
-static uint32_t s_pole_pairs = 14U;
-static float s_flux_offset_rad = 0.f;   /* uncalibrated default */
-static uint32_t s_encoder_sample_tick_ms = 0U;   /* see MotorHAL_getEncoderSampleTimestampMs() */
+ * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md.
+ *
+ * *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: both qualified `volatile`.
+ * Written from the main loop/calibration context (MotorHAL_setPolePairs()/setFluxOffsetRad(),
+ * runCalibrationSequence()) and read every 10kHz tick from the TIM1 ISR (MotorHAL_getFeedback()'s
+ * theta_e computation), like s_mode/s_error/s_calibration_requested elsewhere in this codebase
+ * (all already volatile) -- but these two were not. Currently masked in practice: this project
+ * builds at -O0/-Os without LTO (see CMakePresets.json), and every access goes through a real
+ * cross-translation-unit function call (MotorHAL_getPolePairs()/getFluxOffsetRad()), which the
+ * compiler cannot see through or assume unchanging across -- so no stale-read miscompilation is
+ * currently possible. Fragile, not actively wrong: enabling LTO on the Release preset, or a future
+ * refactor that makes these accessors `static inline` in the header (a natural embedded-size
+ * optimization), would let the compiler legally cache a stale value across the ISR/main-loop
+ * boundary with no warning -- exactly the class of bug the encoder-timestamp fixes earlier in this
+ * session (D-FW-2026-09-11-07/-08/-11) already had to fix once for a similar reason. Fixed
+ * defensively now rather than waiting for that to actually happen. NOT extended to s_encoder
+ * (AS5600_HandleTypeDef) in this pass -- marking that whole struct volatile would require
+ * volatile-qualifying every AS5600_*() function signature in as5600.h/.c too (a bigger,
+ * more invasive ripple-effect change); flagged as a known remaining gap in docs/open_gaps.md
+ * rather than rushed here. */
+static volatile uint32_t s_pole_pairs = 14U;
+static volatile float s_flux_offset_rad = 0.f;   /* uncalibrated default */
 
 void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
                     TIM_HandleTypeDef *htim1, I2C_HandleTypeDef *hi2c1) {
@@ -150,13 +168,16 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 }
 
 void MotorHAL_pollEncoder(void) {
-  /* Timestamp gating: only stamp on a genuinely fresh angle. See AS5600_update()'s doc comment in
-   * as5600.h for the exact HAL_OK contract this relies on and why (docs/decisions.md
-   * D-FW-2026-09-11-07/-08) -- not restated here to avoid a third copy of the same rationale. */
-  HAL_StatusTypeDef status = AS5600_update(&s_encoder);
-  if (status == HAL_OK) {
-    s_encoder_sample_tick_ms = HAL_GetTick();
-  }
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: no longer stamps its own
+   * timestamp here after AS5600_update() returns -- as5600.c now captures dev->raw_angle_tick_ms
+   * itself, immediately after raw_angle is written (right after the RAW_ANGLE I2C read succeeds),
+   * closing a ~400-500us window where this function's old post-return HAL_GetTick() stamp lagged
+   * behind the angle actually becoming fresh (see as5600.h's raw_angle_tick_ms doc comment for the
+   * full rationale). MotorHAL_getEncoderSampleTimestampMs() now reads that field directly. The
+   * previous HAL_OK-gating done here is also now redundant, not just moved: as5600.c only ever
+   * writes raw_angle_tick_ms on the same success path that writes raw_angle itself, so "no new
+   * timestamp" and "no new angle" are already the same condition at the source. */
+  AS5600_update(&s_encoder);
 
   /* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: passively report an
    * encoder fault via the existing (previously-unused) ERROR_ENCODER_FAULT bit -- s_encoder.fault
@@ -177,5 +198,8 @@ float MotorHAL_getMechanicalAngleRad(void) {
 }
 
 uint32_t MotorHAL_getEncoderSampleTimestampMs(void) {
-  return s_encoder_sample_tick_ms;
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: reads
+   * s_encoder.raw_angle_tick_ms directly (captured inside as5600.c at the moment raw_angle itself
+   * was written) instead of a separately-stamped local copy -- see MotorHAL_pollEncoder(). */
+  return s_encoder.raw_angle_tick_ms;
 }
