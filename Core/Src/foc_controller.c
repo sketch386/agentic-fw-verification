@@ -77,6 +77,12 @@ static uint32_t s_position_decim_counter = 0U;
 static MSM_Mode s_prev_mode = MODE_DISABLED;
 static volatile uint8_t s_calibration_requested = 0U;
 
+/* *** FIX (2026-09-11, code-review finding #3/5, see docs/decisions.md) *** -- real-elapsed-time
+ * tracking for the decimated position/velocity loop below, replacing a fixed nominal dt. See
+ * motor_hal.h's MotorHAL_getEncoderSampleTimestampMs() doc comment for the full rationale. */
+static uint32_t s_position_loop_prev_sample_tick_ms = 0U;
+static uint8_t s_position_loop_time_initialized = 0U;
+
 /* Voltage-override targets for MODE_VQD_OVERRIDE / MODE_VALPHABETA_OVERRIDE / MODE_VABC_OVERRIDE.
  * Not yet wired to any CAN parameter -- see foc_controller.h. */
 static float s_vq_override = 0.f, s_vd_override = 0.f;
@@ -113,6 +119,23 @@ static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
   MotorHAL_setPhaseDuty(duty_a, duty_b, duty_c);
 }
 
+/* *** FIX (2026-09-11, code-review finding #5/5, see docs/decisions.md) ***: vector-magnitude
+ * clamp shared by the voltage-override debug modes below, matching the SAME v_bus/sqrt(3) linear
+ * (non-overmodulated) SVPWM ceiling current_controller.c's closed-loop path already enforces
+ * (CurrentController_update()'s v_limit). Previously these host-settable debug targets had no
+ * magnitude clamp at all, so an out-of-range target would silently distort the output waveform
+ * past the final duty clamp in applyPhaseVoltages() instead of being bounded predictably at the
+ * voltage-vector stage. Pure local logic-correctness fix -- generic vector-clamp math, no BHL
+ * precedent needed/checked. */
+static void clampVoltageVector2(float *x, float *y, float v_limit) {
+  float mag = sqrtf((*x) * (*x) + (*y) * (*y));
+  if (mag > v_limit && mag > 1e-6f) {
+    float scale = v_limit / mag;
+    *x *= scale;
+    *y *= scale;
+  }
+}
+
 static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bus) {
   float theta = FOC_wrapTo2Pi(angle_rad);
   float sin_theta = sinf(theta);
@@ -143,14 +166,33 @@ static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bu
  * basic correct commutation, not implemented here to keep calibration duration, RAM use, and risk
  * bounded without any bench data to justify the added complexity yet.
  * -------------------------------------------------------------------------------------------- */
+/* *** FIX (2026-09-11, code-review finding #2/5, see docs/decisions.md) ***: returns non-zero
+ * once the mode has changed away from MODE_CALIBRATION out from under this blocking sequence (e.g.
+ * a host NMT frame handled directly in the FDCAN ISR, per can_dispatch.h's dispatch-in-ISR
+ * contract, or a TIM2 watchdog timeout forcing MODE_DAMPING). Polled at the top of every loop
+ * iteration in the routine below so a mid-sequence mode change is noticed within one loop-delay
+ * step instead of only after the whole multi-second sequence finishes. Pure local logic-correctness
+ * fix -- no BHL precedent checked/needed (this is this board's own calibration-sequence structure,
+ * not a ported routine). */
+static uint8_t calibrationAborted(void) {
+  return ModeStateMachine_getMode() != MODE_CALIBRATION;
+}
+
 static void runCalibrationSequence(void) {
   uint32_t pole_pairs = MotorHAL_getPolePairs();
   float prior_flux_offset = MotorHAL_getFluxOffsetRad();
+  uint8_t cal_aborted = 0U;
 
   MotorHAL_Feedback fb;
   uint32_t waited_ms = 0U;
   MotorHAL_getFeedback(&fb);
   while (fb.v_bus < FOC_CAL_MIN_BUS_V && waited_ms < FOC_CAL_BUS_WAIT_TIMEOUT_MS) {
+    if (calibrationAborted()) {
+      /* Mode already changed out from under us before any voltage was ever applied -- nothing to
+       * release/restore, and whoever changed the mode owns that transition; don't fight it with
+       * our own setMode()/error bits. */
+      return;
+    }
     HAL_Delay(10);
     waited_ms += 10U;
     MotorHAL_getFeedback(&fb);
@@ -158,6 +200,9 @@ static void runCalibrationSequence(void) {
   if (fb.v_bus < FOC_CAL_MIN_BUS_V) {
     ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
     ModeStateMachine_setMode(MODE_IDLE);
+    return;
+  }
+  if (calibrationAborted()) {
     return;
   }
 
@@ -183,6 +228,10 @@ static void runCalibrationSequence(void) {
   float phase_current = 0.f;
   uint8_t cal_failed = 0U;
   while (phase_current < FOC_CAL_TARGET_CURRENT_A) {
+    if (calibrationAborted()) {
+      cal_aborted = 1U;
+      break;
+    }
     HAL_Delay(FOC_CAL_STEP_DELAY_MS);
     MotorHAL_getFeedback(&fb);
     voltage += FOC_CAL_VOLTAGE_STEP_V;
@@ -196,13 +245,17 @@ static void runCalibrationSequence(void) {
 
   float flux_offset = prior_flux_offset;
 
-  if (!cal_failed) {
+  if (!cal_failed && !cal_aborted) {
     HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
 
     float sum = 0.f;
     uint32_t n = 0U;
 
-    for (uint32_t i = 0U; i <= FOC_CAL_SWEEP_STEPS; i++) {
+    for (uint32_t i = 0U; i <= FOC_CAL_SWEEP_STEPS && !cal_aborted; i++) {
+      if (calibrationAborted()) {
+        cal_aborted = 1U;
+        break;
+      }
       float angle = ((float)i / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
       openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
       HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
@@ -211,24 +264,42 @@ static void runCalibrationSequence(void) {
       sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
       n++;
     }
-    HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
-    for (uint32_t i = FOC_CAL_SWEEP_STEPS + 1U; i > 0U; i--) {
-      uint32_t idx = i - 1U;
-      float angle = ((float)idx / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
-      openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
-      HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
-      MotorHAL_pollEncoder();
-      float theta_m = MotorHAL_getMechanicalAngleRad();
-      sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
-      n++;
+    if (!cal_aborted) {
+      HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+      for (uint32_t i = FOC_CAL_SWEEP_STEPS + 1U; i > 0U && !cal_aborted; i--) {
+        if (calibrationAborted()) {
+          cal_aborted = 1U;
+          break;
+        }
+        uint32_t idx = i - 1U;
+        float angle = ((float)idx / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
+        openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
+        HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
+        MotorHAL_pollEncoder();
+        float theta_m = MotorHAL_getMechanicalAngleRad();
+        sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
+        n++;
+      }
     }
 
-    flux_offset = FOC_wrapTo2Pi(sum / (float)n);
+    if (!cal_aborted) {
+      flux_offset = FOC_wrapTo2Pi(sum / (float)n);
+    }
   }
 
-  /* Release the motor. */
+  /* Release the motor regardless of outcome. */
   MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
   MotorHAL_setPolePairs(pole_pairs);
+
+  if (cal_aborted) {
+    /* Mode changed out from under us mid-sweep -- discard whatever partial sweep data was
+     * collected (it was measured against a rotor that may already be coasting/uncontrolled once
+     * the mode changed), restore the pre-calibration flux offset, and bail out WITHOUT persisting
+     * anything to flash. Deliberately do not call ModeStateMachine_setMode()/setErrorBits() here:
+     * whoever changed the mode away from MODE_CALIBRATION already owns that transition. */
+    MotorHAL_setFluxOffsetRad(prior_flux_offset);
+    return;
+  }
 
   if (cal_failed) {
     MotorHAL_setFluxOffsetRad(prior_flux_offset);
@@ -258,6 +329,8 @@ void FocController_init(void) {
   s_position_decim_counter = 0U;
   s_prev_mode = ModeStateMachine_getMode();
   s_calibration_requested = 0U;
+  s_position_loop_prev_sample_tick_ms = 0U;
+  s_position_loop_time_initialized = 0U;
 
   /* Wire the current-loop limit to config_store.h's placeholder, per this session's task brief --
    * "wire your current controller's limit to read through that placeholder... rather than
@@ -301,12 +374,34 @@ void FocController_tick(void) {
   s_cc.i_d_measured = i_d;
 
   /* Decimated position/velocity cascade -- see foc_controller.h for the real-achievable-rate
-   * caveat vs. this nominal 2kHz label. */
+   * caveat vs. this nominal 2kHz label.
+   *
+   * *** FIX (2026-09-11, code-review finding #3/5) ***: dt is now the REAL elapsed time between
+   * the two encoder samples actually used (via MotorHAL_getEncoderSampleTimestampMs(), captured in
+   * MotorHAL_pollEncoder(), which only runs at the main loop's real ~1-1.1kHz rate -- see
+   * motor_hal.h), not this decimation period's fixed nominal value. If MotorHAL_pollEncoder() has
+   * not produced a new sample since the last time this ran, sample_tick_ms is unchanged, dt comes
+   * out to 0, and PositionController_update()'s own `dt_s > 1e-6f` guard holds the last velocity
+   * estimate rather than computing a spurious near-zero one. When a fresh sample does land, dt
+   * correctly reflects however long it actually took to arrive (not a fixed guess), fixing both the
+   * "near-zero on stale samples" and "~2x too high on late-fresh samples" failure modes. Unsigned
+   * subtraction is deliberate -- correct under HAL_GetTick()'s ~49.7-day wraparound (modulo-2^32
+   * arithmetic). */
   s_position_decim_counter++;
   if (s_position_decim_counter >= FOC_POSITION_LOOP_DECIM) {
     s_position_decim_counter = 0U;
+
+    uint32_t sample_tick_ms = MotorHAL_getEncoderSampleTimestampMs();
+    float dt;
+    if (!s_position_loop_time_initialized) {
+      dt = 0.f;
+      s_position_loop_time_initialized = 1U;
+    } else {
+      dt = (float)(sample_tick_ms - s_position_loop_prev_sample_tick_ms) * 0.001f;
+    }
+    s_position_loop_prev_sample_tick_ms = sample_tick_ms;
+
     float mech_angle = MotorHAL_getMechanicalAngleRad();
-    float dt = (float)FOC_POSITION_LOOP_DECIM * FOC_DT_S;
     PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
 
     float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
@@ -331,23 +426,40 @@ void FocController_tick(void) {
       break;
 
     case MODE_VQD_OVERRIDE: {
+      /* Same v_bus/sqrt(3) magnitude ceiling as the closed-loop current controller -- see
+       * clampVoltageVector2()'s doc comment (finding #5/5 fix). */
+      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+      float vq = s_vq_override, vd = s_vd_override;
+      clampVoltageVector2(&vq, &vd, v_limit);
       float v_alpha, v_beta, v_a, v_b, v_c;
-      FOC_invParkTransform(&v_alpha, &v_beta, s_vq_override, s_vd_override, sin_theta, cos_theta);
+      FOC_invParkTransform(&v_alpha, &v_beta, vq, vd, sin_theta, cos_theta);
       FOC_invClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
       applyPhaseVoltages(v_a, v_b, v_c, fb.v_bus);
       break;
     }
 
     case MODE_VALPHABETA_OVERRIDE: {
+      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+      float valpha = s_valpha_override, vbeta = s_vbeta_override;
+      clampVoltageVector2(&valpha, &vbeta, v_limit);
       float v_a, v_b, v_c;
-      FOC_invClarkSVPWM(&v_a, &v_b, &v_c, s_valpha_override, s_vbeta_override);
+      FOC_invClarkSVPWM(&v_a, &v_b, &v_c, valpha, vbeta);
       applyPhaseVoltages(v_a, v_b, v_c, fb.v_bus);
       break;
     }
 
-    case MODE_VABC_OVERRIDE:
-      applyPhaseVoltages(s_va_override, s_vb_override, s_vc_override, fb.v_bus);
+    case MODE_VABC_OVERRIDE: {
+      /* No invPark/invClark stage in this mode (targets are already phase voltages) -- clamp each
+       * phase independently to the same +-v_bus/sqrt(3) bound immediately before the point this
+       * mode hands off to applyPhaseVoltages(), the analogous "before it reaches the voltage
+       * synthesis stage" location for a mode that has no alpha-beta/dq stage to clamp at. */
+      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+      float va = FOC_clampf(s_va_override, -v_limit, v_limit);
+      float vb = FOC_clampf(s_vb_override, -v_limit, v_limit);
+      float vc = FOC_clampf(s_vc_override, -v_limit, v_limit);
+      applyPhaseVoltages(va, vb, vc, fb.v_bus);
       break;
+    }
 
     case MODE_DAMPING:
       /* Zero duty on all three phases -- matches reference/BHL_Recoil/powerstage.c's

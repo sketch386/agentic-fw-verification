@@ -769,7 +769,20 @@ static void MX_TIM1_Init(void)
   sBreakDeadTimeConfig.OffStateRunMode = TIM_OSSR_DISABLE;
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_DISABLE;
   sBreakDeadTimeConfig.LockLevel = TIM_LOCKLEVEL_OFF;
-  sBreakDeadTimeConfig.DeadTime = 0;
+  /* *** FIX (2026-09-11, code-review finding #1/5, Motor Controls Engineer, see docs/decisions.md
+   * D-FW-2026-09-11-02) ***: DeadTime = 32 (0x20), giving 200ns at this board's confirmed 160MHz
+   * TIM1 clock (D-2026-09-05-02), per the computed recommendation in decisions.md D-2026-09-11-01.
+   * That recommendation's derivation assumed CR1.CKD is left at its reset value (no deadtime-
+   * generator clock division) -- htim1.Init.ClockDivision above is TIM_CLOCKDIVISION_DIV1 (the
+   * reset value), independently confirmed by this edit reading this exact file, so the assumption
+   * holds for THIS build as of this edit. Per that decision entry's own framing this still needs a
+   * second, independent Embedded Firmware Engineer sign-off on the CKD assumption before being
+   * treated as fully closed (see docs/open_gaps.md), and the 200ns figure itself is a computed,
+   * NOT bench-validated, value (~70% confidence) -- do not energize the gate driver on real
+   * hardware without an oscilloscope check across each half-bridge's GHS/GLS nodes first.
+   * BreakState is deliberately left at TIM_BREAK_DISABLE -- a separate, still-open fault-philosophy
+   * question (whether an external break/fault input should hard-disable PWM), not touched here. */
+  sBreakDeadTimeConfig.DeadTime = 32;
   sBreakDeadTimeConfig.BreakState = TIM_BREAK_DISABLE;
   sBreakDeadTimeConfig.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
   sBreakDeadTimeConfig.BreakFilter = 0;

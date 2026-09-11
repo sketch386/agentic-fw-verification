@@ -99,6 +99,20 @@ void MotorHAL_pollEncoder(void);
  * equals this same raw mechanical angle during the calibration sweep -- see foc_controller.c. */
 float MotorHAL_getMechanicalAngleRad(void);
 
+/* *** NEW (2026-09-11, Motor Controls Engineer -- code-review fix, see docs/decisions.md) ***:
+ * millisecond timestamp (HAL_GetTick()) captured at the end of the most recent successful
+ * MotorHAL_pollEncoder() call, i.e. exactly when the mechanical-angle sample now returned by
+ * MotorHAL_getMechanicalAngleRad() was actually captured. Needed by foc_controller.c's decimated
+ * position/velocity loop to divide its finite-difference position delta by the REAL elapsed time
+ * between encoder samples, instead of assuming a fixed nominal decimation-period dt that does not
+ * match this board's actual ~1-1.1kHz main-loop-bound encoder refresh rate (see
+ * FOC_POSITION_LOOP_DECIM's own caveat in foc_controller.h) -- that mismatch produced near-zero
+ * velocity readings on stale samples and ~2x-too-high readings on late-fresh samples. Millisecond
+ * (not microsecond) resolution deliberately -- consistent with the rest of this codebase's existing
+ * use of HAL_GetTick()/HAL_Delay() for main-loop-rate timing, and sufficient given the ~1ms
+ * real sample-to-sample interval this loop actually runs at. */
+uint32_t MotorHAL_getEncoderSampleTimestampMs(void);
+
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the
  * same caveat already flagged in current_sense.c). Values are clamped to [0,1] internally. Does

@@ -92,18 +92,31 @@ void CurrentController_update(CurrentController *cc, float sin_theta, float cos_
   /* Clamped-integrator anti-windup: only accumulate the integral term while doing so would not
    * push the (already-clamped) output further past its limit in the same direction as the new
    * error. Simple, standard technique -- avoids integrator wind-up without a separate
-   * back-calculation term. */
+   * back-calculation term.
+   *
+   * *** FIX (2026-09-11, code-review finding #4/5, see docs/decisions.md) ***: the gate below now
+   * compares the new error's sign against the UNCLAMPED OUTPUT's own sign (the actual
+   * saturation direction), not against the integrator's own stored sign as the prior version did.
+   * The prior "error_q * cc->i_q_integrator <= 0" check could fail to halt integration in exactly
+   * the case clamped-integration anti-windup exists to catch: proportional term dominating (large
+   * v_q_unclamped from a big error_q), integrator small and opposite-signed, output already
+   * saturated -- that combination passes the old check (product <= 0) and keeps integrating even
+   * though the output is saturated and the error is pushing further into that same saturated
+   * direction. Comparing against v_q_unclamped/v_d_unclamped (the actual saturated quantity)
+   * instead of the integrator's own value fixes this. Pure local logic-correctness fix -- no BHL
+   * precedent checked/needed (this anti-windup scheme is this role's own design, not ported). */
   float v_q_unclamped = cc->i_kp * error_q + cc->i_q_integrator;
   float v_d_unclamped = cc->i_kp * error_d + cc->i_d_integrator;
   float v_mag_unclamped = sqrtf(v_q_unclamped * v_q_unclamped + v_d_unclamped * v_d_unclamped);
   uint8_t saturated = (v_mag_unclamped > cc->v_limit);
 
-  if (!saturated ||
-      (error_q * cc->i_q_integrator) <= 0.f) {
+  uint8_t q_pushes_further_into_saturation = saturated && (error_q * v_q_unclamped > 0.f);
+  uint8_t d_pushes_further_into_saturation = saturated && (error_d * v_d_unclamped > 0.f);
+
+  if (!q_pushes_further_into_saturation) {
     cc->i_q_integrator += cc->i_ki * error_q * dt_s;
   }
-  if (!saturated ||
-      (error_d * cc->i_d_integrator) <= 0.f) {
+  if (!d_pushes_further_into_saturation) {
     cc->i_d_integrator += cc->i_ki * error_d * dt_s;
   }
 

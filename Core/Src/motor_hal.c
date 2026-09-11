@@ -20,6 +20,7 @@ static AS5600_HandleTypeDef s_encoder;
  * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md. */
 static uint32_t s_pole_pairs = 14U;
 static float s_flux_offset_rad = 0.f;   /* uncalibrated default */
+static uint32_t s_encoder_sample_tick_ms = 0U;   /* see MotorHAL_getEncoderSampleTimestampMs() */
 
 void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
                     TIM_HandleTypeDef *htim1, I2C_HandleTypeDef *hi2c1) {
@@ -130,8 +131,16 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 
 void MotorHAL_pollEncoder(void) {
   AS5600_update(&s_encoder);
+  /* Timestamp captured immediately after the transaction completes, i.e. as close as possible to
+   * "when this sample was actually valid" -- see motor_hal.h's doc comment for why this exists
+   * (code-review fix, docs/decisions.md). */
+  s_encoder_sample_tick_ms = HAL_GetTick();
 }
 
 float MotorHAL_getMechanicalAngleRad(void) {
   return AS5600_getAngleRad(&s_encoder);
+}
+
+uint32_t MotorHAL_getEncoderSampleTimestampMs(void) {
+  return s_encoder_sample_tick_ms;
 }

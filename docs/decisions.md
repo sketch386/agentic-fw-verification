@@ -2777,3 +2777,223 @@ firmware_design_kickoff.md` also re-copied from the library's current version (w
 **Confidence:** Very High — mechanical, directly verifiable by reading the added files.
 
 **Evidence tier:** Tier 1 (direct file write, this repo, this session).
+
+## D-FW-2026-09-11-02 — Code-review finding #2/5 fixed: `runCalibrationSequence()` now re-checks mode mid-sweep and refuses to persist a mode-change-aborted result
+
+**Role:** Motor Controls Engineer (separate Cowork session; task brief: fix the 5 findings logged
+in `docs/open_gaps.md`'s "NEW (2026-09-11): Code review pass..." entry, one at a time, building
+between each).
+
+**Context:** `foc_controller.c`'s `runCalibrationSequence()` never polled
+`ModeStateMachine_getMode()` during its multi-second blocking bus-wait/voltage-ramp/angle-sweep
+sequence, so a host-issued mode change mid-calibration (e.g. an NMT frame to `MODE_IDLE`, handled
+directly in the FDCAN ISR per `can_dispatch.h`'s dispatch-in-ISR contract, or a TIM2 watchdog
+timeout forcing `MODE_DAMPING`) would disable PWM out from under the still-running sweep, but the
+sweep kept computing against a now-coasting/uncontrolled rotor and unconditionally called
+`ConfigStore_save()` at the end, persisting a garbage `flux_offset`/`pole_pairs` to flash with no
+error flagged.
+
+**Fix (`Core/Src/foc_controller.c`):** added a `calibrationAborted()` helper (`ModeStateMachine_
+getMode() != MODE_CALIBRATION`), polled at the top of every blocking-loop iteration in the
+sequence (the bus-wait loop, the voltage-ramp loop, and both the forward and backward angle-sweep
+loops). On abort: the motor is still released (`MotorHAL_setPhaseDuty(0.5,0.5,0.5)`) and
+`pole_pairs` restored (both already ran unconditionally before this fix, for the `cal_failed`
+path), the pre-calibration `flux_offset` is restored, and the function returns WITHOUT calling
+`ConfigStore_save()` and WITHOUT calling `ModeStateMachine_setMode()`/`setErrorBits()` — the
+reasoning for the latter: whoever changed the mode away from `MODE_CALIBRATION` already owns that
+transition, and stomping it with our own `MODE_IDLE`/error-bit write would fight a decision this
+role doesn't have context for (e.g. a watchdog-triggered `MODE_DAMPING` should stay `MODE_DAMPING`,
+not get silently overwritten to `MODE_IDLE`).
+
+**BHL precedent check:** none applicable/needed. This is pure local logic-correctness (a
+missing re-entrancy/abort check in this board's own calibration-sequence control flow), not a
+ported routine or a value requiring datasheet evidence.
+
+**Verified:** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero
+warnings) after this fix, in isolation, before the next finding was touched.
+
+**Confidence:** High — this is a deterministic control-flow fix (loop-guard placement), not a
+tuned/uncertain numeric value.
+
+**Evidence tier:** Tier 5 (this role's own code, reviewed against the finding's own stated failure
+mode in `docs/open_gaps.md`).
+
+## D-FW-2026-09-11-03 — Code-review finding #3/5 fixed: decimated position/velocity loop now uses real elapsed time between encoder samples, not a fixed nominal dt
+
+**Role:** Motor Controls Engineer (same session as D-FW-2026-09-11-02).
+
+**Context:** `foc_controller.c`'s decimated position/velocity cascade divided the position delta
+by a fixed nominal `dt = FOC_POSITION_LOOP_DECIM * FOC_DT_S` (500us), but `MotorHAL_pollEncoder()`
+(the only thing that actually refreshes the mechanical-angle sample, per D-2026-09-10-11) only
+runs at the main loop's real rate, ~1-1.1kHz per `foc_controller.h`'s own documented caveat, not
+the 2kHz this decimation constant nominally labels. Dividing by the wrong fixed dt produced
+near-zero velocity readings when a sample was stale (position delta ~0 that tick even though the
+motor was moving) and ~2x-too-high readings when a fresh sample landed late (a full ~1ms of real
+motion divided by only a 500us assumed window).
+
+**Fix (`Core/Inc/motor_hal.h`, `Core/Src/motor_hal.c`, `Core/Src/foc_controller.c`):** added
+`MotorHAL_getEncoderSampleTimestampMs()` — a new `motor_hal` getter returning the `HAL_GetTick()`
+value captured immediately after each `MotorHAL_pollEncoder()` call completes, i.e. exactly when
+the mechanical-angle sample it exposes was actually captured. `foc_controller.c`'s decimated loop
+now computes `dt` as the real millisecond delta between the current sample's timestamp and the
+timestamp of the sample last used to compute a velocity estimate (`s_position_loop_prev_sample_
+tick_ms`, a new static), converts to seconds, and passes that real `dt` into
+`PositionController_update()` instead of the fixed nominal value. If no new sample has arrived
+since the last decimated tick, `dt` comes out to 0 and `PositionController_update()`'s own
+pre-existing `dt_s > 1e-6f` guard holds the last velocity estimate rather than computing a
+spurious near-zero one; when a fresh sample does land, `dt` correctly reflects however long it
+actually took to arrive. A one-shot `s_position_loop_time_initialized` guard avoids a bogus
+first-call `dt` computed against the zero-initialized timestamp state at boot. Millisecond (not
+microsecond) resolution was a deliberate choice — consistent with this codebase's existing
+`HAL_GetTick()`/`HAL_Delay()` usage for main-loop-rate timing elsewhere (e.g. the calibration
+sequence), and sufficient given the ~1ms real sample interval this loop actually runs at.
+
+**BHL precedent check:** none applicable. BHL's own reference architecture does not have this
+board's specific main-loop-polled-I2C-encoder-underneath-a-10kHz-ISR split (that split itself is
+this board's own design, from D-2026-09-10-11, necessitated by this board's actual I2C1 timing) —
+there is no equivalent BHL mechanism to check for a timestamp-based dt pattern. Pure local
+logic-correctness fix.
+
+**Verified:** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero
+warnings) after this fix, in isolation.
+
+**Confidence:** High on the fix's correctness relative to the stated failure mode (deterministic,
+directly traceable data flow). Not bench-validated — same caveat as every other timing-sensitive
+piece of this codebase to date; a real oscilloscope/logic-analyzer check of actual encoder-sample
+cadence and resulting velocity-estimate quality is still recommended once hardware exists.
+
+**Evidence tier:** Tier 5 (this role's own code and derivation).
+
+## D-FW-2026-09-11-04 — Code-review finding #4/5 fixed: anti-windup gate now checks output-saturation direction, not integrator sign, in both `current_controller.c` and `position_controller.c`
+
+**Role:** Motor Controls Engineer (same session).
+
+**Context:** Both `CurrentController_update()` (`current_controller.c`) and the velocity-PI branch
+of `PositionController_update()` (`position_controller.c`, a duplicated instance of the same
+pattern) gated clamped-integrator anti-windup on `(error * integrator) <= 0`, i.e. comparing the
+new error's sign against the INTEGRATOR'S OWN stored sign, rather than against the actual
+saturation direction of the unclamped output. This can fail to halt integration in exactly the
+case clamped-integration anti-windup exists to catch: proportional term dominating (a large
+error driving a large unclamped output), integrator small and opposite-signed, output already
+saturated — that combination passes the old `error*integrator <= 0` check (the product is
+negative) and keeps integrating even though the output is saturated and the error is pushing
+further into that same saturated direction.
+
+**Fix:**
+- `current_controller.c`'s `CurrentController_update()`: the gate is now
+  `saturated && (error_q * v_q_unclamped > 0.f)` (and the `_d` analogue) — comparing the error
+  against `v_q_unclamped`/`v_d_unclamped` (the actual unclamped, potentially-saturated output)
+  instead of `cc->i_q_integrator`/`cc->i_d_integrator`. Applied per-axis, consistent with the
+  existing vector-clamp structure of this function.
+- `position_controller.c`'s `PositionController_update()` velocity-PI branch: identical fix,
+  `saturated && (velocity_error * torque_unclamped > 0.f)` replacing `(velocity_error *
+  pc->velocity_integrator) <= 0.f`, against the same `torque_unclamped` value already computed
+  just above it for the saturation check.
+
+**BHL precedent check:** none applicable/needed — per this role's own header comments in both
+files, the PI math/anti-windup scheme in both modules is this role's own design (BHL's
+`current_controller.c`/`position_controller.c` bodies were never supplied to this repo, only
+headers), so there is no reference implementation to check against. Pure local logic-correctness
+fix, same category flagged as likely in the task brief.
+
+**Verified:** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero
+warnings) after this fix, in isolation.
+
+**Confidence:** High on the logic correctness of the fix relative to the stated failure mode.
+Not bench-validated — this changes closed-loop dynamic behavior under saturation, which (like the
+underlying PI gains themselves, per current_controller.c's/position_controller.c's own header
+comments) has zero bench data behind it yet; worth a deliberate saturated-step-response check once
+hardware exists, not just a "does it compile" check.
+
+**Evidence tier:** Tier 5 (this role's own code).
+
+## D-FW-2026-09-11-05 — Code-review finding #5/5 fixed: voltage-override debug modes now clamp to the same v_bus/sqrt(3) magnitude ceiling as the closed-loop current controller
+
+**Role:** Motor Controls Engineer (same session).
+
+**Context:** `foc_controller.c`'s `MODE_VQD_OVERRIDE`, `MODE_VALPHABETA_OVERRIDE`, and
+`MODE_VABC_OVERRIDE` apply host-settable voltage targets (via `FocController_setVoltageOverrideQD
+()`/`...AlphaBeta()`/`...ABC()`) with no magnitude clamp before reaching `FOC_invParkTransform`/
+`FOC_invClarkSVPWM`/`applyPhaseVoltages()`, unlike `current_controller.c`'s closed-loop path,
+which clamps its PI output vector to `v_bus * FOC_ONE_OVER_SQRT3_F` (the linear,
+non-overmodulated SVPWM voltage-magnitude ceiling) before the same voltage-synthesis stage. An
+out-of-range host-supplied override target would silently distort the output waveform only after
+`applyPhaseVoltages()`'s final per-phase duty clamp (`[0.02, 0.98]`) — a much less predictable
+failure mode than a clean voltage-vector-magnitude clamp applied up front.
+
+**Fix (`Core/Src/foc_controller.c`):** added a shared `clampVoltageVector2()` helper (vector
+magnitude clamp to a caller-supplied limit, identical math to the scaling already done in
+`current_controller.c`'s final vector clamp). Applied per mode:
+- `MODE_VQD_OVERRIDE`: `(v_q, v_d)` clamped to `v_bus/sqrt(3)` before `FOC_invParkTransform`.
+- `MODE_VALPHABETA_OVERRIDE`: `(v_alpha, v_beta)` clamped to the same limit before
+  `FOC_invClarkSVPWM`.
+- `MODE_VABC_OVERRIDE`: no inv-Park/inv-Clark stage exists in this mode (targets are already
+  phase voltages), so each of `v_a`/`v_b`/`v_c` is independently clamped to `+-v_bus/sqrt(3)`
+  immediately before `applyPhaseVoltages()` — the analogous "just before the voltage-synthesis
+  hand-off" location for a mode with no alpha-beta/dq stage to clamp at.
+
+**BHL precedent check:** none applicable/needed — pure local logic-correctness fix (a missing
+clamp on this board's own debug-mode voltage targets), not a ported value or BHL-specific
+constant. The `v_bus/sqrt(3)` figure itself is not new here; it is the same value
+`current_controller.c` already derives and cites (linear SVPWM ceiling), reused for consistency,
+not re-derived.
+
+**Verified:** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero
+warnings) after this fix, in isolation.
+
+**Confidence:** High — deterministic vector-clamp math, same technique already used elsewhere in
+this codebase.
+
+**Evidence tier:** Tier 5 (this role's own code).
+
+## D-FW-2026-09-11-06 — Code-review finding #1/5 fixed: `BDTR.DeadTime = 32` (~200ns) now written into `main.c`'s `MX_TIM1_Init()`; CKD assumption independently read from this same file but still flagged for a second, independent Embedded Firmware Engineer confirmation
+
+**Role:** Motor Controls Engineer (same session; picking up the computed-but-unapplied
+recommendation from D-2026-09-11-01, per this session's task brief item 5).
+
+**Context:** D-2026-09-11-01 (this file, same date) computed `BDTR.DeadTime = 32` (0x20, ~200ns
+at this board's confirmed 160MHz TIM1 clock) as a Moderate-High-confidence (~70%), NOT
+bench-validated recommendation, explicitly leaving the actual `main.c` code edit "for others"
+(peripheral/timer-configuration work) and flagging that its derivation's `CR1.CKD`-at-reset-value
+assumption needed Embedded Firmware Engineer confirmation, since that entry's author had not
+directly read `MX_TIM1_Init()`'s current `CR1` configuration. Finding #1 of the 2026-09-11
+code-review entry (`docs/open_gaps.md`) restates this as still-live: "every FOC code path that
+would apply real PWM depends on `MotorHAL_enablePWM()`, which depends on TIM1's dead time being
+safe — it is not, as configured today."
+
+**Action taken:** `Core/Src/main.c`'s `MX_TIM1_Init()`, `sBreakDeadTimeConfig.DeadTime` changed
+from `0` to `32`. `BreakState` left at `TIM_BREAK_DISABLE`, untouched, per the task brief and
+D-2026-09-11-01's own framing (separate, still-open fault-philosophy question, not this fix's
+scope).
+
+**On the CKD assumption:** this role read `MX_TIM1_Init()` directly as part of making this edit
+and confirmed `htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1` (line ~726 as of this edit) —
+`TIM_CLOCKDIVISION_DIV1` is the register's reset value (`CR1.CKD = 00`, no deadtime-generator
+clock division), i.e. exactly the assumption D-2026-09-11-01's 200ns derivation depends on. This
+is a real, directly-read confirmation, not a guess. **However, per this session's task brief,
+this is NOT being treated as a fully closed item on that basis alone** — the task brief's
+instruction was to flag this for actual Embedded Firmware Engineer confirmation regardless of
+whether this role could independently verify it by reading the same file, since `MX_TIM1_Init()`
+is Embedded-Firmware-Engineer-owned peripheral/timer configuration and a second, independent
+review of the same assumption (ideally alongside an actual oscilloscope dead-time measurement,
+not just a register-value read) is the more defensible bar for a shoot-through-risk-relevant
+setting than a single role's own self-check. See `docs/open_gaps.md`'s resolution note on this
+finding for the explicit "still needs EFE confirmation" flag.
+
+**Not resolved by this entry:** the 200ns figure itself remains a computed, NOT bench-validated
+recommendation (D-2026-09-11-01's own confidence figure, ~70%, unchanged by this edit) — an
+oscilloscope check across each half-bridge's GHS/GLS nodes is still required before this is
+trusted with the gate driver connected at real bus voltage/current. `BreakState =
+TIM_BREAK_DISABLE` remains untouched, unresolved fault-philosophy question.
+
+**Verified:** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero
+warnings) after this fix.
+
+**Confidence:** Moderate-High (~70%, unchanged from D-2026-09-11-01) on the 200ns value itself.
+Very High that `CR1.CKD` is at its reset value in the code as it stands today (directly read, not
+inferred) — but see above for why this role is still flagging EFE confirmation as outstanding
+rather than treating that as equivalent to a second reviewer's sign-off.
+
+**Evidence tier:** Tier 1 (direct read of `main.c`'s own `htim1.Init.ClockDivision` value, this
+edit) for the CKD state as of this commit; Tier 2 (carried forward from D-2026-09-11-01, unchanged)
+for the 200ns timing derivation itself.

@@ -143,7 +143,13 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     float velocity_error = pc->velocity_setpoint - pc->velocity_measured;
     float torque_unclamped = pc->velocity_kp * velocity_error + pc->velocity_integrator;
     uint8_t saturated = (torque_unclamped > pc->torque_limit) || (torque_unclamped < -pc->torque_limit);
-    if (!saturated || (velocity_error * pc->velocity_integrator) <= 0.f) {
+    /* *** FIX (2026-09-11, code-review finding #4/5, see docs/decisions.md) *** -- same
+     * duplicated-pattern bug as current_controller.c's CurrentController_update(): gate on whether
+     * the error would push the UNCLAMPED output further into saturation (velocity_error *
+     * torque_unclamped > 0), not on the error's sign vs. the integrator's own stored sign. See
+     * current_controller.c for the full failure-mode explanation; identical fix applied here. */
+    uint8_t pushes_further_into_saturation = saturated && (velocity_error * torque_unclamped > 0.f);
+    if (!pushes_further_into_saturation) {
       pc->velocity_integrator += pc->velocity_ki * velocity_error * dt_s;
     }
     float torque = pc->velocity_kp * velocity_error + pc->velocity_integrator;
