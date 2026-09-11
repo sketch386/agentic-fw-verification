@@ -611,7 +611,33 @@ committed. Findings, ranked most-severe first, both fixed immediately (not left 
 
 `cmake --build --preset Debug` verified clean (zero warnings) after both fixes applied together.
 No BHL precedent needed for either (both are this board's own driver/math-layer code, not ported).
-Left uncommitted as of this entry -- Owner to decide whether/when to commit.
+
+**Update (2026-09-11, same day):** the above 2 fixes were committed (Owner-requested). A further
+`/code-review high` pass then found 2 more findings, both fixed same-session -- see the entry
+immediately below rather than editing this paragraph further (append-only).
+
+## NEW/RESOLVED (2026-09-11): `/code-review high` follow-up pass -- 2 more findings, both fixed same-session
+Ran `/code-review high` against the working tree right after the entry above's 2-finding fix set
+was committed. Findings, both fixed immediately:
+1. **`AS5600_update()`'s return value didn't distinguish "angle not refreshed" from "angle
+   refreshed but the follow-on STATUS read also failed."** `as5600.c` writes `dev->raw_angle` as
+   soon as the first (RAW_ANGLE) I2C read succeeds, but the function used to return non-`HAL_OK` if
+   the *second* (STATUS) read also failed -- so `motor_hal.c`'s `MotorHAL_pollEncoder()` (whose
+   HAL_OK-gated timestamp write was just added by the entry above) would skip stamping the sample
+   timestamp on a STATUS-only I2C failure even though the angle itself was genuinely fresh,
+   silently reintroducing the exact dt-corruption bug that same entry had just fixed -- via the
+   second I2C transaction instead of no transaction at all. **FIXED:** `AS5600_update()` now
+   returns `HAL_OK` whenever the RAW_ANGLE read succeeds, independent of the STATUS read's outcome;
+   `as5600.h`'s doc comment states this contract explicitly. `motor_hal.c` needed no code change,
+   only a comment update. See decisions.md D-FW-2026-09-11-08.
+2. **A third, previously-missed copy of the vector-magnitude clamp math.**
+   `current_controller.c`'s `(i_q_target, i_d_target)` clamp still hand-rolled the same
+   `sqrtf`+scale pattern the prior entry's dedup was meant to eliminate -- that pass only found 2
+   of the 3 duplicates. **FIXED:** switched to the same shared `FOC_clampVectorMagnitude()` helper
+   the other two sites already use. See decisions.md D-FW-2026-09-11-08.
+
+`cmake --build --preset Debug` verified clean (zero warnings) after both fixes. No BHL precedent
+needed for either. Left uncommitted as of this entry -- Owner to decide whether/when to commit.
 
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file

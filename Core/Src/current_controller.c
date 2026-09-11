@@ -74,13 +74,11 @@ void CurrentController_update(CurrentController *cc, float sin_theta, float cos_
                                float v_bus, float dt_s) {
   /* Vector-clamp the (iq,id) target to i_limit rather than clamping each axis independently --
    * preserves the target vector's direction, standard practice so d-axis (flux) and q-axis
-   * (torque) current don't get independently distorted. */
-  float target_mag = sqrtf(cc->i_q_target * cc->i_q_target + cc->i_d_target * cc->i_d_target);
-  if (target_mag > cc->i_limit && target_mag > 1e-6f) {
-    float scale = cc->i_limit / target_mag;
-    cc->i_q_target *= scale;
-    cc->i_d_target *= scale;
-  }
+   * (torque) current don't get independently distorted. Shares foc_math.h's
+   * FOC_clampVectorMagnitude() with the final-output and voltage-override clamps elsewhere in this
+   * file/foc_controller.c -- a `/code-review high` pass found this third copy of the identical
+   * mag/scale math had been missed by the dedup in D-FW-2026-09-11-07 (2026-09-11). */
+  FOC_clampVectorMagnitude(&cc->i_q_target, &cc->i_d_target, cc->i_limit);
 
   /* Linear (non-overmodulated) SVPWM voltage-magnitude ceiling: v_bus/sqrt(3). Recomputed every
    * call since v_bus is a live measurement, not a constant. */

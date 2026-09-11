@@ -3038,3 +3038,49 @@ applied together (incremental rebuild of the 5 affected translation units).
 **Confidence:** Very High on finding 1 (directly read `as5600.c`'s early-return-on-error behavior
 and `motor_hal.c`'s prior unconditional timestamp write before fixing). Very High on finding 2
 (direct byte-for-byte comparison of the two previously-duplicated code blocks).
+
+## D-FW-2026-09-11-08 — `/code-review high` follow-up pass on D-FW-2026-09-11-07: 2 more findings fixed (partial-failure gap in `AS5600_update()`'s return contract; third missed vector-clamp duplicate)
+
+**Role:** motor-controls-engineer (same session), acting on a `/code-review high` pass run
+immediately after D-FW-2026-09-11-07 landed.
+
+**Finding 1 — `AS5600_update()`'s return value didn't distinguish "angle not refreshed" from
+"angle refreshed but STATUS read also failed."** `as5600.c`'s `AS5600_update()` does two
+back-to-back I2C reads (RAW_ANGLE, then STATUS). `dev->raw_angle` is written as soon as the first
+read succeeds (line ~33, before the second read even starts), but the prior version of this
+function returned non-`HAL_OK` if *either* read failed — including a STATUS-read-only failure,
+after `raw_angle` had already been successfully refreshed. `motor_hal.c`'s `MotorHAL_pollEncoder()`
+(the caller this fix's own D-FW-2026-09-11-07 entry, finding 1, just added) gates its sample
+timestamp write on that return value, so a STATUS-read failure on an otherwise-successful poll
+would skip the timestamp even though the angle genuinely was fresh — silently reintroducing the
+same class of dt-corruption bug -07 finding 1 had just fixed, via the second I2C transaction
+instead of no transaction at all.
+
+**Action taken:** Fixed at the source rather than working around it in the caller. `as5600.c`'s
+`AS5600_update()` now returns `HAL_OK` whenever the RAW_ANGLE read succeeds, regardless of whether
+the follow-on STATUS read also succeeds (a STATUS-read failure still sets `dev->fault = 1` and
+leaves `dev->status` stale, but no longer flips the overall return value). `as5600.h`'s doc comment
+on `AS5600_update()` now states this contract explicitly: HAL_OK means "the angle was refreshed
+this call," not "every I2C transaction in this call succeeded" — a caller that also needs
+fault/MD freshness must check `dev->fault` directly rather than inferring it from the return
+value. `motor_hal.c`'s `MotorHAL_pollEncoder()` gating logic itself was already correct (added by
+-07) and needed no code change, only an updated comment reflecting the corrected upstream
+contract.
+
+**Finding 2 — a third, previously-missed copy of the vector-magnitude clamp math.**
+`current_controller.c`'s `CurrentController_update()` clamps `(i_q_target, i_d_target)` to
+`i_limit` (lines ~78-83 as of D-FW-2026-09-11-07) using the same hand-rolled
+`sqrtf`+scale-if-over-limit pattern that D-FW-2026-09-11-07's dedup was specifically meant to
+eliminate — that entry only found and fixed two of the three duplicates (the final P+I output
+clamp in the same file, and `foc_controller.c`'s voltage-override clamp). Fixed by switching this
+third site to the same shared `FOC_clampVectorMagnitude()` helper (`foc_math.h`) the other two now
+use.
+
+**BHL precedent:** neither finding needed a BHL check — both are this board's own driver
+(`as5600.c`)/math-layer (`current_controller.c`) code, not ported.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after both fixes.
+
+**Confidence:** Very High on both — finding 1 confirmed by direct read of `as5600.c`'s read-order
+and `dev->raw_angle` write point; finding 2 confirmed by direct byte-for-byte comparison against
+the two already-deduped copies.

@@ -64,8 +64,21 @@ HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c
  * short local timeout -- NOT designed to be called from the 10kHz current-loop ISR (I2C at
  * whatever hi2c1.Init.Timing yields is far slower than that loop period); call from a slower
  * position-loop-rate context or on-demand from MotorHAL_getFeedback(), matching how this project
- * currently uses it (see motor_hal.c). Sets dev->fault if the I2C transaction fails OR the
- * magnet-detected status bit (MD) is clear. */
+ * currently uses it (see motor_hal.c). Sets dev->fault if either I2C transaction fails OR the
+ * magnet-detected status bit (MD) is clear.
+ *
+ * *** RETURN VALUE CONTRACT (2026-09-11, code-review fix, see docs/decisions.md) ***: reflects
+ * ONLY whether dev->raw_angle was refreshed this call, i.e. whether the RAW_ANGLE read succeeded
+ * -- NOT whether the subsequent STATUS read also succeeded. A caller (motor_hal.c) that only cares
+ * about "is raw_angle/the derived mechanical angle fresh" can trust HAL_OK for that purpose alone.
+ * If RAW_ANGLE succeeds but the STATUS read fails, this still returns HAL_OK (the angle IS fresh)
+ * but dev->fault is set and dev->status is NOT updated this call -- a caller that also needs
+ * fault/MD freshness must check dev->fault separately, not infer it from the return value. Prior
+ * behavior returned non-HAL_OK on either read failing, which caused motor_hal.c's
+ * MotorHAL_pollEncoder() to skip stamping its sample timestamp even on calls where the angle had
+ * actually been refreshed by the first (RAW_ANGLE) transaction -- silently reintroducing the same
+ * class of dt-corruption bug D-FW-2026-09-11-07 finding 1 fixed, just via the second I2C
+ * transaction instead of no transaction at all. */
 HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev);
 
 /* Mechanical angle in radians, [0, 2*pi), derived from the last AS5600_update() raw_angle. Does

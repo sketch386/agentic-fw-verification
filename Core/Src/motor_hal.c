@@ -130,15 +130,21 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 }
 
 void MotorHAL_pollEncoder(void) {
-  /* *** FIX (2026-09-11, code-review finding #1, see docs/decisions.md) ***: only stamp the
-   * sample timestamp when AS5600_update() actually returns HAL_OK. On a failed I2C transaction,
-   * as5600.c leaves dev->raw_angle unchanged (its own early-return-on-error, see as5600.c), so the
-   * previously-unconditional timestamp write here was advancing "when this sample was valid"
-   * without the angle itself having actually changed -- on a run of failed polls followed by one
-   * success, this made the real elapsed time since the angle last changed look much shorter than
-   * it was, producing an artificially large velocity spike in foc_controller.c's dt-based
-   * decimated position/velocity loop (D-FW-2026-09-11-03). Gating the timestamp on success fixes
-   * this: a failed poll now correctly looks, to the dt calculation, like "no new sample yet". */
+  /* *** FIX (2026-09-11, code-review findings, see docs/decisions.md) ***: only stamp the sample
+   * timestamp when AS5600_update() returns HAL_OK, which as5600.h now explicitly documents as
+   * meaning "dev->raw_angle was refreshed this call" (not "every I2C transaction in this call
+   * succeeded" -- a `/code-review high` pass found the original version of this fix still missed
+   * the case where the RAW_ANGLE read succeeds but the follow-on STATUS read fails, since
+   * AS5600_update() used to return non-OK for that too even though the angle itself was fresh; the
+   * contract was fixed at the source in as5600.c/as5600.h rather than duplicating I2C-transaction
+   * knowledge here). On a call where the angle genuinely wasn't refreshed, the previous
+   * unconditional timestamp write would advance "when this sample was valid" without the angle
+   * having actually changed -- on a run of stale polls followed by one real update, this made the
+   * real elapsed time since the angle last changed look much shorter than it was, producing an
+   * artificially large velocity spike in foc_controller.c's dt-based decimated position/velocity
+   * loop (D-FW-2026-09-11-03). Gating the timestamp on a genuinely fresh angle fixes this: a poll
+   * that didn't refresh the angle now correctly looks, to the dt calculation, like "no new sample
+   * yet". */
   if (AS5600_update(&s_encoder) == HAL_OK) {
     s_encoder_sample_tick_ms = HAL_GetTick();
   }
