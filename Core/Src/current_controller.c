@@ -124,13 +124,10 @@ void CurrentController_update(CurrentController *cc, float sin_theta, float cos_
   float v_d = cc->i_kp * error_d + cc->i_d_integrator;
 
   /* Final vector clamp on the combined P+I output (belt-and-braces alongside the anti-windup
-   * gating above). */
-  float v_mag = sqrtf(v_q * v_q + v_d * v_d);
-  if (v_mag > cc->v_limit && v_mag > 1e-6f) {
-    float scale = cc->v_limit / v_mag;
-    v_q *= scale;
-    v_d *= scale;
-  }
+   * gating above). Shared with foc_controller.c's voltage-override clamp via foc_math.h's
+   * FOC_clampVectorMagnitude() -- a code review found this had been duplicated as two separate
+   * inline copies of the same mag/scale math (2026-09-11, docs/decisions.md). */
+  FOC_clampVectorMagnitude(&v_q, &v_d, cc->v_limit);
 
   cc->v_q_setpoint = v_q;
   cc->v_d_setpoint = v_d;

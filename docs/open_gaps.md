@@ -587,6 +587,32 @@ Picked up all 5 findings from the code-review entry directly above, fixed one at
 
 All changes left uncommitted in the working tree per this session's task brief (no `git commit`/`git add` run).
 
+**Update (2026-09-11, same day):** the above 5 fixes were subsequently committed (Owner-requested,
+outside this entry's original task brief) — see git log, commit "Fix 5 code-review findings in FOC
+implementation". A follow-up `/code-review medium` pass was then run against the resulting working
+tree and found 2 new items, both since fixed -- see the entry immediately below this one for detail
+rather than editing this paragraph further (append-only).
+
+## NEW/RESOLVED (2026-09-11): `/code-review medium` follow-up pass on the just-committed FOC fix set -- 2 findings, both fixed same-session
+Ran `/code-review medium` against the working tree right after the 5-finding fix set above was
+committed. Findings, ranked most-severe first, both fixed immediately (not left open):
+1. **`motor_hal.c`'s `MotorHAL_pollEncoder()` stamped the new encoder-sample timestamp
+   unconditionally, even when `AS5600_update()`'s I2C read fails** -- a regression in the D-FW-
+   2026-09-11-03 real-dt fix itself: `as5600.c` leaves `raw_angle` unchanged on a failed
+   transaction, but the timestamp advanced anyway, so a run of failed polls followed by one success
+   could make the real elapsed-time-based dt calculation read far too short, producing an
+   artificial velocity spike into the velocity-PI loop. **FIXED:** timestamp now only written on
+   `AS5600_update() == HAL_OK`. See decisions.md D-FW-2026-09-11-07.
+2. **Duplicated vector-magnitude clamp math** between `current_controller.c`'s final P+I clamp and
+   `foc_controller.c`'s voltage-override clamp (`clampVoltageVector2()`, added by the fix set
+   above) -- pure maintainability issue, not a correctness bug. **FIXED:** factored into one shared
+   `FOC_clampVectorMagnitude()` inline helper in `foc_math.h`; both call sites now use it. See
+   decisions.md D-FW-2026-09-11-07.
+
+`cmake --build --preset Debug` verified clean (zero warnings) after both fixes applied together.
+No BHL precedent needed for either (both are this board's own driver/math-layer code, not ported).
+Left uncommitted as of this entry -- Owner to decide whether/when to commit.
+
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file
 earlier the same day. It's since been done and independently confirmed twice: once by whichever

@@ -130,11 +130,18 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 }
 
 void MotorHAL_pollEncoder(void) {
-  AS5600_update(&s_encoder);
-  /* Timestamp captured immediately after the transaction completes, i.e. as close as possible to
-   * "when this sample was actually valid" -- see motor_hal.h's doc comment for why this exists
-   * (code-review fix, docs/decisions.md). */
-  s_encoder_sample_tick_ms = HAL_GetTick();
+  /* *** FIX (2026-09-11, code-review finding #1, see docs/decisions.md) ***: only stamp the
+   * sample timestamp when AS5600_update() actually returns HAL_OK. On a failed I2C transaction,
+   * as5600.c leaves dev->raw_angle unchanged (its own early-return-on-error, see as5600.c), so the
+   * previously-unconditional timestamp write here was advancing "when this sample was valid"
+   * without the angle itself having actually changed -- on a run of failed polls followed by one
+   * success, this made the real elapsed time since the angle last changed look much shorter than
+   * it was, producing an artificially large velocity spike in foc_controller.c's dt-based
+   * decimated position/velocity loop (D-FW-2026-09-11-03). Gating the timestamp on success fixes
+   * this: a failed poll now correctly looks, to the dt calculation, like "no new sample yet". */
+  if (AS5600_update(&s_encoder) == HAL_OK) {
+    s_encoder_sample_tick_ms = HAL_GetTick();
+  }
 }
 
 float MotorHAL_getMechanicalAngleRad(void) {

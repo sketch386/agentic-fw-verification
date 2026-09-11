@@ -119,22 +119,16 @@ static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
   MotorHAL_setPhaseDuty(duty_a, duty_b, duty_c);
 }
 
-/* *** FIX (2026-09-11, code-review finding #5/5, see docs/decisions.md) ***: vector-magnitude
- * clamp shared by the voltage-override debug modes below, matching the SAME v_bus/sqrt(3) linear
+/* *** FIX (2026-09-11, code-review finding #5/5, see docs/decisions.md) ***: the voltage-override
+ * debug modes below clamp their host-settable targets to the SAME v_bus/sqrt(3) linear
  * (non-overmodulated) SVPWM ceiling current_controller.c's closed-loop path already enforces
- * (CurrentController_update()'s v_limit). Previously these host-settable debug targets had no
- * magnitude clamp at all, so an out-of-range target would silently distort the output waveform
- * past the final duty clamp in applyPhaseVoltages() instead of being bounded predictably at the
- * voltage-vector stage. Pure local logic-correctness fix -- generic vector-clamp math, no BHL
- * precedent needed/checked. */
-static void clampVoltageVector2(float *x, float *y, float v_limit) {
-  float mag = sqrtf((*x) * (*x) + (*y) * (*y));
-  if (mag > v_limit && mag > 1e-6f) {
-    float scale = v_limit / mag;
-    *x *= scale;
-    *y *= scale;
-  }
-}
+ * (CurrentController_update()'s v_limit), via foc_math.h's shared FOC_clampVectorMagnitude() --
+ * previously these debug targets had no magnitude clamp at all, so an out-of-range target would
+ * silently distort the output waveform past the final duty clamp in applyPhaseVoltages() instead
+ * of being bounded predictably at the voltage-vector stage. (A follow-up code review found this
+ * clamp had first been added here as its own local copy, `clampVoltageVector2()`, duplicating
+ * current_controller.c's identical inline mag/scale math -- both now share the one
+ * foc_math.h implementation instead.) */
 
 static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bus) {
   float theta = FOC_wrapTo2Pi(angle_rad);
@@ -426,11 +420,11 @@ void FocController_tick(void) {
       break;
 
     case MODE_VQD_OVERRIDE: {
-      /* Same v_bus/sqrt(3) magnitude ceiling as the closed-loop current controller -- see
-       * clampVoltageVector2()'s doc comment (finding #5/5 fix). */
+      /* Same v_bus/sqrt(3) magnitude ceiling as the closed-loop current controller -- see the
+       * FOC_clampVectorMagnitude() doc comment above (finding #5/5 fix). */
       float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
       float vq = s_vq_override, vd = s_vd_override;
-      clampVoltageVector2(&vq, &vd, v_limit);
+      FOC_clampVectorMagnitude(&vq, &vd, v_limit);
       float v_alpha, v_beta, v_a, v_b, v_c;
       FOC_invParkTransform(&v_alpha, &v_beta, vq, vd, sin_theta, cos_theta);
       FOC_invClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
@@ -441,7 +435,7 @@ void FocController_tick(void) {
     case MODE_VALPHABETA_OVERRIDE: {
       float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
       float valpha = s_valpha_override, vbeta = s_vbeta_override;
-      clampVoltageVector2(&valpha, &vbeta, v_limit);
+      FOC_clampVectorMagnitude(&valpha, &vbeta, v_limit);
       float v_a, v_b, v_c;
       FOC_invClarkSVPWM(&v_a, &v_b, &v_c, valpha, vbeta);
       applyPhaseVoltages(v_a, v_b, v_c, fb.v_bus);

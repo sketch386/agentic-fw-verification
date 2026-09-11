@@ -2997,3 +2997,44 @@ rather than treating that as equivalent to a second reviewer's sign-off.
 **Evidence tier:** Tier 1 (direct read of `main.c`'s own `htim1.Init.ClockDivision` value, this
 edit) for the CKD state as of this commit; Tier 2 (carried forward from D-2026-09-11-01, unchanged)
 for the 200ns timing derivation itself.
+
+## D-FW-2026-09-11-07 — `/code-review medium` follow-up pass on the just-committed fix set: 2 findings fixed (encoder-timestamp-on-failure regression; duplicated vector-clamp math)
+
+**Role:** motor-controls-engineer (same session), acting on a `/code-review medium` pass run
+against the working tree immediately after the D-FW-2026-09-11-02 through -06 commit landed.
+
+**Finding 1 — `motor_hal.c`'s `MotorHAL_pollEncoder()` stamped `s_encoder_sample_tick_ms`
+unconditionally, even when `AS5600_update()` fails.** This was a regression introduced by
+D-FW-2026-09-11-03's own real-dt fix: `as5600.c`'s `AS5600_update()` returns `HAL_StatusTypeDef`
+and leaves `dev->raw_angle` unchanged on a failed I2C transaction (confirmed by direct read,
+`as5600.c` lines ~29-32), but the caller discarded that return value and stamped the timestamp
+regardless. A run of failed I2C polls (e.g. a transient I2C1 bus glitch) followed by one success
+would make `foc_controller.c`'s decimated position/velocity loop compute `dt` against a much
+shorter interval than the real elapsed time since the angle last actually changed, producing an
+artificial velocity spike into `PositionController`'s velocity-PI loop and then the torque
+command — i.e. this defeated the correctness the -03 fix was meant to add, under exactly the
+"encoder read fails" condition -03's own dt-tracking design didn't account for.
+
+**Action taken:** `MotorHAL_pollEncoder()` now only writes `s_encoder_sample_tick_ms` when
+`AS5600_update()` returns `HAL_OK`; a failed poll leaves the timestamp (and thus dt on the next
+real sample) untouched, which `PositionController_update()`'s existing `dt_s > 1e-6f` guard
+already handles safely as "no new sample yet, hold last estimate" when it causes `dt` to read 0.
+
+**Finding 2 — duplicated vector-magnitude clamp math.** `current_controller.c`'s final P+I output
+clamp (`CurrentController_update()`) and `foc_controller.c`'s new voltage-override clamp
+(`clampVoltageVector2()`, added by D-FW-2026-09-11-05) independently implemented the identical
+`mag = sqrt(x^2+y^2); if (mag > limit) scale...` logic. Factored into one shared inline helper,
+`FOC_clampVectorMagnitude()`, added to `foc_math.h` (both files already include it); both call
+sites now call the shared function instead of maintaining separate copies. Pure maintainability
+fix, not a behavior change — the math is unchanged, only its location.
+
+**BHL precedent:** neither finding needed a BHL check — finding 1 is an I2C-error-handling
+correctness bug in this board's own driver layer (`as5600.c`/`motor_hal.c` are not ported from
+BHL), and finding 2 is a pure local refactor of this role's own previously-added code.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after both fixes
+applied together (incremental rebuild of the 5 affected translation units).
+
+**Confidence:** Very High on finding 1 (directly read `as5600.c`'s early-return-on-error behavior
+and `motor_hal.c`'s prior unconditional timestamp write before fixing). Very High on finding 2
+(direct byte-for-byte comparison of the two previously-duplicated code blocks).

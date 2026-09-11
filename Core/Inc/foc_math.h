@@ -49,6 +49,21 @@ static inline float FOC_wrapToPi(float value) {
   return value - FOC_PI_F;
 }
 
+/* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: shared 2D vector-magnitude
+ * clamp -- scales (*x, *y) down (preserving direction) so sqrt(x^2+y^2) <= limit, leaving it
+ * unchanged if already within limit. Factored out here after a code review found
+ * current_controller.c's anti-windup final-clamp and foc_controller.c's voltage-override magnitude
+ * clamp had each implemented the identical mag/scale math independently -- both now call this one
+ * copy instead of maintaining two that could silently drift apart. */
+static inline void FOC_clampVectorMagnitude(float *x, float *y, float limit) {
+  float mag = sqrtf((*x) * (*x) + (*y) * (*y));
+  if (mag > limit && mag > 1e-6f) {
+    float scale = limit / mag;
+    *x *= scale;
+    *y *= scale;
+  }
+}
+
 /**
  * Clarke transform, amplitude-invariant, general (non-balanced) form -- does NOT assume
  * i_a + i_b + i_c == 0, since current_sense.c's per-channel zero-offset calibration residual is
