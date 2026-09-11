@@ -62,7 +62,28 @@ typedef struct {
   /* measured (updated every decimated tick from the raw mechanical angle) */
   float torque_measured;
   float velocity_measured;
-  float position_measured;       /* unwrapped, continuous, motor-shaft-referenced (rad) */
+  float position_measured;       /* unwrapped, continuous, motor-shaft-referenced (rad), RAW --
+                                     internal control math (position_setpoint/position_error/etc.)
+                                     uses this directly; position_target is also stored in this
+                                     same raw frame (PositionController_setPositionTarget() converts
+                                     host units -> raw by adding position_offset at the API
+                                     boundary), so the two stay consistent for the control loop. */
+  /* *** NEW (2026-09-11, code-review finding, "dormant position_offset read/write asymmetry", see
+   * docs/decisions.md) ***: position_measured minus position_offset, i.e. the SAME host-facing
+   * unit frame PositionController_setPositionTarget() converts INTO when writing a target
+   * (`target + position_offset`) -- kept as a separate mirror, updated alongside position_measured
+   * in PositionController_update(), rather than computed on read, because
+   * FocController_getPositionMeasuredPtr() hands the CAN telemetry table a raw pointer (dereferenced
+   * directly, not through a getter call) -- see that function for why. Before this fix,
+   * FocController_getPositionMeasuredPtr() returned &position_measured directly (RAW units, offset
+   * NOT subtracted) while FocController_setPositionTarget() DID add the offset on the way in -- an
+   * asymmetry that was purely LATENT (position_offset has no setter anywhere in this codebase, so
+   * it is provably always 0.f today, making the old and new behavior numerically identical right
+   * now) but would have silently broken host round-trip consistency (set an offset target of X,
+   * read back measured position not shifted by the same offset) the moment a host-settable
+   * position_offset parameter is ever wired up -- not invented here, still requires its own
+   * CAN-parameter-ID design decision, out of scope for this fix. */
+  float position_measured_reported;
 
   /* setpoints (cascade outputs) */
   float torque_setpoint;

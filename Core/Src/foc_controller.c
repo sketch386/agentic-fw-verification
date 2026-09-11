@@ -244,19 +244,32 @@ static void runCalibrationSequence(void) {
 
   float phase_current = 0.f;
   uint8_t cal_failed = 0U;
+  /* *** FIX (2026-09-11, code-review finding, "calibration voltage-ramp lag") ***: reordered so
+   * each iteration applies its new voltage, THEN delays/measures, THEN computes phase_current from
+   * that fresh post-application reading -- previously phase_current was computed from `fb` fetched
+   * BEFORE this iteration's voltage increment/apply (the old order was delay -> getFeedback ->
+   * increment voltage -> apply voltage -> compute phase_current from the STALE pre-apply `fb`), so
+   * the loop's exit condition always checked a one-step-behind measurement (the current produced
+   * by the PREVIOUS iteration's voltage, not the one just applied). Net effect of the old ordering:
+   * the loop always applied one extra voltage step beyond what was strictly needed to reach
+   * FOC_CAL_TARGET_CURRENT_A, since it could only detect "target reached" one iteration late.
+   * `fb.v_bus` used for the overshoot check below is still whatever was last fetched (this
+   * iteration's own feedback isn't read until after that check) -- acceptable staleness, since bus
+   * voltage sag is a much slower phenomenon than these ~ms-scale ramp steps; this only affects a
+   * coarse safety ceiling, not the current measurement the loop's real exit condition depends on. */
   while (!cal_aborted && phase_current < FOC_CAL_TARGET_CURRENT_A) {
     if (calibrationAborted()) {
       cal_aborted = 1U;
       break;
     }
-    HAL_Delay(FOC_CAL_STEP_DELAY_MS);
-    MotorHAL_getFeedback(&fb);
     voltage += FOC_CAL_VOLTAGE_STEP_V;
     if (voltage > FOC_CAL_MAX_VOLTAGE_FRACTION_OF_VBUS * fb.v_bus) {
       cal_failed = 1U;
       break;
     }
     openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
+    HAL_Delay(FOC_CAL_STEP_DELAY_MS);
+    MotorHAL_getFeedback(&fb);
     phase_current = (1.f / 3.f) * (fabsf(fb.i_a) + fabsf(fb.i_b) + fabsf(fb.i_c));
   }
 
@@ -540,14 +553,27 @@ void FocController_tick(void) {
        * voltage debug mode. */
       float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
       float va = s_va_override, vb = s_vb_override, vc = s_vc_override;
-      float v_alpha_eq, v_beta_eq;
-      FOC_clarkTransform(&v_alpha_eq, &v_beta_eq, va, vb, vc);
-      float mag = sqrtf(v_alpha_eq * v_alpha_eq + v_beta_eq * v_beta_eq);
-      if (mag > v_limit && mag > 1e-6f) {
-        float scale = v_limit / mag;
-        va *= scale;
-        vb *= scale;
-        vc *= scale;
+      /* *** FIX (2026-09-11, code-review finding, "missing sign-guard on v_limit", see
+       * docs/decisions.md and FOC_clampVectorMagnitude()'s matching fix in foc_math.h) ***: guard
+       * against v_limit <= 0 -- same rationale as that shared helper (defensive, not currently
+       * reachable given BusVoltage_read()'s implementation): without it, a negative v_limit would
+       * make `scale = v_limit / mag` negative too, flipping va/vb/vc's sign instead of safely
+       * zeroing them. This clamp can't reuse FOC_clampVectorMagnitude() directly (it scales 3
+       * phase variables, not 2), so the same guard is duplicated here rather than left unguarded. */
+      if (v_limit <= 0.f) {
+        va = 0.f;
+        vb = 0.f;
+        vc = 0.f;
+      } else {
+        float v_alpha_eq, v_beta_eq;
+        FOC_clarkTransform(&v_alpha_eq, &v_beta_eq, va, vb, vc);
+        float mag = sqrtf(v_alpha_eq * v_alpha_eq + v_beta_eq * v_beta_eq);
+        if (mag > v_limit && mag > 1e-6f) {
+          float scale = v_limit / mag;
+          va *= scale;
+          vb *= scale;
+          vc *= scale;
+        }
       }
       applyPhaseVoltages(va, vb, vc, fb.v_bus);
       break;
@@ -620,7 +646,12 @@ void FocController_setVoltageOverrideABC(float v_a, float v_b, float v_c) {
 }
 
 const float *FocController_getPositionMeasuredPtr(void) {
-  return &s_pc.position_measured;
+  /* *** FIX (2026-09-11, code-review finding, "dormant position_offset read/write asymmetry", see
+   * docs/decisions.md and position_controller.h's doc comment on position_measured_reported) ***:
+   * now points at the offset-subtracted mirror, not the raw internal-control-math value, so this
+   * CAN-exposed telemetry stays consistent with FocController's own position-target setter (below),
+   * which DOES apply position_offset on the way in. */
+  return &s_pc.position_measured_reported;
 }
 
 const float *FocController_getVelocityMeasuredPtr(void) {

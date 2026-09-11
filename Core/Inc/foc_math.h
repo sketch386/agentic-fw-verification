@@ -56,6 +56,23 @@ static inline float FOC_wrapToPi(float value) {
  * clamp had each implemented the identical mag/scale math independently -- both now call this one
  * copy instead of maintaining two that could silently drift apart. */
 static inline void FOC_clampVectorMagnitude(float *x, float *y, float limit) {
+  /* *** FIX (2026-09-11, code-review finding, "missing sign-guard on v_limit", see
+   * docs/decisions.md) ***: guard against limit <= 0. Every call site derives `limit` from
+   * v_bus*FOC_ONE_OVER_SQRT3_F, and BusVoltage_read() cannot return a negative value under its
+   * current implementation (unsigned raw ADC count * a positive coefficient, or 0.f on failure) --
+   * so this is a defensive fix, not a currently-reachable bug. Without it: `mag` (sqrtf(...)) is
+   * always >= 0, so if `limit` were ever negative, `mag > limit` would be true for any nonzero
+   * vector and the scale factor `limit / mag` would ALSO be negative -- silently flipping (*x, *y)'s
+   * SIGN/direction instead of safely reducing their magnitude, a much worse failure mode than "not
+   * clamped enough." limit == 0 was already handled correctly by the existing logic (scale becomes
+   * 0, zeroing the vector) and doesn't need this guard, but is included in the check anyway since
+   * "commanded voltage ceiling is exactly zero" and "commanded voltage ceiling is undefined/
+   * negative" should both resolve to the same safe "zero output" outcome. */
+  if (limit <= 0.f) {
+    *x = 0.f;
+    *y = 0.f;
+    return;
+  }
   float mag = sqrtf((*x) * (*x) + (*y) * (*y));
   if (mag > limit && mag > 1e-6f) {
     float scale = limit / mag;

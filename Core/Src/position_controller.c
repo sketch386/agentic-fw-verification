@@ -70,6 +70,7 @@ void PositionController_init(PositionController *pc) {
   pc->torque_measured = 0.f;
   pc->velocity_measured = 0.f;
   pc->position_measured = 0.f;
+  pc->position_measured_reported = 0.f;
 
   pc->torque_setpoint = 0.f;
   pc->velocity_setpoint = 0.f;
@@ -127,6 +128,11 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     pc->velocity_measured = (new_position_measured - pc->position_measured) / dt_s;
   }
   pc->position_measured = new_position_measured;
+  /* See position_controller.h's doc comment on position_measured_reported: kept in sync here so
+   * FocController_getPositionMeasuredPtr()'s raw-pointer CAN telemetry read reflects the same
+   * host-facing (offset-subtracted) unit frame PositionController_setPositionTarget() converts
+   * into on the way in. */
+  pc->position_measured_reported = new_position_measured - pc->position_offset;
 
   if (mode == PC_MODE_POSITION) {
     pc->position_setpoint = clampRange(pc->position_target,

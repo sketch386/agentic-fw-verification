@@ -843,11 +843,41 @@ not ported code).
 **Still open, genuinely not addressed by any entry in this whole series:**
 - The `s_encoder` (`AS5600_HandleTypeDef`) `volatile`-qualification gap noted under finding 13
   above.
-- 3 lower-priority items the original `/code-review xhigh` review noted but did not detail (cut
-  from its 15-slot ranking, per its own note): a calibration voltage-ramp lag, a dormant
-  `position_offset` read/write asymmetry, and a missing sign-guard on `v_limit`. Never independently
-  investigated by this role -- flagged here for whoever picks this up next, not fabricated or
-  guessed at.
+- ~~3 lower-priority items the original `/code-review xhigh` review noted but did not detail~~ --
+  **RESOLVED, see entry below.**
+
+## RESOLVED (2026-09-11): the 3 previously-undetailed lower-priority `/code-review xhigh` items investigated and fixed
+Per Owner request to also address the 3 items above (cut from the original review's 15-slot
+ranking, never detailed beyond a one-line label). Each had to be independently investigated from
+scratch -- no prior description existed to inherit. See decisions.md D-FW-2026-09-11-13 for full
+detail:
+1. **Calibration voltage-ramp lag -- FIXED.** `runCalibrationSequence()`'s voltage-ramp loop
+   computed `phase_current` from feedback fetched BEFORE that same iteration's voltage was applied
+   -- the exit condition always checked one iteration behind, so the loop always applied one extra
+   voltage step beyond what was needed. Reordered to apply-voltage -> delay -> measure -> compute,
+   so the exit check now reflects the voltage actually just applied.
+2. **Dormant `position_offset` read/write asymmetry -- FIXED.**
+   `PositionController_setPositionTarget()` adds `position_offset` on the way in, but
+   `FocController_getPositionMeasuredPtr()` (the CAN telemetry pointer) returned the raw
+   `position_measured` field, bypassing the (never-called) offset-subtracting getter entirely.
+   Confirmed `position_offset` has no setter anywhere (provably always 0.f today, so this was purely
+   latent) but would have broken host round-trip consistency the moment it's ever wired up. Added a
+   `position_measured_reported` field (kept in sync inside `PositionController_update()`) and
+   pointed the telemetry accessor at it instead -- internal control math untouched.
+3. **Missing sign-guard on `v_limit` -- FIXED.** `FOC_clampVectorMagnitude()`'s (and the
+   structurally identical `MODE_VABC_OVERRIDE` inline logic's) scale factor `limit/mag` would go
+   negative if `limit` were ever negative, flipping the clamped vector's sign/direction instead of
+   safely zeroing it. Not currently reachable (`v_limit` is always `v_bus`-derived, and
+   `BusVoltage_read()` cannot return negative) -- a defensive fix. Both now guard `limit <= 0` by
+   forcing the output straight to zero.
+
+`cmake --build --preset Debug` verified clean (zero warnings). No BHL precedent needed for any of
+the 3 (control-loop correctness/defensive-programming, not ported code).
+
+**This closes the entire `/code-review xhigh` multi-agent sweep** -- all 15 ranked findings plus
+these 3 extras are now fixed. The one remaining known gap from the whole series is the `s_encoder`
+`volatile`-qualification item noted above, deliberately left open (bigger, more-invasive
+ripple-effect change).
 
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file

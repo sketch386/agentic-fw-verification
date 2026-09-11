@@ -3466,3 +3466,82 @@ control flow, HAL macro semantics, or hand-verified arithmetic) before fixing, n
 original review's description alone; finding 4's own confidence note (already logged in
 D-FW-2026-09-11-11) about the review's overstated ADC-stall claim is a useful precedent for why this
 discipline matters even for a review that got the underlying defect right.
+
+## D-FW-2026-09-11-13 — The 3 lower-priority `/code-review xhigh` items (never detailed by the original review) investigated and fixed: calibration voltage-ramp lag, dormant `position_offset` read/write asymmetry, missing sign-guard on `v_limit`
+
+**Role:** motor-controls-engineer (same session), at the Owner's request to also address the 3
+items the original `/code-review xhigh` review noted but explicitly did NOT detail (cut from its
+15-slot ranking, per its own note). Since no description beyond a one-line label existed anywhere
+on file, each had to be independently investigated from scratch (find the relevant code, determine
+what the label actually refers to, confirm it's real) before any fix was possible -- none of this
+was taken on faith from a prior finding's wording, because there was no prior wording to take.
+
+**Item 1 (fixed) — "calibration voltage-ramp lag."** Investigated `runCalibrationSequence()`'s
+voltage-ramp loop (`foc_controller.c`) and found the bug: each iteration computed `phase_current`
+from a `MotorHAL_getFeedback()` call made BEFORE that same iteration's voltage
+increment/`openLoopSetAngleVoltage()` call -- i.e. the loop's `phase_current < FOC_CAL_TARGET_CURRENT_A`
+exit condition was always checked against the PREVIOUS iteration's current, one step behind the
+voltage actually just applied. Net effect: the loop always applied one extra voltage step beyond
+what was strictly needed to reach the target current, since "target reached" could only be detected
+one iteration late. **Fixed:** reordered to apply-voltage -> delay -> measure-feedback -> compute
+phase_current, so each iteration's exit check uses a measurement that actually reflects the voltage
+just applied. The overshoot safety check (`voltage > FOC_CAL_MAX_VOLTAGE_FRACTION_OF_VBUS * fb.v_bus`)
+still uses the previous iteration's `fb.v_bus` (not refetched before the check) -- deliberate,
+acceptable staleness given bus-voltage sag is a much slower phenomenon than these ~ms-scale ramp
+steps, and this is only a coarse safety ceiling, not the loop's real (now-fixed) exit condition.
+
+**Item 2 (fixed) — "dormant `position_offset` read/write asymmetry."** Investigated
+`position_controller.h`/`.c` and `foc_controller.c`'s SDO/telemetry wiring. Confirmed:
+`PositionController_setPositionTarget()` (called by `FocController_setPositionTarget()`, the
+CAN-writable position-target path) ADDS `position_offset` when converting a host-provided target
+into the controller's internal raw units. But `FocController_getPositionMeasuredPtr()` (wired
+directly into `main.c`'s `s_param_table[10]`, the CAN-readable measured-position telemetry) returned
+`&s_pc.position_measured` -- the RAW value -- bypassing `PositionController_getPositionMeasured()`'s
+existing offset-SUBTRACTING inline getter entirely (that getter exists in the header but is never
+actually called anywhere in the codebase). Confirmed via grep that `position_offset` has NO setter
+anywhere (only initialized to `0.f` in `PositionController_init()`) -- genuinely dormant, provably
+always `0.f` today, so this asymmetry causes zero behavioral difference right now, but would
+silently break host round-trip consistency (set target at offset X, read measured position not
+shifted by the same X) the instant a host-settable `position_offset` CAN parameter is ever wired up
+-- not invented here, that remains a separate protocol-design decision. **Fixed:** added a new
+`position_measured_reported` field to `PositionController` (kept in sync with
+`position_measured - position_offset` inside `PositionController_update()`, right alongside
+`position_measured` itself), and pointed `FocController_getPositionMeasuredPtr()` at it instead of
+the raw field. Internal control-loop math (`position_setpoint`/`position_error`/etc., all
+RAW-unit-consistent with `position_target`) is untouched -- only the externally-reported telemetry
+value changed.
+
+**Item 3 (fixed) — "missing sign-guard on `v_limit`."** Investigated every `v_limit` computation
+(`current_controller.c`, `foc_controller.c`'s 3 override modes) -- all derive it as
+`v_bus * FOC_ONE_OVER_SQRT3_F`, and `BusVoltage_read()` cannot return a negative value under its
+current implementation (unsigned raw ADC count times a positive coefficient, or `0.f` on failure) --
+so a negative `v_limit` is not currently reachable; this is a defensive fix, not an active bug.
+Found the actual hazard in `foc_math.h`'s shared `FOC_clampVectorMagnitude()` (and the structurally
+identical inline 3-phase scale logic added to `MODE_VABC_OVERRIDE` by D-FW-2026-09-11-12's finding
+7): `mag = sqrtf(...)` is always >= 0, so if `limit` (or `v_limit`) were ever negative, `mag > limit`
+would be true for any nonzero vector, and the resulting scale factor `limit / mag` would ALSO be
+negative -- silently FLIPPING the clamped vector's sign/direction instead of safely reducing its
+magnitude, a materially worse failure mode than simple under-clamping. **Fixed:** both
+`FOC_clampVectorMagnitude()` and `MODE_VABC_OVERRIDE`'s duplicated inline logic now guard
+`limit <= 0` (covers both negative AND exactly-zero, since "voltage ceiling is undefined/negative"
+and "voltage ceiling is exactly zero" should both resolve to the same safe "zero output" outcome,
+not just the already-correctly-handled zero case) by forcing the output vector to `(0, 0)` /
+`(0, 0, 0)` directly rather than falling through to the scale computation.
+
+**BHL precedent:** none needed/checked for any of the 3 -- all are this board's own control-loop
+correctness/defensive-programming issues, not ported code.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after all 3 fixes
+applied together (5 affected translation units rebuilt).
+
+**Confidence:** Very High on all 3 -- each investigated from a bare one-line label with no existing
+detail to inherit, confirmed by direct read of the relevant control-flow/math before fixing (the
+voltage-ramp lag was hand-traced iteration-by-iteration; the position_offset asymmetry was confirmed
+by grepping for every read/write site; the v_limit sign hazard was confirmed by working through
+`FOC_clampVectorMagnitude()`'s actual arithmetic for a hypothetical negative `limit`).
+
+**This closes the `/code-review xhigh` multi-agent sweep entirely** -- all 15 ranked findings
+(D-FW-2026-09-11-10/-11/-12) plus these 3 previously-undetailed extras are now fixed. The one
+remaining known gap from that whole series is `s_encoder`'s `volatile` qualification (flagged under
+D-FW-2026-09-11-12 finding 13, `docs/open_gaps.md`), deliberately left open as a bigger,
+more-invasive ripple-effect change.
