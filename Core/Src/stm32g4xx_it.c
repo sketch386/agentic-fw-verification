@@ -31,6 +31,9 @@
  * HAL_FDCAN_MspInit for the priority choices and their caveats). */
 extern TIM_HandleTypeDef htim2;
 extern FDCAN_HandleTypeDef hfdcan1;
+/* htim1 defined in main.c. NVIC-enabled by hand (Motor Controls Engineer, 2026-09-10, see
+ * stm32g4xx_hal_msp.c's HAL_TIM_PWM_MspInit TIM1 branch) for the 10kHz FOC control-loop tick. */
+extern TIM_HandleTypeDef htim1;
 /* USER CODE END EV_EXTERN */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -227,6 +230,17 @@ void TIM2_IRQHandler(void)
 void FDCAN1_IT0_IRQHandler(void)
 {
   HAL_FDCAN_IRQHandler(&hfdcan1);
+}
+
+/**
+  * @brief This function handles TIM1 update interrupt (shared vector with TIM16, unused in this
+  * project) -- the 10kHz FOC control-loop tick, dispatched from mode_state_machine.c's
+  * HAL_TIM_PeriodElapsedCallback TIM1 branch. Added by hand (Motor Controls Engineer, 2026-09-10,
+  * see docs/decisions.md) -- matches the existing hand-added TIM2/FDCAN1 pattern above.
+  */
+void TIM1_UP_TIM16_IRQHandler(void)
+{
+  HAL_TIM_IRQHandler(&htim1);
 }
 
 /* USER CODE END 1 */

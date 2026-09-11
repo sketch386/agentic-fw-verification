@@ -593,6 +593,21 @@ void HAL_TIM_PWM_MspInit(TIM_HandleTypeDef* htim_pwm)
     __HAL_RCC_TIM1_CLK_ENABLE();
     /* USER CODE BEGIN TIM1_MspInit 1 */
 
+    /* *** MOTOR CONTROLS ENGINEER ADDITION (2026-09-10), see docs/decisions.md *** -- TIM1's
+     * update interrupt (used for the 10kHz FOC control-loop tick, mode_state_machine.c's
+     * HAL_TIM_PeriodElapsedCallback TIM1 branch) was never NVIC-enabled anywhere in this codebase.
+     * This is the actual MspInit callback HAL invokes for htim1 (HAL_TIM_PWM_Init(), called from
+     * MX_TIM1_Init() -- HAL_TIM_Base_MspInit is NOT invoked for TIM1 in this project's init
+     * sequence, see that function's own note), so the NVIC enable belongs here, not there.
+     * Priority 2 -- numerically lower (higher urgency) than both TIM2's watchdog priority (3,
+     * HAL_TIM_Base_MspInit above) and FDCAN1's priority (5, HAL_FDCAN_MspInit above), since the
+     * current loop must be able to preempt both -- both of those existing comments explicitly
+     * anticipated and required this. Enabling the interrupt itself (UIE) and starting the counter
+     * happens separately, once, in main.c via HAL_TIM_Base_Start_IT(&htim1) -- NVIC enable alone
+     * does not unmask TIM1's update interrupt at the peripheral level. */
+    HAL_NVIC_SetPriority(TIM1_UP_TIM16_IRQn, 2, 0);
+    HAL_NVIC_EnableIRQ(TIM1_UP_TIM16_IRQn);
+
     /* USER CODE END TIM1_MspInit 1 */
 
   }
@@ -616,12 +631,18 @@ void HAL_TIM_Base_MspInit(TIM_HandleTypeDef* htim_base)
 
     /* Priority 3 -- placeholder, deliberately numerically LOWER (higher urgency) than FDCAN1's
      * priority 5 (see HAL_FDCAN_MspInit above) so a watchdog timeout can preempt CAN handling.
-     * Not yet cross-checked against the Motor Controls Engineer's TIM1 10kHz control-loop ISR
-     * priority, which doesn't exist in this codebase yet -- that ISR should almost certainly be
-     * the most urgent of the three (lowest number); revisit this value once it's added. */
+     * Cross-checked against TIM1's priority below (Motor Controls Engineer, 2026-09-10): TIM1=2
+     * is numerically lower than this (3), so the 10kHz current loop can in turn preempt the
+     * watchdog ISR -- matches this comment's own original expectation ("that ISR should almost
+     * certainly be the most urgent of the three"). */
     HAL_NVIC_SetPriority(TIM2_IRQn, 3, 0);
     HAL_NVIC_EnableIRQ(TIM2_IRQn);
   }
+  /* NOTE (Motor Controls Engineer, 2026-09-10): TIM1's NVIC enable is intentionally NOT added as
+   * a branch here. HAL_TIM_Base_MspInit is only invoked by HAL_TIM_Base_Init() -- main.c's
+   * MX_TIM1_Init() never calls that for htim1 (only HAL_TIM_PWM_Init()/HAL_TIM_OC_Init(), which
+   * invoke HAL_TIM_PWM_MspInit() instead), so a TIM1 branch placed here would never actually run.
+   * See HAL_TIM_PWM_MspInit's existing TIM1 branch below for where the real addition lives. */
 }
 
 /**

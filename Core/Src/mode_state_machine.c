@@ -9,6 +9,7 @@
 #include "mode_state_machine.h"
 #include "can_dispatch.h"
 #include "motor_hal.h"
+#include "foc_controller.h"
 
 /* TIM2: dedicated watchdog timer. Global (not static) so stm32g4xx_it.c's TIM2_IRQHandler can
  * reach it -- matches this project's existing convention for CubeMX-generated peripheral handles
@@ -93,15 +94,24 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
       break;
 
     case MODE_CALIBRATION:
-      /* BHL calls MotorController_reset() + PowerStage_enablePWM() here, then a separate
-       * MotorController_runCalibrationSequence() elsewhere performs the actual flux-angle sweep.
-       * That sequence (and the pole-pair/flux-offset values it produces) is FOC-specific and out
-       * of scope here -- see MotorHAL_setPolePairs()/setFluxOffsetRad() for where the Motor
-       * Controls Engineer's calibration routine should feed its results back in. This only
-       * performs the mode-transition bookkeeping + PWM-enable side effect; there is deliberately
-       * no calibration sequence body called from here. */
+      /* *** MOTOR CONTROLS ENGINEER EDIT (2026-09-10), see docs/decisions.md *** -- this switch
+       * case previously only did mode-transition bookkeeping + PWM-enable, with a comment noting
+       * "there is deliberately no calibration sequence body called from here." The actual
+       * flux-angle/pole-pair calibration sequence now lives in foc_controller.c
+       * (runCalibrationSequence(), adapted from reference/BHL_Recoil/motor_controller.c's
+       * MotorController_runCalibrationSequence). It is NOT called directly from here: this
+       * function (ModeStateMachine_setMode) can run in FDCAN ISR context (a host NMT frame
+       * requesting MODE_CALIBRATION dispatches synchronously from HAL_FDCAN_RxFifo0Callback, per
+       * can_dispatch.h's documented "dispatch runs directly in the FDCAN ISR" contract) -- calling
+       * a multi-hundred-ms-to-several-second blocking routine from there would stall CAN handling
+       * for the whole duration. Instead, FocController_notifyCalibrationRequested() below just
+       * sets a flag (safe from any context); the actual blocking sequence runs later from
+       * FocController_service(), polled from the main loop (see main.c) -- matching BHL's own
+       * split between MotorController_setMode() (quick) and MotorController_updateService() /
+       * runCalibrationSequence() (the actual blocking work, main-loop-driven). */
       MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
       MotorHAL_enablePWM();
+      FocController_notifyCalibrationRequested();
       break;
 
     case MODE_DAMPING:
@@ -166,6 +176,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
       s_error |= ERROR_WATCHDOG_TIMEOUT;
     }
   }
-  /* TODO: TIM1 branch (10kHz FOC control-loop tick) belongs here (or in a shared dispatcher) once
-   * the Motor Controls Engineer's control loop is implemented -- out of scope for this module. */
+  /* *** MOTOR CONTROLS ENGINEER EDIT (2026-09-10), see docs/decisions.md *** -- TIM1 branch added
+   * per this function's own pre-existing "INTEGRATION NOTE" comment above (added by the Embedded
+   * Firmware Engineer, anticipating exactly this addition): HAL_TIM_PeriodElapsedCallback is a
+   * single global weak HAL callback, so the 10kHz FOC control-loop tick is wired in as a second
+   * branch here rather than a second definition of this function (which would be a duplicate-
+   * symbol link error). TIM1 fires this callback at 10kHz once its update interrupt is enabled
+   * and its counter is running (main.c's HAL_TIM_Base_Start_IT(&htim1), called once at boot) --
+   * see stm32g4xx_hal_msp.c's HAL_TIM_Base_MspInit TIM1 branch (also added by this role) for the
+   * matching NVIC priority (2 -- numerically lower than both TIM2's watchdog priority (3) and
+   * FDCAN1's priority (5), so the current loop can preempt both, per can_dispatch.h's own
+   * documented requirement that "the 10kHz current loop can preempt CAN handling"). */
+  else if (htim->Instance == TIM1) {
+    FocController_tick();
+  }
 }

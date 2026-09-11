@@ -82,6 +82,15 @@ typedef enum {
   PARAM_CURRENT_CONTROLLER_I_A_MEASURED       = 0x080U,
   PARAM_CURRENT_CONTROLLER_I_B_MEASURED       = 0x084U,
   PARAM_CURRENT_CONTROLLER_I_C_MEASURED       = 0x088U,
+  /* Added by the Motor Controls Engineer (2026-09-10) -- numeric IDs match
+   * reference/BHL_Recoil/motor_controller_conf.h exactly (wire-protocol parity, per this file's
+   * own "EXTEND this as the rest of this board's own controller-state struct is designed" note).
+   * Read-only telemetry only -- see main.c's s_param_table for what backs these. */
+  PARAM_CURRENT_CONTROLLER_I_Q_MEASURED       = 0x0C0U,
+  PARAM_CURRENT_CONTROLLER_I_D_MEASURED       = 0x0C4U,
+  PARAM_POSITION_CONTROLLER_TORQUE_MEASURED   = 0x048U,
+  PARAM_POSITION_CONTROLLER_VELOCITY_MEASURED = 0x054U,
+  PARAM_POSITION_CONTROLLER_POSITION_MEASURED = 0x060U,
   PARAM_POWERSTAGE_UNDERVOLTAGE_THRESHOLD     = 0x0F4U,
   PARAM_POWERSTAGE_OVERVOLTAGE_THRESHOLD      = 0x0F8U,
   PARAM_POWERSTAGE_BUS_VOLTAGE_MEASURED       = 0x100U,

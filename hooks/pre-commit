@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Pre-commit hook: enforce the D-FW-YYYY-MM-DD-NN ID format on new docs/decisions.md entries.
+#
+# Added 2026-09-11 per HumanoidSkillLibrary/02_standards/knowledge_sync.md (sync-checklist item
+# 10 / open_gaps.md "implement firmware-repo pre-commit/CI check for decisions.md ID format").
+# Only checks ADDED lines (git diff, `+` prefix) so existing history — including the known
+# pre-convention D-2026-09-11-01 collision — is never flagged retroactively.
+#
+# One-time setup per clone (this directory is tracked by git, but .git/hooks is not, so this
+# doesn't run until you point git at it):
+#   git config core.hooksPath hooks
+#
+# See knowledge_sync.md for why this exists: this repo's docs/decisions.md and the knowledge
+# library's decisions.md independently appended to the same-looking ID space for a week before
+# an ID actually collided. The ID prefix stops a collision from being silent; this hook stops a
+# malformed new ID from being silent too.
+
+set -euo pipefail
+
+fail=0
+
+if git diff --cached --name-only | grep -qx 'docs/decisions.md'; then
+  bad_decisions=$(git diff --cached -- docs/decisions.md \
+    | grep -E '^\+## D-' \
+    | grep -vE '^\+## D-FW-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+' \
+    || true)
+  if [ -n "$bad_decisions" ]; then
+    echo "pre-commit: new docs/decisions.md entries must use the D-FW-YYYY-MM-DD-NN ID format" >&2
+    echo "  (see HumanoidSkillLibrary/02_standards/knowledge_sync.md for the split/ID convention)" >&2
+    echo "$bad_decisions" >&2
+    fail=1
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "" >&2
+  echo "Commit blocked. Fix the ID(s) above, or if this is a deliberate exception, commit with" >&2
+  echo "--no-verify and note why in the commit message." >&2
+  exit 1
+fi
+
+exit 0

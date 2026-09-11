@@ -52,6 +52,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/bus_voltage.c
     Core/Src/mode_state_machine.c
     Core/Src/config_store.c
+    Core/Src/foc_math.c
+    Core/Src/current_controller.c
+    Core/Src/position_controller.c
+    Core/Src/foc_controller.c
 )
 
 # Add include paths

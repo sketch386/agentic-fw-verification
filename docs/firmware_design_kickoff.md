@@ -1,5 +1,11 @@
 # Firmware Design Kickoff Brief — Custom Motor Controller
 
+**Re-copied into this repo 2026-09-11** from the library's current version (this repo's copy is a
+static snapshot per `02_standards/knowledge_sync.md` — do not edit here; edit
+`HumanoidSkillLibrary/04_projects/Custom_Motor_Controller/firmware_design_kickoff.md` and re-copy).
+This pass picked up the 2026-09-07/09-10 PWM-resolution notes in Section 7's gate-driver timing
+item that this repo's prior copy (frozen 2026-09-03) was missing.
+
 Filed by: Chief Knowledge Engineer, 2026-09-03. This is a consolidation of everything CKE has
 verified to date, handed to the Embedded Firmware Engineer and Motor Controls Engineer roles per
 Owner's instruction to begin the clean-sheet firmware design phase. Per CKE's own charter
@@ -94,7 +100,15 @@ Guide).
    alternate-function support on many STM32 packages. Needs a datasheet check: does PC13 support
    being driven as a TIM1-complementary output at all, or does dead-time need to be generated in
    firmware/GPIO instead of relying on TIM1's hardware complementary-output feature? This changes
-   the PWM init architecture, not just pin numbers.
+   the PWM init architecture, not just pin numbers. **RESOLVED 2026-09-07, see Section 7 below and
+   decisions.md D-2026-09-07-13/-14.** PC13 supports TIM1_CH1N; all 6 gate-driver lines run on
+   TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3 high-side,
+   PC13/PA12/PB1 = CH1N/CH2N/CH3N low-side), TIM1 configured CenterAligned1/Period=3999/
+   RepetitionCounter=3/CH4=OC-no-output driving TRGO=OC4REF, matching BHL's reference values
+   exactly. **New 2026-09-10 (D-2026-09-10-04):** PC13/14/15 are on a separate low-power domain
+   limited to 3 mA sink / 2 MHz-at-30pF — very likely fine for a logic-level gate-driver input at
+   this board's ~20kHz switching frequency (Moderate confidence, ~70%), but worth a quick check
+   against STDRIVE101TR's actual input spec or a bench scope check once boards arrive.
 2. **Current-sense scaling.** **PARTIALLY RESOLVED 2026-09-07, see decisions.md
    D-2026-09-07-02 — topology corrected, final number still blocked.** The original premise (a
    "STDRIVE101TR gain equation") was wrong: STDRIVE101TR has no internal current-sense

@@ -1,0 +1,156 @@
+/*
+ * position_controller.c
+ *
+ * See position_controller.h for full context/citations.
+ *
+ * Mode values duplicated here (not #include "mode_state_machine.h") to avoid a header dependency
+ * loop between this math-layer module and the mode-state-machine module -- values match
+ * mode_state_machine.h's MSM_Mode exactly (itself adopted verbatim from
+ * reference/BHL_Recoil/motor_controller_conf.h per docs/decisions.md D-2026-09-10-06, since those
+ * values travel over the wire in NMT frames).
+ */
+
+#include "position_controller.h"
+#include "foc_math.h"
+
+#define PC_MODE_TORQUE     0x11U
+#define PC_MODE_VELOCITY   0x12U
+#define PC_MODE_POSITION   0x13U
+
+/* --------------------------------------------------------------------------------------------
+ * Gains and physical constants -- conservative first-cut placeholders, see position_controller.h.
+ *
+ * torque_constant (Nm/A): reference/BHL_Recoil/motor_profiles.h, MOTORPROFILE_MAD_M6C12_150KV,
+ *   MOTOR_TORQUE_CONSTANT = 0.08958. Same "sourced but unconfirmed motor identity" caveat as
+ *   current_controller.c's R/L values and this session's pole-pairs decision (docs/decisions.md).
+ *
+ * gear_ratio = 1.0: deliberately NOT BHL's gitbook-cited 15:1 for the MAD M6C12 gearbox variant.
+ *   Unlike pole-pairs/torque-constant/R/L (which only depend on "which motor," a question with at
+ *   least CKE-sourced evidence per docs/decisions.md), whether THIS board's assembly has a
+ *   gearbox between the encoder and the output shaft at all is not discussed anywhere in this
+ *   project's docs/ -- could be a bare motor with a directly-coupled encoder, or a geared
+ *   actuator. Defaulting to 1.0 (encoder reads the motor shaft 1:1) is the responsible choice
+ *   given zero board-level evidence either way; do not change to 15 without an actual mechanical
+ *   confirmation for this specific assembly (a gearbox selection is explicitly out of this role's
+ *   mandate per CLAUDE.md, but reflecting a wrong ratio in software would silently corrupt every
+ *   position/velocity/torque unit conversion, so the safe default matters here).
+ *
+ * position_kp, velocity_kp/ki, torque_limit, velocity_limit: no rotor+load inertia data exists
+ * anywhere in this project to derive real bandwidth-based gains (the method used for
+ * current_controller.c). These are deliberately slow/non-aggressive starting values intended to
+ * be stable-but-sluggish on first bench power-up, NOT tuned for performance. Bench tuning
+ * required before any real use.
+ * -------------------------------------------------------------------------------------------- */
+#define POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A   0.08958f
+#define POSITION_CONTROLLER_GEAR_RATIO_DEFAULT          1.0f
+#define POSITION_CONTROLLER_POSITION_KP_DEFAULT         5.0f     /* (rad/s)/rad */
+#define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.02f    /* A/(rad/s) */
+#define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.002f   /* A/(rad/s*s) */
+#define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
+#define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
+#define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
+
+void PositionController_init(PositionController *pc) {
+  pc->gear_ratio = POSITION_CONTROLLER_GEAR_RATIO_DEFAULT;
+  pc->position_kp = POSITION_CONTROLLER_POSITION_KP_DEFAULT;
+  pc->velocity_kp = POSITION_CONTROLLER_VELOCITY_KP_DEFAULT;
+  pc->velocity_ki = POSITION_CONTROLLER_VELOCITY_KI_DEFAULT;
+  pc->torque_limit = POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM;
+  pc->velocity_limit = POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT;
+  pc->position_limit_lower = 0.f;
+  pc->position_limit_upper = 0.f;   /* lower==upper -> limiting disabled, matches BHL's convention */
+  pc->position_offset = 0.f;
+  pc->torque_constant = POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A;
+  pc->torque_filter_alpha = POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT;
+
+  pc->torque_target = 0.f;
+  pc->velocity_target = 0.f;
+  pc->position_target = 0.f;
+
+  pc->torque_measured = 0.f;
+  pc->velocity_measured = 0.f;
+  pc->position_measured = 0.f;
+
+  pc->torque_setpoint = 0.f;
+  pc->velocity_setpoint = 0.f;
+  pc->position_setpoint = 0.f;
+
+  pc->velocity_integrator = 0.f;
+  pc->n_rotations = 0;
+  pc->prev_mech_angle_rad = 0.f;
+  pc->initialized = 0U;
+}
+
+void PositionController_reset(PositionController *pc) {
+  pc->position_setpoint = pc->position_measured;
+  pc->velocity_setpoint = pc->velocity_measured;
+  pc->velocity_integrator = 0.f;
+  pc->torque_setpoint = 0.f;
+  pc->torque_target = 0.f;
+  pc->velocity_target = 0.f;
+  pc->position_target = pc->position_measured;
+}
+
+static float clampRange(float value, float lo, float hi) {
+  /* lo==hi is this module's "limiting disabled" convention (matches BHL's position-limit
+   * semantics: a zero-width range means no clamp, not a zero-width allowed range). */
+  if (lo == hi) {
+    return value;
+  }
+  return FOC_clampf(value, lo, hi);
+}
+
+void PositionController_update(PositionController *pc, uint8_t mode, float mech_angle_rad,
+                                float dt_s) {
+  /* --- Multi-turn unwrap --- */
+  if (!pc->initialized) {
+    pc->prev_mech_angle_rad = mech_angle_rad;
+    pc->initialized = 1U;
+  }
+  float delta = mech_angle_rad - pc->prev_mech_angle_rad;
+  if (delta > FOC_PI_F) {
+    pc->n_rotations -= 1;
+  } else if (delta < -FOC_PI_F) {
+    pc->n_rotations += 1;
+  }
+  pc->prev_mech_angle_rad = mech_angle_rad;
+
+  float unwrapped = (float)pc->n_rotations * FOC_TWO_PI_F + mech_angle_rad;
+  float new_position_measured = unwrapped / pc->gear_ratio;
+
+  /* --- Velocity estimate: simple finite difference over the actual elapsed dt, no additional
+   * filtering here (foc_controller.c's decimation period is itself already a form of
+   * low-pass-by-subsampling). Flagged in position_controller.h: real freshness is bounded by
+   * this board's AS5600L I2C polling rate, not the nominal decimation label -- a known,
+   * documented limitation, not silently hidden. --- */
+  if (dt_s > 1e-6f) {
+    pc->velocity_measured = (new_position_measured - pc->position_measured) / dt_s;
+  }
+  pc->position_measured = new_position_measured;
+
+  if (mode == PC_MODE_POSITION) {
+    pc->position_setpoint = clampRange(pc->position_target,
+                                        pc->position_limit_lower, pc->position_limit_upper);
+    float position_error = pc->position_setpoint - pc->position_measured;
+    pc->velocity_setpoint = FOC_clampf(pc->position_kp * position_error,
+                                        -pc->velocity_limit, pc->velocity_limit);
+  } else if (mode == PC_MODE_VELOCITY) {
+    pc->velocity_setpoint = FOC_clampf(pc->velocity_target,
+                                        -pc->velocity_limit, pc->velocity_limit);
+  }
+
+  if (mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) {
+    float velocity_error = pc->velocity_setpoint - pc->velocity_measured;
+    float torque_unclamped = pc->velocity_kp * velocity_error + pc->velocity_integrator;
+    uint8_t saturated = (torque_unclamped > pc->torque_limit) || (torque_unclamped < -pc->torque_limit);
+    if (!saturated || (velocity_error * pc->velocity_integrator) <= 0.f) {
+      pc->velocity_integrator += pc->velocity_ki * velocity_error * dt_s;
+    }
+    float torque = pc->velocity_kp * velocity_error + pc->velocity_integrator;
+    pc->torque_setpoint = FOC_clampf(torque, -pc->torque_limit, pc->torque_limit);
+  } else if (mode == PC_MODE_TORQUE) {
+    /* User sets torque_target directly; no cascade. Matches BHL's documented behavior for
+     * MODE_TORQUE (position_controller.h's own doc comment). */
+    pc->torque_setpoint = FOC_clampf(pc->torque_target, -pc->torque_limit, pc->torque_limit);
+  }
+}

@@ -14,6 +14,14 @@
  * file only does a driver-layer mechanical-to-electrical angle SCALING (pole_pairs * theta_m,
  * wrapped to [0, 2*pi)) with a zero default flux offset -- see MotorHAL_getFeedback()'s doc
  * comment below for exactly where that line is drawn.
+ *
+ * *** MOTOR CONTROLS ENGINEER EDIT (2026-09-10), see docs/decisions.md ***: MotorHAL_getFeedback()
+ * no longer calls AS5600_update() (i.e. no longer issues I2C traffic) -- see
+ * MotorHAL_pollEncoder() below for why, and why this was a genuinely necessary interface change
+ * rather than a stylistic one. Also added: MotorHAL_getMechanicalAngleRad() (raw, unscaled
+ * mechanical angle -- needed for position-loop multi-turn unwrap, which cannot be recovered from
+ * theta_e once pole_pairs > 1). MotorHAL_Feedback's fields and MotorHAL_getFeedback()/
+ * MotorHAL_setPhaseDuty()'s signatures themselves are UNCHANGED from the original spec.
  */
 
 #ifndef INC_MOTOR_HAL_H_
@@ -37,18 +45,59 @@ typedef struct {
  * Polling-based, no ISR ownership assumed here -- safe to call from wherever the Motor Controls
  * Engineer's own control-loop tick lives (e.g. a TIM1 period-elapsed callback they add, not
  * defined in this file/module -- see mode_state_machine.c's own HAL_TIM_PeriodElapsedCallback
- * comment for the duplicate-weak-symbol trap that creates).
+ * comment for the duplicate-weak-symbol trap that creates). This function itself performs NO I2C
+ * traffic (see *** ISR-SAFETY EDIT *** below) and is safe to call from a 10kHz ISR context.
  *
  * theta_e is computed as wrapTo2Pi(pole_pairs * theta_mechanical - flux_offset) -- a generic
- * mechanical/unit-conversion formula, not FOC-specific. pole_pairs defaults to 1 (a placeholder;
- * see MotorHAL_setPolePairs, this board's real motor's pole-pair count has not been supplied to
- * this session) and flux_offset defaults to 0.0 rad (uncalibrated). NEITHER the flux-angle
- * zero-calibration ROUTINE (sweeping the rotor with a known voltage vector and recording the
- * resulting encoder reading) NOR the pole-pair count itself is determined by this file -- both
- * are the Motor Controls Engineer's inputs, fed in via the setters below (e.g. from their own
- * calibration sequence, or a motor-profile constant). Until those are set, theta_e is NOT a
- * correct commutation angle -- it is a scaled mechanical angle only. */
+ * mechanical/unit-conversion formula, not FOC-specific. pole_pairs defaults to 14 (a documented,
+ * SOURCED-BUT-UNCONFIRMED default -- see MotorHAL_setPolePairs below and docs/decisions.md for
+ * the full citation/caveat; this is NOT a bench-confirmed spec for this board's actual motor) and
+ * flux_offset defaults to 0.0 rad (uncalibrated). NEITHER the flux-angle zero-calibration ROUTINE
+ * (sweeping the rotor with a known voltage vector and recording the resulting encoder reading)
+ * NOR the pole-pair count itself is determined by this file -- both are the Motor Controls
+ * Engineer's inputs, fed in via the setters below (e.g. from their own calibration sequence, or a
+ * motor-profile constant). Until a real calibration has run, theta_e is NOT a correct commutation
+ * angle -- it is a scaled mechanical angle only.
+ *
+ * *** ISR-SAFETY EDIT (2026-09-10, Motor Controls Engineer) ***: theta_m used above is read from
+ * whatever raw encoder angle was last captured by MotorHAL_pollEncoder() (below), NOT freshly
+ * read here. Originally this function called AS5600_update() (I2C) directly, every call -- as5600.h
+ * itself already flagged this as unsafe for a 10kHz caller ("NOT designed to be called from the
+ * 10kHz current-loop ISR... call from a slower position-loop-rate context", as5600.h's own
+ * AS5600_update() doc comment). Concretely: I2C1's configured Timing register (0x30D29DE4, decoded
+ * PRESC=3 -> 40MHz I2C kernel clock off 160MHz PCLK1, SCLH=0x9D/SCLL=0xE4 -> ~103kHz SCL, i.e.
+ * Standard Mode, NOT Fast Mode) means AS5600_update()'s two back-to-back HAL_I2C_Mem_Read calls
+ * (RAW_ANGLE, 2 bytes; STATUS, 1 byte), each with full START/address/repeated-start overhead,
+ * block for roughly 400-500us apiece -- ~800-900us total, i.e. 8-9x this board's entire 100us
+ * (10kHz) ISR budget, in a SINGLE call. Calling that from inside the TIM1 ISR would not just miss
+ * one tick, it would stall the whole system (including CAN, since TIM1 is configured at a higher
+ * NVIC priority than FDCAN1) for the better part of a millisecond, every time it fired. See
+ * MotorHAL_pollEncoder() below for the fix. This numeric derivation is this role's own read of
+ * main.c's real I2C1 Timing value, not copied from anywhere -- flagged compiled-but-unverified on
+ * real hardware, same as everything else in this pass. */
 void MotorHAL_getFeedback(MotorHAL_Feedback *out);
+
+/* *** NEW (2026-09-10, Motor Controls Engineer) ***: performs the actual AS5600 I2C transaction
+ * (AS5600_update()) that MotorHAL_getFeedback() used to do inline. Blocking, ~800-900us worst
+ * case at this board's ~103kHz I2C1 timing (see MotorHAL_getFeedback()'s doc comment above for the
+ * derivation) -- call ONLY from the main loop (see main.c), NEVER from the TIM1 10kHz ISR. Once
+ * called, the NEXT MotorHAL_getFeedback() call (from either context) picks up the freshly-read
+ * angle. Between calls to this function, theta_e is a zero-order hold on the last successfully
+ * read encoder sample -- a known, documented limitation (see position_controller.h) of running
+ * this board's currently fully-blocking/polling AS5600L I2C driver (as5600.c, owned by the
+ * Embedded Firmware Engineer) underneath a 10kHz control loop; a DMA- or interrupt-driven I2C
+ * driver would remove this constraint entirely and is flagged as a good follow-up for that role,
+ * not attempted here (out of this role's mandate -- driver/peripheral layer). */
+void MotorHAL_pollEncoder(void);
+
+/* *** NEW (2026-09-10, Motor Controls Engineer) ***: raw mechanical angle, [0, 2*pi), from the
+ * last MotorHAL_pollEncoder() sample -- NOT pole-pair-scaled or flux-offset-adjusted. Needed by
+ * the position/velocity control loop for multi-turn unwrap, which cannot be recovered from
+ * theta_e once pole_pairs > 1 (theta_e is a many-to-one function of theta_m in that case). Also
+ * used internally by the flux-angle calibration sequence (foc_controller.c), which temporarily
+ * sets pole_pairs=1/flux_offset=0 via the setters below so MotorHAL_getFeedback()'s theta_e
+ * equals this same raw mechanical angle during the calibration sweep -- see foc_controller.c. */
+float MotorHAL_getMechanicalAngleRad(void);
 
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the
@@ -95,8 +144,12 @@ void MotorHAL_calibrateCurrentOffsets(void);
 
 /* Motor-profile / calibration inputs the Motor Controls Engineer's code should set once known --
  * see MotorHAL_getFeedback()'s doc comment above for exactly how these feed into theta_e. Default
- * pole_pairs = 1 (placeholder, NOT this board's real motor spec), flux_offset = 0.0 rad
- * (uncalibrated). */
+ * pole_pairs = 14 (sourced-but-unconfirmed -- reference/BHL_Recoil/motor_profiles.h's
+ * MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV, the only motor profile that repo has
+ * un-commented; per docs/decisions.md D-2026-09-07-04 this is CKE's best available evidence for
+ * "which motor," NOT a confirmation this board drives that specific actuator -- treat as a
+ * documented placeholder, not a verified spec), flux_offset = 0.0 rad (uncalibrated until
+ * foc_controller.c's calibration sequence runs). */
 void MotorHAL_setPolePairs(uint32_t pole_pairs);
 void MotorHAL_setFluxOffsetRad(float flux_offset_rad);
 uint32_t MotorHAL_getPolePairs(void);

@@ -1,6 +1,13 @@
 # CAN dispatch draft — 2026-09-07 overnight pass, updated 2026-09-10
 
-## Status: DRAFT. Not compiled, not bench-tested, not reviewed by Owner.
+## Status: SUPERSEDED as of 2026-09-11. Integrated into `Core/Src/can_dispatch.c`/`Core/Inc/
+can_dispatch.h` on 2026-09-10 by the Embedded Firmware Engineer (functional logic unchanged from
+this draft per that integration's own header comment). **This folder's code is not the live
+implementation any more** -- see the integrated files for current behavior. Kept here for the
+design walkthrough/decision trail below, still accurate as history.
+
+### Original draft status (superseded, kept for context)
+DRAFT. Not compiled, not bench-tested, not reviewed by Owner.
 
 Written autonomously overnight (2026-09-07 into 2026-09-08) by Claude (Cowork), continuing from
 the CAN dispatch architecture design walkthrough completed earlier the same day with Owner

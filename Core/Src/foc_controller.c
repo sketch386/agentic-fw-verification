@@ -1,0 +1,436 @@
+/*
+ * foc_controller.c
+ *
+ * See foc_controller.h for full context/citations.
+ */
+
+#include "foc_controller.h"
+#include "foc_math.h"
+#include "current_controller.h"
+#include "position_controller.h"
+#include "motor_hal.h"
+#include "mode_state_machine.h"
+#include "config_store.h"
+#include <math.h>
+
+/* --------------------------------------------------------------------------------------------
+ * Timing constants
+ * -------------------------------------------------------------------------------------------- */
+#define FOC_COMMUTATION_FREQ_HZ    10000.f
+#define FOC_DT_S                   (1.f / FOC_COMMUTATION_FREQ_HZ)
+#define FOC_POSITION_LOOP_DECIM    5U       /* nominal 2kHz label -- see foc_controller.h caveat */
+
+/* Bootstrap/low-side-sampling duty clamp -- structurally adapted from
+ * reference/BHL_Recoil/powerstage.c's PowerStage_setOutputVoltage clamp (0.02/0.98). This is a
+ * generic technique (minimum on-time margin for a bootstrap-supplied high-side gate driver and
+ * for low-side current-sense settling), not a board-specific electrical constant -- reused as the
+ * same structural choice, not a blindly-copied literal tied to BHL's own hardware. Worth a bench
+ * check against STDRIVE101TR's actual bootstrap capacitor sizing once hardware exists (not in
+ * evidence anywhere in this project's docs/). */
+#define FOC_DUTY_MIN               0.02f
+#define FOC_DUTY_MAX               0.98f
+
+/* Phase-order placeholder, mirrors reference/BHL_Recoil's MOTOR_PHASE_ORDER concept. Default +1
+ * (identity -- no A/C swap), matching current_sense.c's and motor_hal.c's own already-identity,
+ * NOT-VERIFIED-AGAINST-HARDWARE phase mapping (current_sense.c's own doc comment). This is a real,
+ * usable knob (not just a comment) if bench bring-up shows the motor spins backward relative to a
+ * commanded direction, or the current loop is unstable in a way consistent with a sign mismatch
+ * between the encoder's mechanical direction convention (this board's AS5600L DIR pin: R4
+ * populated/R5 DNP, per docs/decisions.md D-2026-08-30-02 -- counterclockwise-increasing) and the
+ * drive's electrical phase sequence -- flip to -1 if so. NOT bench-validated either way. */
+#define FOC_PHASE_ORDER            (+1)
+
+/* --------------------------------------------------------------------------------------------
+ * Calibration sequence constants (see runCalibrationSequence() below for the full adapted-from-
+ * BHL design walkthrough). All conservative, first-cut, NOT bench-validated.
+ * -------------------------------------------------------------------------------------------- */
+#define FOC_CAL_MIN_BUS_V              10.0f    /* calibration-entry sanity gate ONLY -- NOT the
+                                                    system over/undervoltage threshold decision,
+                                                    which stays OPEN per D-2026-09-10-03. Just
+                                                    "is a pack plausibly connected." */
+#define FOC_CAL_BUS_WAIT_TIMEOUT_MS    2000U
+#define FOC_CAL_START_VOLTAGE_V        0.2f
+#define FOC_CAL_VOLTAGE_STEP_V         0.1f
+#define FOC_CAL_STEP_DELAY_MS          100U
+/* Target open-loop calibration current: conservative, well under config_store.h's
+ * current_limit_placeholder_mA (5A) and the low end of the ~10-15A continuous EXPERIMENTAL
+ * estimate (docs/decisions.md D-2026-09-07-04). Calibration only needs enough current to reliably
+ * align the rotor, not full-scale current. */
+#define FOC_CAL_TARGET_CURRENT_A       1.5f
+/* Bail-out ceiling: a FRACTION of the actually-measured bus voltage, not BHL's fixed
+ * "NOMINAL_BUS_VOLTAGE + 10V" absolute offset (their 12V-nominal-system value does not scale to
+ * this board's ~19.2-25.2V confirmed pack, D-2026-08-30-02 / D-2026-09-07-08 -- a fixed +10V bail
+ * would be far too permissive here). Self-scaling to whatever pack voltage is actually present. */
+#define FOC_CAL_MAX_VOLTAGE_FRACTION_OF_VBUS   0.5f
+#define FOC_CAL_SETTLE_DELAY_MS        500U
+/* Total steps for ONE mechanical revolution sweep (forward, then repeated backward). Simplified
+ * vs. BHL's ENCODER_LUT_ENTRIES*pole_pairs (128*14=1792) -- this implementation deliberately does
+ * NOT build a per-electrical-cycle cogging-compensation lookup table (see file header), only a
+ * single scalar flux_offset, so a coarser, fixed point count is sufficient and keeps calibration
+ * duration and RAM use bounded regardless of pole_pairs. */
+#define FOC_CAL_SWEEP_STEPS            128U
+#define FOC_CAL_SWEEP_STEP_DELAY_MS    5U
+
+static CurrentController s_cc;
+static PositionController s_pc;
+static uint32_t s_position_decim_counter = 0U;
+static MSM_Mode s_prev_mode = MODE_DISABLED;
+static volatile uint8_t s_calibration_requested = 0U;
+
+/* Voltage-override targets for MODE_VQD_OVERRIDE / MODE_VALPHABETA_OVERRIDE / MODE_VABC_OVERRIDE.
+ * Not yet wired to any CAN parameter -- see foc_controller.h. */
+static float s_vq_override = 0.f, s_vd_override = 0.f;
+static float s_valpha_override = 0.f, s_vbeta_override = 0.f;
+static float s_va_override = 0.f, s_vb_override = 0.f, s_vc_override = 0.f;
+
+/* --------------------------------------------------------------------------------------------
+ * Voltage -> duty conversion. Adapted (not copied) from reference/BHL_Recoil/powerstage.c's
+ * PowerStage_setOutputVoltage -- same normalize-then-clamp structure, applied here because
+ * motor_hal.h explicitly documents this as the Motor Controls Engineer's responsibility
+ * ("voltage->duty conversion, including bus-voltage normalization and bootstrap clamping... is
+ * the Motor Controls Engineer's responsibility -- this function only owns the duty->CCR register
+ * write", MotorHAL_setPhaseDuty()'s doc comment).
+ * -------------------------------------------------------------------------------------------- */
+static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
+  if (v_bus < 1.0f) {
+    v_bus = 1.0f;   /* avoid divide-by-near-zero / absurd duty swing if bus is unpowered */
+  }
+
+  float duty_a = 0.5f * ((v_a / v_bus) + 1.f);
+  float duty_b = 0.5f * ((v_b / v_bus) + 1.f);
+  float duty_c = 0.5f * ((v_c / v_bus) + 1.f);
+
+  duty_a = FOC_clampf(duty_a, FOC_DUTY_MIN, FOC_DUTY_MAX);
+  duty_b = FOC_clampf(duty_b, FOC_DUTY_MIN, FOC_DUTY_MAX);
+  duty_c = FOC_clampf(duty_c, FOC_DUTY_MIN, FOC_DUTY_MAX);
+
+  if (FOC_PHASE_ORDER < 0) {
+    float t = duty_a;
+    duty_a = duty_c;
+    duty_c = t;
+  }
+
+  MotorHAL_setPhaseDuty(duty_a, duty_b, duty_c);
+}
+
+static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bus) {
+  float theta = FOC_wrapTo2Pi(angle_rad);
+  float sin_theta = sinf(theta);
+  float cos_theta = cosf(theta);
+  float v_alpha, v_beta;
+  /* v_q=0, v_d=voltage_v -- aligns the applied voltage vector with the commanded angle, standard
+   * open-loop "set flux angle" primitive for calibration (adapted concept from
+   * reference/BHL_Recoil/motor_controller.c's MotorController_setFluxAngle, reimplemented here
+   * since that .c file's body is out of scope to port per this session's clean-sheet mandate --
+   * only the underlying inverse-Park identity is reused, which is standard FOC math, not
+   * BHL-specific). */
+  FOC_invParkTransform(&v_alpha, &v_beta, 0.f, voltage_v, sin_theta, cos_theta);
+  float v_a, v_b, v_c;
+  FOC_invClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
+  applyPhaseVoltages(v_a, v_b, v_c, v_bus);
+}
+
+/* --------------------------------------------------------------------------------------------
+ * Calibration sequence -- main-loop context ONLY (see foc_controller.h / mode_state_machine.c for
+ * why: ModeStateMachine_setMode() can be invoked directly from the FDCAN ISR when a host NMT frame
+ * requests MODE_CALIBRATION, per can_dispatch.h's documented "dispatch runs directly in the FDCAN
+ * ISR" contract -- a multi-second blocking routine must never run there). Adapted structurally
+ * from reference/BHL_Recoil/motor_controller.c's MotorController_runCalibrationSequence
+ * (open-loop voltage ramp to a target current, then a forward+backward angle sweep averaged to
+ * cancel friction/hysteresis) -- deliberately simplified (see FOC_CAL_SWEEP_STEPS comment above):
+ * this implementation computes a single scalar flux_offset, not BHL's additional per-LUT-entry
+ * cogging-compensation table (encoder->flux_offset_table[128]), which is an optimization beyond
+ * basic correct commutation, not implemented here to keep calibration duration, RAM use, and risk
+ * bounded without any bench data to justify the added complexity yet.
+ * -------------------------------------------------------------------------------------------- */
+static void runCalibrationSequence(void) {
+  uint32_t pole_pairs = MotorHAL_getPolePairs();
+  float prior_flux_offset = MotorHAL_getFluxOffsetRad();
+
+  MotorHAL_Feedback fb;
+  uint32_t waited_ms = 0U;
+  MotorHAL_getFeedback(&fb);
+  while (fb.v_bus < FOC_CAL_MIN_BUS_V && waited_ms < FOC_CAL_BUS_WAIT_TIMEOUT_MS) {
+    HAL_Delay(10);
+    waited_ms += 10U;
+    MotorHAL_getFeedback(&fb);
+  }
+  if (fb.v_bus < FOC_CAL_MIN_BUS_V) {
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
+    ModeStateMachine_setMode(MODE_IDLE);
+    return;
+  }
+
+  /* Raw-mechanical-angle mode for the duration of the sweep: with pole_pairs=1 and
+   * flux_offset=0, motor_hal.c's theta_e = wrapTo2Pi(1*theta_m - 0) = theta_m exactly, per its own
+   * documented formula -- reuses the existing MotorHAL layering instead of adding a redundant
+   * "give me the raw angle through getFeedback" path. */
+  MotorHAL_setPolePairs(1U);
+  MotorHAL_setFluxOffsetRad(0.f);
+
+  /* Current-sense zero-offset calibration: main.c's boot sequence deliberately does NOT call this
+   * unconditionally (motor_hal.h's original design intent, preserved) -- it belongs here, as part
+   * of the explicit MODE_CALIBRATION sequence, with the motor confirmed de-energized. At this
+   * point mode_state_machine.c's MODE_CALIBRATION entry has already commanded duty=(0.5,0.5,0.5)
+   * (zero differential voltage, i.e. zero commanded current) and enabled PWM, satisfying
+   * MotorHAL_calibrateCurrentOffsets()'s documented precondition. Blocking, ~100ms. */
+  MotorHAL_calibrateCurrentOffsets();
+
+  float voltage = FOC_CAL_START_VOLTAGE_V;
+  openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
+  HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+
+  float phase_current = 0.f;
+  uint8_t cal_failed = 0U;
+  while (phase_current < FOC_CAL_TARGET_CURRENT_A) {
+    HAL_Delay(FOC_CAL_STEP_DELAY_MS);
+    MotorHAL_getFeedback(&fb);
+    voltage += FOC_CAL_VOLTAGE_STEP_V;
+    if (voltage > FOC_CAL_MAX_VOLTAGE_FRACTION_OF_VBUS * fb.v_bus) {
+      cal_failed = 1U;
+      break;
+    }
+    openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
+    phase_current = (1.f / 3.f) * (fabsf(fb.i_a) + fabsf(fb.i_b) + fabsf(fb.i_c));
+  }
+
+  float flux_offset = prior_flux_offset;
+
+  if (!cal_failed) {
+    HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+
+    float sum = 0.f;
+    uint32_t n = 0U;
+
+    for (uint32_t i = 0U; i <= FOC_CAL_SWEEP_STEPS; i++) {
+      float angle = ((float)i / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
+      openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
+      HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
+      MotorHAL_pollEncoder();
+      float theta_m = MotorHAL_getMechanicalAngleRad();
+      sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
+      n++;
+    }
+    HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+    for (uint32_t i = FOC_CAL_SWEEP_STEPS + 1U; i > 0U; i--) {
+      uint32_t idx = i - 1U;
+      float angle = ((float)idx / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
+      openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
+      HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
+      MotorHAL_pollEncoder();
+      float theta_m = MotorHAL_getMechanicalAngleRad();
+      sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
+      n++;
+    }
+
+    flux_offset = FOC_wrapTo2Pi(sum / (float)n);
+  }
+
+  /* Release the motor. */
+  MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
+  MotorHAL_setPolePairs(pole_pairs);
+
+  if (cal_failed) {
+    MotorHAL_setFluxOffsetRad(prior_flux_offset);
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
+    ModeStateMachine_setMode(MODE_IDLE);
+    return;
+  }
+
+  MotorHAL_setFluxOffsetRad(flux_offset);
+  ConfigStore_setPolePairs(pole_pairs);
+  ConfigStore_setFluxOffsetRad(flux_offset);
+  ConfigStore_save();
+
+  CurrentController_reset(&s_cc);
+  PositionController_reset(&s_pc);
+
+  ModeStateMachine_setMode(MODE_IDLE);
+}
+
+/* --------------------------------------------------------------------------------------------
+ * Public API
+ * -------------------------------------------------------------------------------------------- */
+
+void FocController_init(void) {
+  CurrentController_init(&s_cc);
+  PositionController_init(&s_pc);
+  s_position_decim_counter = 0U;
+  s_prev_mode = ModeStateMachine_getMode();
+  s_calibration_requested = 0U;
+
+  /* Wire the current-loop limit to config_store.h's placeholder, per this session's task brief --
+   * "wire your current controller's limit to read through that placeholder... rather than
+   * inventing a separate unlinked constant." Converted mA -> A. Still a conservative placeholder
+   * (KGR-20260830-01 open), just no longer unenforced. */
+  const ConfigStore_Data *cfg = ConfigStore_getData();
+  s_cc.i_limit = (float)cfg->current_limit_placeholder_mA / 1000.f;
+}
+
+void FocController_tick(void) {
+  MotorHAL_Feedback fb;
+  MotorHAL_getFeedback(&fb);   /* fast path, ISR-safe -- see motor_hal.h */
+
+  MSM_Mode mode = ModeStateMachine_getMode();
+  if (mode != s_prev_mode) {
+    CurrentController_reset(&s_cc);
+    PositionController_reset(&s_pc);
+    s_prev_mode = mode;
+  }
+
+  float i_a = fb.i_a, i_b = fb.i_b, i_c = fb.i_c;
+  if (FOC_PHASE_ORDER < 0) {
+    float t = i_a;
+    i_a = i_c;
+    i_c = t;
+  }
+
+  float i_alpha, i_beta;
+  FOC_clarkTransform(&i_alpha, &i_beta, i_a, i_b, i_c);
+  float sin_theta = sinf(fb.theta_e);
+  float cos_theta = cosf(fb.theta_e);
+  float i_q, i_d;
+  FOC_parkTransform(&i_q, &i_d, i_alpha, i_beta, sin_theta, cos_theta);
+
+  s_cc.i_a_measured = i_a;
+  s_cc.i_b_measured = i_b;
+  s_cc.i_c_measured = i_c;
+  s_cc.i_alpha_measured = i_alpha;
+  s_cc.i_beta_measured = i_beta;
+  s_cc.i_q_measured = i_q;
+  s_cc.i_d_measured = i_d;
+
+  /* Decimated position/velocity cascade -- see foc_controller.h for the real-achievable-rate
+   * caveat vs. this nominal 2kHz label. */
+  s_position_decim_counter++;
+  if (s_position_decim_counter >= FOC_POSITION_LOOP_DECIM) {
+    s_position_decim_counter = 0U;
+    float mech_angle = MotorHAL_getMechanicalAngleRad();
+    float dt = (float)FOC_POSITION_LOOP_DECIM * FOC_DT_S;
+    PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
+
+    float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
+    s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
+
+    if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
+      float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
+      if (kt_gr > 1e-6f) {
+        s_cc.i_q_target = s_pc.torque_setpoint / kt_gr;
+      }
+      s_cc.i_d_target = 0.f;
+    }
+  }
+
+  switch (mode) {
+    case MODE_CURRENT:
+    case MODE_TORQUE:
+    case MODE_VELOCITY:
+    case MODE_POSITION:
+      CurrentController_update(&s_cc, sin_theta, cos_theta, fb.v_bus, FOC_DT_S);
+      applyPhaseVoltages(s_cc.v_a_setpoint, s_cc.v_b_setpoint, s_cc.v_c_setpoint, fb.v_bus);
+      break;
+
+    case MODE_VQD_OVERRIDE: {
+      float v_alpha, v_beta, v_a, v_b, v_c;
+      FOC_invParkTransform(&v_alpha, &v_beta, s_vq_override, s_vd_override, sin_theta, cos_theta);
+      FOC_invClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
+      applyPhaseVoltages(v_a, v_b, v_c, fb.v_bus);
+      break;
+    }
+
+    case MODE_VALPHABETA_OVERRIDE: {
+      float v_a, v_b, v_c;
+      FOC_invClarkSVPWM(&v_a, &v_b, &v_c, s_valpha_override, s_vbeta_override);
+      applyPhaseVoltages(v_a, v_b, v_c, fb.v_bus);
+      break;
+    }
+
+    case MODE_VABC_OVERRIDE:
+      applyPhaseVoltages(s_va_override, s_vb_override, s_vc_override, fb.v_bus);
+      break;
+
+    case MODE_DAMPING:
+      /* Zero duty on all three phases -- matches reference/BHL_Recoil/powerstage.c's
+       * PowerStage_setOutputPWM(0,0,0,...) (raw CCR=0, not the voltage-normalized 0.5 midpoint),
+       * translated directly since MotorHAL_setPhaseDuty()'s duty->CCR mapping is the same linear
+       * relationship (CCR = duty*(ARR+1)) as BHL's own CCR write. */
+      MotorHAL_setPhaseDuty(0.f, 0.f, 0.f);
+      break;
+
+    case MODE_CALIBRATION:
+      /* Owned by runCalibrationSequence() (main-loop context, via FocController_service()) --
+       * this tick must not fight it for duty output. Measured/feedback state above is still
+       * updated harmlessly. */
+      break;
+
+    case MODE_DISABLED:
+    case MODE_IDLE:
+    case MODE_DEBUG:
+    default:
+      break;
+  }
+}
+
+void FocController_service(void) {
+  if (s_calibration_requested && ModeStateMachine_getMode() == MODE_CALIBRATION) {
+    s_calibration_requested = 0U;
+    runCalibrationSequence();
+  }
+}
+
+void FocController_notifyCalibrationRequested(void) {
+  s_calibration_requested = 1U;
+}
+
+void FocController_setTorqueTarget(float torque_nm) {
+  PositionController_setTorqueTarget(&s_pc, torque_nm);
+}
+
+void FocController_setVelocityTarget(float velocity_rad_s) {
+  PositionController_setVelocityTarget(&s_pc, velocity_rad_s);
+}
+
+void FocController_setPositionTarget(float position_rad) {
+  PositionController_setPositionTarget(&s_pc, position_rad);
+}
+
+void FocController_setCurrentTargetQD(float i_q_a, float i_d_a) {
+  s_cc.i_q_target = i_q_a;
+  s_cc.i_d_target = i_d_a;
+}
+
+void FocController_setVoltageOverrideQD(float v_q, float v_d) {
+  s_vq_override = v_q;
+  s_vd_override = v_d;
+}
+
+void FocController_setVoltageOverrideAlphaBeta(float v_alpha, float v_beta) {
+  s_valpha_override = v_alpha;
+  s_vbeta_override = v_beta;
+}
+
+void FocController_setVoltageOverrideABC(float v_a, float v_b, float v_c) {
+  s_va_override = v_a;
+  s_vb_override = v_b;
+  s_vc_override = v_c;
+}
+
+const float *FocController_getPositionMeasuredPtr(void) {
+  return &s_pc.position_measured;
+}
+
+const float *FocController_getVelocityMeasuredPtr(void) {
+  return &s_pc.velocity_measured;
+}
+
+const float *FocController_getTorqueMeasuredPtr(void) {
+  return &s_pc.torque_measured;
+}
+
+const float *FocController_getIqMeasuredPtr(void) {
+  return &s_cc.i_q_measured;
+}
+
+const float *FocController_getIdMeasuredPtr(void) {
+  return &s_cc.i_d_measured;
+}

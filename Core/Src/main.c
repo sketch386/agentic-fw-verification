@@ -25,6 +25,7 @@
 #include "mode_state_machine.h"
 #include "motor_hal.h"
 #include "config_store.h"
+#include "foc_controller.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -70,13 +71,34 @@ static MotorHAL_Feedback s_feedback;
 static uint32_t s_device_id_param;   /* mirrors ConfigStore's device_id, backs PARAM_DEVICE_ID */
 static uint32_t s_error_param;       /* mirrors CANDispatch + ModeStateMachine error flags */
 
-static const CANDispatch_ParamEntry s_param_table[] = {
+/* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
+ * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
+ * target-setpoint-writable -- see foc_controller.h / this session's final report for why
+ * writable CAN parameters for live control targets were deliberately not wired up this pass
+ * (matches can_dispatch.c's own stated reason for leaving FUNC_RECEIVE_PDO_2/_PDO_3 unimplemented:
+ * that needs Item 4 fault-philosophy coordination with the Embedded Firmware Engineer first).
+ *
+ * This table is NOT `const` (unlike the original 6-entry version) because the five FOC entries'
+ * `.addr` values come from foc_controller.c's pointer-getter FUNCTIONS (FocController_get*Ptr()),
+ * which are not compile-time constant expressions in C -- a `static const` array initializer
+ * cannot call a function. Those five entries are filled in at runtime, once, in main() (see
+ * "USER CODE BEGIN 2" below) after FocController_init() has run, before
+ * CANDispatch_registerParamTable() is called. The `(void *)` casts there discard `const`
+ * deliberately -- CANDispatch_ParamEntry's `addr` field is untyped/non-const to also support
+ * writable entries elsewhere in this table; `writable=0` on these specific entries is what
+ * actually prevents an SDO write from touching them. */
+static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_DEVICE_ID,                       &s_device_id_param,   0 },
   { PARAM_ERROR,                           &s_error_param,       0 },
   { PARAM_CURRENT_CONTROLLER_I_A_MEASURED, &s_feedback.i_a,       0 },
   { PARAM_CURRENT_CONTROLLER_I_B_MEASURED, &s_feedback.i_b,       0 },
   { PARAM_CURRENT_CONTROLLER_I_C_MEASURED, &s_feedback.i_c,       0 },
   { PARAM_POWERSTAGE_BUS_VOLTAGE_MEASURED, &s_feedback.v_bus,     0 },
+  { PARAM_CURRENT_CONTROLLER_I_Q_MEASURED,       0, 0 },   /* .addr filled in at runtime, see above */
+  { PARAM_CURRENT_CONTROLLER_I_D_MEASURED,       0, 0 },
+  { PARAM_POSITION_CONTROLLER_TORQUE_MEASURED,   0, 0 },
+  { PARAM_POSITION_CONTROLLER_VELOCITY_MEASURED, 0, 0 },
+  { PARAM_POSITION_CONTROLLER_POSITION_MEASURED, 0, 0 },
 };
 
 /* USER CODE END PV */
@@ -147,22 +169,54 @@ int main(void)
   /* Driver/peripheral-layer bring-up. Order matters: MotorHAL before ModeStateMachine (the mode
    * state machine calls MotorHAL_disablePWM()/setPhaseDuty() during transitions), ConfigStore
    * after both (it applies loaded/default values into them), CANDispatch last (its hooks call
-   * into ModeStateMachine/ConfigStore, which must already be initialized). */
+   * into ModeStateMachine/ConfigStore, which must already be initialized). FocController_init()
+   * added last (Motor Controls Engineer, 2026-09-10) -- reads ConfigStore's current-limit
+   * placeholder, so it must run after ConfigStore_init(). */
   MotorHAL_init(&hadc1, &hadc2, &htim1, &hi2c1);
   ModeStateMachine_init();
   ConfigStore_init();
+  FocController_init();
 
   s_device_id_param = ConfigStore_getData()->device_id;
   s_error_param = 0U;
+
+  /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
+   * s_param_table's own comment above for why), after FocController_init(), before
+   * CANDispatch_registerParamTable() below. Indices match the FOC block's declaration order. */
+  s_param_table[6].addr  = (void *)FocController_getIqMeasuredPtr();
+  s_param_table[7].addr  = (void *)FocController_getIdMeasuredPtr();
+  s_param_table[8].addr  = (void *)FocController_getTorqueMeasuredPtr();
+  s_param_table[9].addr  = (void *)FocController_getVelocityMeasuredPtr();
+  s_param_table[10].addr = (void *)FocController_getPositionMeasuredPtr();
 
   CANDispatch_init(&hfdcan1, (uint16_t)s_device_id_param);
   CANDispatch_registerParamTable(s_param_table,
       sizeof(s_param_table) / sizeof(s_param_table[0]));
 
+  /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** -- infrastructure
+   * this control loop depends on that nothing in the codebase wired up yet:
+   *
+   * 1. ADC1/ADC2 injected conversions were configured (channels, TIM1-TRGO trigger) but never
+   *    actually STARTED anywhere (no HAL_ADCEx_InjectedStart() call existed) -- current_sense.c's
+   *    HAL_ADCEx_InjectedGetValue() calls would have returned stale/undefined data without this.
+   * 2. TIM1's update interrupt was configured at the NVIC level (stm32g4xx_hal_msp.c) but the
+   *    interrupt itself (UIE) and the counter were never enabled (no HAL_TIM_Base_Start_IT(&htim1)
+   *    call existed anywhere) -- the 10kHz FOC tick (mode_state_machine.c's
+   *    HAL_TIM_PeriodElapsedCallback TIM1 branch) would never have fired without this. Calling
+   *    this once here (independent of MotorHAL_enablePWM()/disablePWM(), which toggle TIM1's
+   *    CH1-3 PWM channels and therefore its CEN bit -- HAL_TIM_PWM_Stop() unconditionally clears
+   *    CEN, confirmed by reading stm32g4xx_hal_tim.c directly) matches
+   *    reference/BHL_Recoil/powerstage.c's own PowerStage_start(), which likewise calls
+   *    HAL_TIM_Base_Start_IT() once, separately from the per-channel HAL_TIM_PWM_Start() calls.
+   */
+  HAL_ADCEx_InjectedStart(&hadc1);
+  HAL_ADCEx_InjectedStart(&hadc2);
+  HAL_TIM_Base_Start_IT(&htim1);
+
   /* NOT called here: MotorHAL_calibrateCurrentOffsets() -- must run with the motor confirmed
-   * de-energized, as part of an explicit calibration sequence (MODE_CALIBRATION), not
-   * unconditionally at boot. No such sequence is implemented yet (see mode_state_machine.c's
-   * MODE_CALIBRATION comment) -- flagged, not solved, here. */
+   * de-energized, as part of an explicit calibration sequence (MODE_CALIBRATION). Now called from
+   * foc_controller.c's runCalibrationSequence() (Motor Controls Engineer, 2026-09-10) instead of
+   * unconditionally at boot, matching this comment's original intent. */
 
   /* USER CODE END 2 */
 
@@ -185,8 +239,22 @@ int main(void)
     /* Bus-voltage / phase-current / encoder feedback snapshot for SDO polling (current-sense
      * stays SDO-poll-only, no proactive broadcast, matching D-2026-09-07-19). The Motor Controls
      * Engineer's own 10kHz control loop should call MotorHAL_getFeedback() directly for anything
-     * timing-critical rather than relying on this main-loop-rate snapshot. */
+     * timing-critical rather than relying on this main-loop-rate snapshot. As of 2026-09-10 this
+     * call itself no longer touches I2C (see motor_hal.h) -- MotorHAL_pollEncoder() below is what
+     * refreshes the encoder sample this snapshot's (and the ISR's) theta_e is derived from. */
     MotorHAL_getFeedback(&s_feedback);
+
+    /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** */
+    /* Blocking, ~800-900us worst case (I2C1 at this board's real ~103kHz timing) -- main-loop-only
+     * by design, see motor_hal.h's MotorHAL_pollEncoder() doc comment for the full derivation of
+     * why this must never be called from the 10kHz TIM1 ISR. */
+    MotorHAL_pollEncoder();
+
+    /* Services a pending flux-angle/pole-pair calibration request (set from mode_state_machine.c's
+     * MODE_CALIBRATION case via FocController_notifyCalibrationRequested()). No-op unless a
+     * calibration is actually pending; blocks for the duration of the sequence when one is (see
+     * foc_controller.c) -- safe here (main loop, not an ISR). */
+    FocController_service();
   }
   /* USER CODE END 3 */
 }

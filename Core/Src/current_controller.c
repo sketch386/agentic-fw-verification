@@ -1,0 +1,128 @@
+/*
+ * current_controller.c
+ *
+ * See current_controller.h for full context/citations.
+ *
+ * --------------------------------------------------------------------------------------------
+ * Gain derivation (bandwidth/pole-placement method, standard for a series R-L electrical plant
+ * driven by a discrete PI current loop):
+ *
+ *   Plant: v = R*i + L*di/dt  =>  closed-loop pole at s = -wc with a PI controller
+ *   kp = L * wc          [V/A]
+ *   ki = R * wc          [V/(A*s)]
+ *
+ *   R, L: reference/BHL_Recoil/motor_profiles.h, MOTORPROFILE_MAD_M6C12_150KV (the un-commented,
+ *   i.e. currently-selected, profile in that file):
+ *     MOTOR_PHASE_RESISTANCE  = 0.1379327499999995  ohm   (newer of BHL's two recorded
+ *                                                           measurements for this motor)
+ *     MOTOR_PHASE_INDUCTANCE  = 3.039166666666666668e-05  henry
+ *   Per docs/decisions.md (this session's pole-pairs decision), this motor identity is CKE's
+ *   best available evidence for which actuator this board drives -- NOT a confirmed spec for
+ *   THIS board's actual motor. These R/L values, and therefore the gains below, carry that same
+ *   "sourced but unconfirmed" caveat. Do not treat as bench-calibrated.
+ *
+ *   wc (target current-loop bandwidth): 2*pi*500 rad/s (500 Hz). This is this role's own
+ *   conservative choice, not sourced from BHL -- picked well below the 10kHz sample rate
+ *   (Nyquist/20) for stability margin given a simple forward-Euler discretization and zero bench
+ *   validation. Revisit once real current-step-response data exists.
+ *
+ *   kp = L * wc = 3.039166666666666668e-05 * 3141.592653589793  ~= 0.09549   V/A
+ *   ki = R * wc = 0.1379327499999995       * 3141.592653589793  ~= 433.36    V/(A*s)
+ * --------------------------------------------------------------------------------------------
+ */
+
+#include "current_controller.h"
+#include "foc_math.h"
+
+#define CURRENT_CONTROLLER_KP_V_PER_A        0.09549f
+#define CURRENT_CONTROLLER_KI_V_PER_A_S       433.36f
+
+/* Conservative startup default; foc_controller.c overrides this from config_store.h's
+ * current_limit_placeholder_mA (see that file). Not the source of truth. */
+#define CURRENT_CONTROLLER_DEFAULT_I_LIMIT_A  1.0f
+
+void CurrentController_init(CurrentController *cc) {
+  cc->i_limit = CURRENT_CONTROLLER_DEFAULT_I_LIMIT_A;
+  cc->i_kp = CURRENT_CONTROLLER_KP_V_PER_A;
+  cc->i_ki = CURRENT_CONTROLLER_KI_V_PER_A_S;
+  cc->v_limit = 0.f;
+  CurrentController_reset(cc);
+  cc->i_a_measured = 0.f;
+  cc->i_b_measured = 0.f;
+  cc->i_c_measured = 0.f;
+  cc->i_alpha_measured = 0.f;
+  cc->i_beta_measured = 0.f;
+  cc->i_q_measured = 0.f;
+  cc->i_d_measured = 0.f;
+}
+
+void CurrentController_reset(CurrentController *cc) {
+  cc->i_q_target = 0.f;
+  cc->i_d_target = 0.f;
+  cc->i_q_integrator = 0.f;
+  cc->i_d_integrator = 0.f;
+  cc->v_q_setpoint = 0.f;
+  cc->v_d_setpoint = 0.f;
+  cc->v_alpha_setpoint = 0.f;
+  cc->v_beta_setpoint = 0.f;
+  cc->v_a_setpoint = 0.f;
+  cc->v_b_setpoint = 0.f;
+  cc->v_c_setpoint = 0.f;
+}
+
+void CurrentController_update(CurrentController *cc, float sin_theta, float cos_theta,
+                               float v_bus, float dt_s) {
+  /* Vector-clamp the (iq,id) target to i_limit rather than clamping each axis independently --
+   * preserves the target vector's direction, standard practice so d-axis (flux) and q-axis
+   * (torque) current don't get independently distorted. */
+  float target_mag = sqrtf(cc->i_q_target * cc->i_q_target + cc->i_d_target * cc->i_d_target);
+  if (target_mag > cc->i_limit && target_mag > 1e-6f) {
+    float scale = cc->i_limit / target_mag;
+    cc->i_q_target *= scale;
+    cc->i_d_target *= scale;
+  }
+
+  /* Linear (non-overmodulated) SVPWM voltage-magnitude ceiling: v_bus/sqrt(3). Recomputed every
+   * call since v_bus is a live measurement, not a constant. */
+  cc->v_limit = v_bus * FOC_ONE_OVER_SQRT3_F;
+
+  float error_q = cc->i_q_target - cc->i_q_measured;
+  float error_d = cc->i_d_target - cc->i_d_measured;
+
+  /* Clamped-integrator anti-windup: only accumulate the integral term while doing so would not
+   * push the (already-clamped) output further past its limit in the same direction as the new
+   * error. Simple, standard technique -- avoids integrator wind-up without a separate
+   * back-calculation term. */
+  float v_q_unclamped = cc->i_kp * error_q + cc->i_q_integrator;
+  float v_d_unclamped = cc->i_kp * error_d + cc->i_d_integrator;
+  float v_mag_unclamped = sqrtf(v_q_unclamped * v_q_unclamped + v_d_unclamped * v_d_unclamped);
+  uint8_t saturated = (v_mag_unclamped > cc->v_limit);
+
+  if (!saturated ||
+      (error_q * cc->i_q_integrator) <= 0.f) {
+    cc->i_q_integrator += cc->i_ki * error_q * dt_s;
+  }
+  if (!saturated ||
+      (error_d * cc->i_d_integrator) <= 0.f) {
+    cc->i_d_integrator += cc->i_ki * error_d * dt_s;
+  }
+
+  float v_q = cc->i_kp * error_q + cc->i_q_integrator;
+  float v_d = cc->i_kp * error_d + cc->i_d_integrator;
+
+  /* Final vector clamp on the combined P+I output (belt-and-braces alongside the anti-windup
+   * gating above). */
+  float v_mag = sqrtf(v_q * v_q + v_d * v_d);
+  if (v_mag > cc->v_limit && v_mag > 1e-6f) {
+    float scale = cc->v_limit / v_mag;
+    v_q *= scale;
+    v_d *= scale;
+  }
+
+  cc->v_q_setpoint = v_q;
+  cc->v_d_setpoint = v_d;
+
+  FOC_invParkTransform(&cc->v_alpha_setpoint, &cc->v_beta_setpoint, v_q, v_d, sin_theta, cos_theta);
+  FOC_invClarkSVPWM(&cc->v_a_setpoint, &cc->v_b_setpoint, &cc->v_c_setpoint,
+                     cc->v_alpha_setpoint, cc->v_beta_setpoint);
+}

@@ -16,7 +16,9 @@ static TIM_HandleTypeDef *s_htim1 = 0;
 static CurrentSense s_current_sense;
 static AS5600_HandleTypeDef s_encoder;
 
-static uint32_t s_pole_pairs = 1U;      /* TODO placeholder -- not this board's real motor spec */
+/* 14 = MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV, reference/BHL_Recoil/motor_profiles.h --
+ * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md. */
+static uint32_t s_pole_pairs = 14U;
 static float s_flux_offset_rad = 0.f;   /* uncalibrated default */
 
 void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
@@ -119,7 +121,17 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 
   out->v_bus = BusVoltage_read();
 
-  AS5600_update(&s_encoder);
+  /* No AS5600_update() call here -- see motor_hal.h's *** ISR-SAFETY EDIT *** doc comment on this
+   * function. theta_e uses whatever raw angle MotorHAL_pollEncoder() last captured (zero-order
+   * hold between polls). */
   float theta_m = AS5600_getAngleRad(&s_encoder);
   out->theta_e = wrapTo2Pi((float)s_pole_pairs * theta_m - s_flux_offset_rad);
+}
+
+void MotorHAL_pollEncoder(void) {
+  AS5600_update(&s_encoder);
+}
+
+float MotorHAL_getMechanicalAngleRad(void) {
+  return AS5600_getAngleRad(&s_encoder);
 }

@@ -13,9 +13,12 @@ driver, PWM, current-sense, or CAN code.
   TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3, PC13/PA12/PB1 =
   CH1N/CH2N/CH3N), TIM1 = CenterAligned1/Period=3999/RepetitionCounter=3/CH4 driving TRGO=OC4REF,
   matching BHL's reference values exactly — implement this, don't re-derive it. One open
-  bench-check (D-2026-09-10-04): PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very
-  likely fine at this board's ~20kHz switching frequency, but confirm against STDRIVE101TR's
-  input spec or scope it once boards arrive.
+  bench-check (HumanoidSkillLibrary `04_projects/Custom_Motor_Controller/decisions.md`
+  D-2026-09-10-04 — hardware finding, lives in the knowledge library per the
+  `02_standards/knowledge_sync.md` split, not in this repo's own `docs/decisions.md`):
+  PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very likely fine at this board's ~20kHz
+  switching frequency, but confirm against STDRIVE101TR's input spec or scope it once boards
+  arrive.
 - Current sense: 3x 0.003 ohm shunts through STDRIVE101TR's own sense amps; gain chain not
   finalized — do not hardcode a current-scaling constant without checking
   `docs/firmware_design_kickoff.md` section 5.
@@ -59,3 +62,16 @@ Orin Nano Super over SocketCAN (`can0`).
   current-sense modules, matching the Section 5 Item 5 design walkthrough exactly. Treat it as a
   strong starting point to adapt into `Core/Src`/`Core/Inc`, not as finished code to drop in
   verbatim — see its own `README.md` for exactly what it does and doesn't cover.
+
+## Knowledge sync (added 2026-09-11 — read this before touching docs/decisions.md or open_gaps.md)
+This repo's `docs/decisions.md`/`open_gaps.md` forked from the HumanoidSkillLibrary project's
+copy after 2026-09-03 and had already collided on ID `D-2026-09-11-01` (two unrelated entries,
+same ID, two different files) before anyone noticed. Full rule, ownership map, and the new
+`D-FW-`/`D-KB-` ID-namespacing convention: see the HumanoidSkillLibrary project's
+`02_standards/knowledge_sync.md`. Short version: this repo's `docs/decisions.md`/`open_gaps.md`
+are authoritative for firmware-implementation decisions (this file included) — don't let
+`docs/firmware_design_kickoff.md` here be treated as current; it's a static snapshot, possibly
+stale versus the library's own copy. New decision IDs in this repo use `D-FW-YYYY-MM-DD-NN` from
+2026-09-11 forward.
+- `drafts/2026-09-07_can_dispatch/` is now SUPERSEDED (integrated into `Core/Src`/`Core/Inc` on
+  2026-09-10) — see its own README.md status line, updated 2026-09-11.
