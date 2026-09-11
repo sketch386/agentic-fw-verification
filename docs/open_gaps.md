@@ -638,6 +638,37 @@ was committed. Findings, both fixed immediately:
 
 `cmake --build --preset Debug` verified clean (zero warnings) after both fixes. No BHL precedent
 needed for either. Left uncommitted as of this entry -- Owner to decide whether/when to commit.
+**Correction (2026-09-11, same day, flagged by a `/code-review xhigh` pass):** this sentence
+became stale the instant these 2 fixes were committed (`git commit` landed them in commit
+`e14137d`, same day) -- they were NOT left uncommitted for long; see the entry below for the
+`/code-review xhigh` pass that caught this and what it found.
+
+## NEW/RESOLVED (2026-09-11): `/code-review xhigh` follow-up pass -- `ERROR_ENCODER_FAULT` wired (passive report only), duplicated comments trimmed, stale sentence above corrected
+Ran `/code-review xhigh` against the working tree right after the entry above's 2-finding fix set
+was committed (`e14137d`). Findings:
+1. **`dev->fault`/`AS5600_isMagnetDetected()` were never actually consumed anywhere in the
+   firmware**, despite `as5600.h`'s own doc comment (added by the entry above) telling callers to
+   check it -- an encoder losing magnet lock or every STATUS I2C read failing would set the flag
+   with zero downstream consequence (no CAN fault frame, no mode transition, no safe-stop).
+   **FIXED (report-only):** `mode_state_machine.h` already had an unused `ERROR_ENCODER_FAULT` bit
+   defined -- `MotorHAL_pollEncoder()` now sets it via `ModeStateMachine_setErrorBits()` whenever
+   `s_encoder.fault` is set, matching the already-adopted passive-fault-reporting convention
+   (D-2026-09-10-02). Deliberately does NOT force a mode change or disable PWM -- what automatic
+   response (if any) an encoder fault should trigger is a fault-philosophy decision, same category
+   as the still-open bus over/undervoltage response item above, not invented here. See
+   decisions.md D-FW-2026-09-11-09.
+2. **The `AS5600_update()` HAL_OK-contract rationale was restated in near-duplicate prose across
+   5 locations** (`as5600.h`, `as5600.c`, `motor_hal.c`, plus this file and decisions.md).
+   **FIXED for the 3 code-comment copies:** `as5600.c`/`motor_hal.c` now just point at `as5600.h`'s
+   doc comment (kept as the one authoritative statement) instead of each restating it in full. The
+   decisions.md/open_gaps.md copies were deliberately left as-is -- this project's append-only
+   decision-log convention means each entry is meant to be a self-contained historical record, not
+   something subject to single-sourcing. See decisions.md D-FW-2026-09-11-09.
+3. **The stale "Left uncommitted" sentence** in the entry directly above -- see the correction note
+   appended there.
+
+`cmake --build --preset Debug` verified clean (zero warnings). No BHL precedent needed (finding 1
+uses this repo's own already-defined enum value; findings 2/3 are documentation-only).
 
 ## RESOLVED (2026-09-11): activate the pre-commit hook -- restoring a record that went missing from this file
 This item (`git config core.hooksPath hooks` not yet run) was originally opened in this file

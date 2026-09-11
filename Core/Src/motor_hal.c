@@ -8,6 +8,7 @@
 #include "current_sense.h"
 #include "bus_voltage.h"
 #include "as5600.h"
+#include "mode_state_machine.h"
 #include <math.h>
 
 #define MOTOR_HAL_TWO_PI   6.28318530717958647692f
@@ -130,23 +131,25 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 }
 
 void MotorHAL_pollEncoder(void) {
-  /* *** FIX (2026-09-11, code-review findings, see docs/decisions.md) ***: only stamp the sample
-   * timestamp when AS5600_update() returns HAL_OK, which as5600.h now explicitly documents as
-   * meaning "dev->raw_angle was refreshed this call" (not "every I2C transaction in this call
-   * succeeded" -- a `/code-review high` pass found the original version of this fix still missed
-   * the case where the RAW_ANGLE read succeeds but the follow-on STATUS read fails, since
-   * AS5600_update() used to return non-OK for that too even though the angle itself was fresh; the
-   * contract was fixed at the source in as5600.c/as5600.h rather than duplicating I2C-transaction
-   * knowledge here). On a call where the angle genuinely wasn't refreshed, the previous
-   * unconditional timestamp write would advance "when this sample was valid" without the angle
-   * having actually changed -- on a run of stale polls followed by one real update, this made the
-   * real elapsed time since the angle last changed look much shorter than it was, producing an
-   * artificially large velocity spike in foc_controller.c's dt-based decimated position/velocity
-   * loop (D-FW-2026-09-11-03). Gating the timestamp on a genuinely fresh angle fixes this: a poll
-   * that didn't refresh the angle now correctly looks, to the dt calculation, like "no new sample
-   * yet". */
-  if (AS5600_update(&s_encoder) == HAL_OK) {
+  /* Timestamp gating: only stamp on a genuinely fresh angle. See AS5600_update()'s doc comment in
+   * as5600.h for the exact HAL_OK contract this relies on and why (docs/decisions.md
+   * D-FW-2026-09-11-07/-08) -- not restated here to avoid a third copy of the same rationale. */
+  HAL_StatusTypeDef status = AS5600_update(&s_encoder);
+  if (status == HAL_OK) {
     s_encoder_sample_tick_ms = HAL_GetTick();
+  }
+
+  /* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: passively report an
+   * encoder fault via the existing (previously-unused) ERROR_ENCODER_FAULT bit -- s_encoder.fault
+   * is set by as5600.c whenever the last I2C transaction failed OR the magnet-detected status bit
+   * came back clear, but nothing in this codebase ever read it before this fix, silently defeating
+   * as5600.h's own doc-comment claim that "a caller... must check dev->fault separately." This is
+   * report-only, matching the already-adopted passive-fault-reporting convention (D-2026-09-10-02)
+   * -- it does NOT force a mode change or disable PWM; what response (if any) an encoder fault
+   * should trigger is a fault-philosophy decision, same category as the still-open bus
+   * over/undervoltage response question, not invented here. */
+  if (s_encoder.fault) {
+    ModeStateMachine_setErrorBits(ERROR_ENCODER_FAULT);
   }
 }
 

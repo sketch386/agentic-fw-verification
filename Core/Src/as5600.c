@@ -32,12 +32,9 @@ HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev) {
   }
   dev->raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;
 
-  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md and this function's own doc
-   * comment in as5600.h) ***: a STATUS-read failure here no longer causes this function to return
-   * non-HAL_OK -- dev->raw_angle above was already successfully refreshed, so the angle IS fresh;
-   * only dev->fault (set below) and dev->status become stale/unrefreshed this call, and any caller
-   * that cares about that must check dev->fault directly rather than inferring it from the return
-   * value. */
+  /* See this function's doc comment in as5600.h for the HAL_OK return contract this depends on --
+   * a STATUS-read failure below does NOT make this function return non-HAL_OK (angle already
+   * fresh from the RAW_ANGLE read above); only dev->fault/dev->status go stale this call. */
   status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_STATUS,
                              I2C_MEMADD_SIZE_8BIT, buf, 1, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {

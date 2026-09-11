@@ -3084,3 +3084,61 @@ use.
 **Confidence:** Very High on both — finding 1 confirmed by direct read of `as5600.c`'s read-order
 and `dev->raw_angle` write point; finding 2 confirmed by direct byte-for-byte comparison against
 the two already-deduped copies.
+
+## D-FW-2026-09-11-09 — `/code-review xhigh` follow-up pass on D-FW-2026-09-11-08: `ERROR_ENCODER_FAULT` wired (passive report only); duplicated fix-rationale comments trimmed; stale open_gaps.md sentence corrected
+
+**Role:** motor-controls-engineer (same session), acting on a `/code-review xhigh` pass run
+immediately after D-FW-2026-09-11-08 landed (commit `e14137d`).
+
+**Finding 1 — `dev->fault`/`AS5600_isMagnetDetected()` were never read anywhere in the firmware,
+despite D-FW-2026-09-11-08's own new doc contract in `as5600.h` explicitly telling callers "a
+caller that also needs fault/MD freshness must check `dev->fault` separately."** That safety
+fallback the contract describes didn't actually exist: an encoder losing magnet lock, or every
+STATUS I2C transaction failing, would set `dev->fault = 1` exactly as designed, but with nothing
+in `main.c`/`mode_state_machine.c`/`can_dispatch.c`/`motor_hal.c` ever reading it, the motor would
+keep commutating on a feed the driver itself had flagged faulty with zero CAN fault frame, mode
+transition, or safe-stop ever triggered.
+
+**Action taken:** Found `mode_state_machine.h` already defines `ERROR_ENCODER_FAULT` (0x2000) and
+`ERROR_I2C_FAULT` (0x1000) bits that were themselves dead — defined, never set anywhere — strongly
+suggesting the original design intent already anticipated wiring this up. `MotorHAL_pollEncoder()`
+(`motor_hal.c`) now calls `ModeStateMachine_setErrorBits(ERROR_ENCODER_FAULT)` whenever
+`s_encoder.fault` is set after a poll. **Deliberately report-only** — matches the
+already-adopted passive-fault-reporting convention (D-2026-09-10-02: active fault reporting stays
+passive) and does NOT force a mode change, disable PWM, or otherwise invent a response action.
+What (if anything) should automatically happen on an encoder fault is a fault-philosophy decision
+in the same category as the still-open bus over/undervoltage response question
+(`docs/open_gaps.md`'s "OPEN (2026-09-10): Item 4 sub-decision 2") — genuinely not decided here,
+consistent with CLAUDE.md's standing instruction to flag rather than assume a fault-handling
+default. `ERROR_I2C_FAULT` (a separate, more granular bit) was left unwired — `dev->fault` doesn't
+distinguish "I2C transaction failed" from "I2C succeeded but MD bit clear," so mapping both onto
+the one already-passively-reported `ERROR_ENCODER_FAULT` bit was the minimal, non-inventive fix;
+splitting them out to also set `ERROR_I2C_FAULT` on the I2C-failure subset specifically would be a
+reasonable future refinement but is a separate, non-blocking decision, not made here.
+
+**Finding 2 — near-duplicate multi-paragraph restatement of the same AS5600_update() fix
+rationale across `as5600.h`, `as5600.c`, and `motor_hal.c`.** Trimmed the `as5600.c` inline
+comment and the `motor_hal.c` inline comment down to a one-line pointer at `as5600.h`'s doc
+comment (kept as the one authoritative statement of the HAL_OK contract, being the header/natural
+single source of truth for a function's contract) instead of each restating the full rationale.
+`docs/decisions.md`/`docs/open_gaps.md`'s own restatements were deliberately NOT touched or
+shortened — this project's append-only decision-log convention (used throughout this file) means
+each entry is meant to be a self-contained historical record, not a live doc subject to
+single-sourcing; that duplication is by design, not the code-comment duplication finding #2 was
+actually describing.
+
+**Finding 3 — `docs/open_gaps.md`'s newly-added entry said "Left uncommitted... Owner to decide
+whether/when to commit," which became false the instant `git commit` landed it in the same
+commit.** Not editable in place (append-only convention) — see `docs/open_gaps.md`'s own
+correction note added directly after that sentence for the fix, rather than duplicating it here.
+
+**BHL precedent:** none needed/checked — `ERROR_ENCODER_FAULT` is this repo's own
+already-defined-but-unused enum value (not a BHL import), and the other two findings are pure
+local documentation cleanup.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) after the
+`motor_hal.c`/`as5600.c` code changes.
+
+**Confidence:** Very High — `dev->fault`/`AS5600_isMagnetDetected()` non-use confirmed by grepping
+the entire `Core/` tree; `ERROR_ENCODER_FAULT`/`ERROR_I2C_FAULT` dead-definition confirmed the same
+way.
