@@ -4,17 +4,23 @@
  * AS5600L I2C magnetic rotary encoder driver, I2C1 (D-2026-09-07-13 kickoff doc Section 2: U3,
  * AS5600L-ASOM, I2C1 SDA/SCL -> U8 pins 45/46, already configured by CubeMX as hi2c1 in main.c).
  *
- * Register map adopted from reference/BHL_Recoil/encoder.h (I2C address 0x36, RAW_ANGLE/ANGLE/
- * STATUS/etc. register addresses) per the standing rule in this session's task brief: these are
- * the AS5600-family IC's own fixed register addresses, not a board-specific computed constant
- * (unlike current-sense gain or the bus-voltage divider), so BHL's literal values are reused
- * as-is rather than re-derived. NOT independently re-verified against a primary AS5600L datasheet
- * anywhere in this repo's docs/ -- flag for bench confirmation (I2C scan address ACK, register
- * readback sanity check) once hardware is available. AS5600 and AS5600L share the same functional
- * register map per ams's own product-family naming convention (the "L" variant differs in output
- * interface options and adds the DIR pin, per docs/decisions.md D-2026-08-30-02's AS5600L-ASOM
- * datasheet citation) -- this has not been independently cross-checked against a primary AS5600L
- * register-map datasheet in this session, only inherited from BHL's AS5600 (non-L) driver.
+ * *** FIX (2026-09-12, independent verification finding #1, see docs/decisions.md) ***: I2C
+ * address was 0x36 (<<1), inherited from reference/BHL_Recoil/encoder.h -- BHL's reference board
+ * uses the plain AS5600 (non-L), whose default 7-bit address IS 0x36. This board uses the AS5600L
+ * variant (per this file's own header and docs/decisions.md D-2026-08-30-02's AS5600L-ASOM
+ * citation), and a direct read of the primary AS5600L datasheet (ams DS, [v1-12] 2020-May-14,
+ * "AS5600L - Register Description" / "AS5600L - Detailed Description", pages 19-21: "The 7-bit
+ * slave address of the slave is 0x40 (1000000 in binary)... The default slave address is 0x40")
+ * confirms 0x40 is the correct default for THIS part, not 0x36. With the old 0x36 address, every
+ * I2C transaction in this driver would NAK against real AS5600L silicon (HAL_I2C_IsDeviceReady()/
+ * HAL_I2C_Mem_Read() would all fail) -- the encoder path would never have worked on real hardware.
+ * Register map (ZMCO/ZPOS/MPOS/MANG/CONF/RAW_ANGLE=0x0C/ANGLE=0x0E/STATUS=0x0B/AGC/MAGNITUDE/BURN)
+ * and the STATUS MD(bit5)/ML(bit4)/MH(bit3) bit positions below ARE independently confirmed
+ * correct against that same primary AS5600L datasheet (its own Register Map figure and STATUS
+ * Register figure, pages 20-22) -- only the address was wrong; the rest of BHL's AS5600 register
+ * map matches AS5600L's exactly, consistent with ams's product-family convention. RAW_ANGLE byte
+ * order (0x0C = bits[11:8] high byte, 0x0D = bits[7:0] low byte) and this driver's 12-bit masking
+ * are likewise confirmed correct against that datasheet's Output Registers table.
  *
  * This board's DIR pin (R4 populated / R5 DNP per D-2026-08-30-02) sets the mechanical
  * rotation-to-count direction in hardware -- no software direction inversion is applied here.
@@ -30,8 +36,10 @@
 extern "C" {
 #endif
 
-/* 7-bit I2C address 0x36, pre-shifted for STM32 HAL's 8-bit DevAddress convention. */
-#define AS5600_I2C_ADDR         (0x36U << 1)
+/* 7-bit I2C address 0x40 (AS5600L default -- see this file's header fix note; AS5600 non-L would
+ * be 0x36, which this was wrongly set to before), pre-shifted for STM32 HAL's 8-bit DevAddress
+ * convention. */
+#define AS5600_I2C_ADDR         (0x40U << 1)
 
 #define AS5600_REG_ZMCO         0x00U
 #define AS5600_REG_ZPOS         0x01U

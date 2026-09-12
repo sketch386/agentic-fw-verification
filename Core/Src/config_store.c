@@ -73,6 +73,9 @@ static uint8_t isConfigDataValid(const ConfigStore_Data *cfg) {
   if (cfg->watchdog_timeout_ms < 10U || cfg->watchdog_timeout_ms > 60000U) {
     return 0U;
   }
+  if (cfg->calibration_valid > 1U) {
+    return 0U;
+  }
   return 1U;
 }
 
@@ -107,6 +110,11 @@ static void applyDefaults(ConfigStore_Data *cfg) {
                                                      codebase currently reads/enforces this field --
                                                      it exists so the field is named and flagged
                                                      before any control loop needs it. */
+  /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: 0 --
+   * defaults mean "never calibrated," which is exactly what mode_state_machine.c's readiness gate
+   * needs to refuse closed-loop/override mode entry until a real calibration has run. */
+  cfg->calibration_valid = 0U;
+  cfg->reserved1 = 0U;
   /* crc32 deliberately left at 0 here -- applyDefaults() populates the in-RAM config directly,
    * never through the flash-validity path isConfigDataValid() gates, so no CRC needs to be valid
    * for these defaults to be trusted. ConfigStore_save() computes and fills in the real CRC before
@@ -163,6 +171,14 @@ void ConfigStore_setFluxOffsetRad(float flux_offset_rad) {
   s_config.flux_offset_rad = flux_offset_rad;
 }
 
+uint8_t ConfigStore_isCalibrationValid(void) {
+  return (s_config.calibration_valid != 0U) ? 1U : 0U;
+}
+
+void ConfigStore_setCalibrationValid(uint8_t valid) {
+  s_config.calibration_valid = valid ? 1U : 0U;
+}
+
 HAL_StatusTypeDef ConfigStore_save(void) {
   s_config.magic = CONFIG_STORE_MAGIC;
   s_config.struct_version = CONFIG_STORE_VERSION;
@@ -201,7 +217,16 @@ HAL_StatusTypeDef ConfigStore_save(void) {
     }
   }
 
-  HAL_FLASH_Lock();
+  /* *** FIX (2026-09-12, independent verification finding #9, see docs/decisions.md) ***: capture
+   * HAL_FLASH_Lock()'s own return value -- previously discarded unconditionally. Only overwrites
+   * `status` when the erase/program above already succeeded (HAL_OK), so a real erase/program
+   * failure is never masked by a subsequent lock-status check; a lock failure after an otherwise-
+   * successful write is rare but worth surfacing (flash left unlocked is itself a fault-adjacent
+   * condition) rather than silently discarding it. */
+  HAL_StatusTypeDef lock_status = HAL_FLASH_Lock();
+  if (status == HAL_OK) {
+    status = lock_status;
+  }
   return status;
 }
 
@@ -214,10 +239,37 @@ void ConfigStore_load(void) {
  * only from CANDispatch_serviceFlashRequest(), which is itself only ever called from the main
  * loop (per can_dispatch.h's documented contract) -- never from the FDCAN ISR. --- */
 
+/* *** FIX (2026-09-12, independent verification finding #9, see docs/decisions.md) ***: both hooks
+ * below now refuse to touch flash while ModeStateMachine_isEnergized() (PWM live, including
+ * MODE_CALIBRATION) and report ERROR_FLASH_FAULT instead. Two independent hazards this closes: (1)
+ * ConfigStore_save()'s erase/program stalls ALL code execution for ~22-24.5ms (D-2026-09-07-20,
+ * single-bank flash) -- if that happened while a closed-loop mode was actively driving current,
+ * the control loop would run open-loop/frozen-output for the entire stall; (2) ConfigStore_load()
+ * re-applies pole_pairs/flux_offset_rad/watchdog_timeout_ms LIVE into MotorHAL/ModeStateMachine
+ * (applyToSubsystems()) -- doing that while spinning closed-loop would instantaneously change the
+ * commutation-angle scaling underneath the running controller, a discontinuity equivalent to an
+ * encoder glitch. REJECT (not defer/queue) was chosen as the policy: it's the smallest change (no
+ * new pending-state bookkeeping beyond what CANDispatch already does), keeps behavior bounded (no
+ * indefinitely-deferred flash request), and is fully discoverable by an existing host mechanism
+ * (poll PARAM_ERROR, matches this project's already-adopted passive-fault-reporting model,
+ * D-2026-09-10-02) -- the host can simply retry once idle. This does NOT gate ConfigStore_save()/
+ * ConfigStore_load() themselves (see ModeStateMachine_isEnergized()'s own doc comment in
+ * mode_state_machine.h for why): runCalibrationSequence()'s own end-of-sequence
+ * ConfigStore_save() call is unaffected. */
 void CANDispatch_onFlashStoreRequested(void) {
-  ConfigStore_save();
+  if (ModeStateMachine_isEnergized()) {
+    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
+    return;
+  }
+  if (ConfigStore_save() != HAL_OK) {
+    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
+  }
 }
 
 void CANDispatch_onFlashLoadRequested(void) {
+  if (ModeStateMachine_isEnergized()) {
+    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
+    return;
+  }
   ConfigStore_load();
 }

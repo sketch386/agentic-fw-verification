@@ -3816,3 +3816,236 @@ THIS ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY.** 
 a peripheral-internal register/timing change (OPAMP enable, ADC calibration/sampling-time, TIM1
 OCMode) with no GPIO/AF effect, or pure software logic (critical sections, CRC, circular mean,
 clamping, error-flag routing) with no hardware-pin dimension at all.
+
+## D-FW-2026-09-12-01 — Second independent verification pass (11 candidate-finding categories, Owner-supplied checklist), fixing 6 confirmed-unresolved defects: wrong AS5600L I2C address, no readiness gate before closed-loop modes, no encoder-health validation during calibration, and no PWM-energized gate on CAN-triggered flash requests
+
+**Role:** motor-controls-engineer (same session), at the Owner's request to independently re-verify
+the current (post-D-FW-2026-09-11-15) source against a fresh, more detailed 11-category checklist
+(AS5600L register/address handling; startup/peripheral readiness; explicit readiness gating;
+encoder validity/freshness; calibration correctness; shared-state/interrupt safety;
+mode-transition/fault precedence; real-time ISR content; flash persistence; CAN handling; watchdog
+handling), tracing from `main.c` through the HAL implementation, and to implement fixes for
+whatever is confirmed-and-unresolved and needs neither Owner input nor bench testing. Same pin
+constraint as D-FW-2026-09-11-15 still applies (board already fabricated/received, no external
+remap) -- **NONE of this entry's fixes touch any pin, internal or external; confirmed per-item
+below.**
+
+**Verification method:** direct reads of every driver/control module (`as5600.c/.h`, `motor_hal.c/.h`,
+`mode_state_machine.c/.h`, `can_dispatch.c/.h`, `config_store.c/.h`, `foc_controller.c`,
+`foc_math.h`, `current_controller.c`, `position_controller.c/.h`, `bus_voltage.c/.h`,
+`current_sense.c/.h`, `main.c`), `stm32g4xx_hal_msp.c` for NVIC priorities, and the primary AS5600L
+datasheet found on disk at `HumanoidSkillLibrary/04_projects/Custom_Motor_Controller/design/
+incoming/AS5600L.pdf` (ams DS, [v1-12] 2020-May-14) -- extracted via `pdftotext -layout` and grepped
+directly, not read from memory or from BHL's own (AS5600, non-L) driver.
+
+### 1. AS5600L I2C address was wrong (0x36, the plain-AS5600 default) -- CONFIRMED, FIXED
+
+`Core/Inc/as5600.h`'s `AS5600_I2C_ADDR` was `(0x36U << 1)`, inherited from
+`reference/BHL_Recoil/encoder.h` without independently checking it against an AS5600L (vs. AS5600)
+datasheet -- flagged as an open gap in D-2026-09-10-05 at the time. Direct read of the primary
+AS5600L datasheet, pages 19-21 ("AS5600L - Register Description" / "AS5600L - Detailed
+Description"): *"The 7-bit slave address of the slave is 0x40 (1000000 in binary)... The default
+slave address is 0x40."* BHL's reference board uses the plain AS5600, whose own default (0x36) is a
+different, real IC variant -- not a typo, but the wrong part's address. With 0x36, every I2C
+transaction in this driver (`HAL_I2C_IsDeviceReady`, both `HAL_I2C_Mem_Read` calls) would NAK
+against real AS5600L silicon -- the encoder path would never have worked at all on this board's
+actual hardware; this is the single most severe defect found in either verification pass, since
+nothing else in the FOC stack (calibration, commutation, position/velocity) can function without a
+working encoder. Register map (RAW_ANGLE=0x0C/0x0D, ANGLE=0x0E/0x0F, STATUS=0x0B, AGC=0x1A,
+MAGNITUDE=0x1B/0x1C) and the STATUS MD(bit5)/ML(bit4)/MH(bit3) bit positions were independently
+cross-checked against this same datasheet's Register Map and STATUS Register figures (pages 20-22)
+and are correct as already implemented -- only the address was wrong. **Fixed:** `AS5600_I2C_ADDR`
+changed to `(0x40U << 1)`; `as5600.h`'s file-header and `#define` comments updated to state the
+verified-correct address/register-map status instead of the old "NOT independently re-verified"
+caveat. **No pin touched** -- this is an I2C bus target address (a data-link-layer value sent over
+the wire), not a GPIO/pin assignment; I2C1's SDA/SCL pins are unchanged.
+
+### 2. No explicit readiness gate before closed-loop/override modes -- CONFIRMED, FIXED
+
+Candidate finding #3 (explicit readiness gating). Before this fix, `ModeStateMachine_setMode()`
+only checked that the REQUESTED mode was a legal transition from the CURRENT mode (e.g. from
+MODE_IDLE) -- it never checked whether calibration had ever actually run, or whether the encoder
+was even present. A host could request MODE_CURRENT/VELOCITY/POSITION/TORQUE or any override mode
+directly from MODE_IDLE on a factory-fresh (never-calibrated) unit: `flux_offset_rad` would still be
+its uncalibrated 0.0 default, current-sense zero-offsets would still be all-zero from `CurrentSense_init()`,
+and `theta_e` would be a wrong commutation angle from the very first 10kHz tick that
+`CurrentController_update()`/`applyPhaseVoltages()` would drive real, non-neutral phase voltages
+through. Confirmed by direct read of `mode_state_machine.c`'s pre-fix switch statement (the
+combined MODE_DAMPING+closed-loop-group case) and `config_store.c`/`motor_hal.c` (nothing anywhere
+tracked "has calibration ever completed," and `flux_offset_rad`'s uncalibrated default is
+numerically indistinguishable from a real calibration that happened to converge near zero).
+Recommended architecture (Owner-supplied checklist) proposes a full BOOT/DISABLED_READY/
+CALIBRATION/RUN/FAULT hierarchical state machine; independently judged that the smaller addition
+below establishes the same required invariant ("a mode request must not enable PWM unless its
+prerequisites are satisfied") without a rewrite of the existing direct-callback/critical-section
+architecture, which the rest of this pass's audit (see items 6-8 below) confirms already handles
+concurrency correctly. **Fixed:**
+- `ConfigStore_Data` gained a `calibration_valid` field (+ `reserved1` padding, keeping the struct a
+  multiple of 8 bytes; `CONFIG_STORE_VERSION` bumped 1->2 since the layout changed -- an old v1
+  flash record now correctly fails the version check and falls back to safe "never calibrated"
+  defaults rather than being misread). Set to 1 only by `foc_controller.c`'s
+  `runCalibrationSequence()`, on its actual success path, immediately before `ConfigStore_save()`
+  (i.e. only after a COMPLETE, non-aborted, non-failed sweep -- matches finding #5's "does not mark
+  calibration valid after an incomplete sequence").
+- `MotorHAL_isEncoderHealthy()` added (`motor_hal.c/.h`): thin accessor over `s_encoder.fault`
+  (already-existing, already-computed signal from `as5600.c` -- I2C failure OR magnet not detected)
+  -- no new threshold invented, per finding #4's own "do not invent arbitrary thresholds"
+  instruction.
+- `mode_state_machine.c`'s combined MODE_DAMPING+closed-loop-group `case` was split in two:
+  MODE_DAMPING keeps the original (transition-validity-only) check, unchanged -- it is this
+  codebase's safe/stopped fallback target (exactly what the TIM2 watchdog callback forces on
+  timeout) and does not depend on `theta_e`/calibration validity for correctness, so gating it on
+  calibration would risk the opposite failure (a controller that got PWM enabled by some other bug
+  becoming unable to reach its own safe-stop mode). The 7 genuinely closed-loop/override modes
+  (POSITION/VELOCITY/TORQUE/CURRENT/VQD_OVERRIDE/VALPHABETA_OVERRIDE/VABC_OVERRIDE) additionally
+  require `ConfigStore_isCalibrationValid() && MotorHAL_isEncoderHealthy()`; failing either sets the
+  new `ERROR_NOT_READY` bit (distinct from `ERROR_INVALID_MODE`: the mode value itself IS legal,
+  its prerequisites just aren't met yet) and forces MODE_IDLE, same shape as the existing
+  invalid-mode path. MODE_CALIBRATION's own entry is deliberately NOT gated on
+  `calibration_valid` (gating the only way to ESTABLISH `calibration_valid` on itself would make it
+  impossible to ever calibrate) -- see item 3 below for its own new internal check instead. **No pin
+  touched** -- pure state-machine/software-precondition logic.
+
+**Note to Owner:** D-FW-2026-09-11-15's open_gaps.md entry previously listed this exact class of gap
+(there labeled findings 5/6, "energized modes enterable before valid calibration" /
+"control/calibration can use stale/faulty encoder data ungated") as **skipped, requiring a
+fault-philosophy decision**. This pass's judgment is that THIS specific fix does not actually invent
+a new fault-philosophy/threshold decision -- it only wires together two signals that already exist
+and are already trusted elsewhere in this codebase (the calibration-completion event itself, and the
+existing `s_encoder.fault`/`ERROR_ENCODER_FAULT` signal), refusing PWM enable when they say
+"not ready" rather than silently proceeding. No new numeric threshold, no new response action beyond
+the mode already forcing MODE_IDLE (the existing invalid-mode fallback), and no change to what
+happens once a fault occurs mid-operation (that remains open, see item 5 below). Please double-check
+this judgment call -- it reopens something explicitly marked deferred last pass.
+
+**Consequence for hardware that had already calibrated-and-saved under the OLD firmware:** the
+`CONFIG_STORE_VERSION` bump means that unit's persisted record will fail validation on next boot
+(safe fallback to defaults) and it will need to run calibration once more before a closed-loop mode
+is accepted again. Zero practical impact today (no board has been flashed/calibrated yet per this
+session's context) but flagging per this project's documentation discipline.
+
+### 3. Calibration sweep did not validate encoder health -- CONFIRMED, FIXED
+
+Candidate finding #5 ("validates current-offset results before accepting them" / "does not persist
+invalid or partial results," applied here to the encoder input the sweep depends on just as much as
+the current-offset input). Confirmed by direct read of `runCalibrationSequence()`: the forward/
+backward angle sweep computed `flux_offset` from `MotorHAL_getMechanicalAngleRad()` with no check
+that the AS5600L was actually detected/responding. If the magnet were missing or the encoder
+disconnected, the sweep would run to ordinary "successful" completion against garbage/stale
+`raw_angle` data (whatever `AS5600_update()` last wrote, or the zeroed init value if it had never
+succeeded even once) and PERSIST a bogus `flux_offset` to flash as if it were a valid calibration.
+**Fixed:** added `MotorHAL_isEncoderHealthy()` checks (reusing the same existing signal as item 2,
+no new threshold) at 3 points in `runCalibrationSequence()`: once right after the bus-voltage wait
+succeeds (fails fast, before the ~1-2s sweep even starts, mirroring the existing bus-voltage-timeout
+handling exactly -- `ERROR_CALIBRATION_ERROR` + MODE_IDLE + return), and once per sample inside both
+the forward and backward sweep loops (a magnet dropout mid-sweep now sets `cal_failed` and breaks
+out, discarding the partial sweep and restoring `prior_flux_offset`, instead of silently blending
+garbage samples into the circular-mean accumulators). **No pin touched.**
+
+### 4. CAN-triggered flash store/load had no PWM-energized gate -- CONFIRMED (broader than previously scoped), FIXED
+
+Candidate finding #9. `docs/open_gaps.md`'s D-FW-2026-09-11-15 entry already flagged this
+("flash erase can suspend the 10kHz loop ~22-24.5ms with no mode gate... host-triggerable at any
+time via FUNC_FLASH") but left the actual gating POLICY open as a fault-philosophy question.
+Independently re-examined: the two concrete hazards are (a) `ConfigStore_save()`'s erase/program
+stalling ALL code execution for ~22-24.5ms (D-2026-09-07-20, single-bank flash) while a closed-loop
+mode is actively driving current -- the control loop would run open-loop/frozen-output for the
+entire stall; and (b) `ConfigStore_load()` re-applying `pole_pairs`/`flux_offset_rad`/
+`watchdog_timeout_ms` LIVE into `MotorHAL`/`ModeStateMachine` while spinning closed-loop -- an
+instantaneous commutation-angle-scaling discontinuity, equivalent to an encoder glitch. Judged this
+as a correctness/safety GUARD against an async host request landing mid-motion, not a new
+fault-response-philosophy decision (no new threshold, no ambiguity about what "energized" means --
+it's exactly the existing PWM-enable/disable state the mode state machine already tracks), so
+implementable now under the Owner's "fixes that don't need my input or bench testing" instruction.
+**Fixed:** added `ModeStateMachine_isEnergized()` (`mode_state_machine.c/.h`, true for every mode
+except DISABLED/IDLE/DEBUG, i.e. every mode where `MotorHAL_enablePWM()` gets called, MODE_CALIBRATION
+included). `config_store.c`'s `CANDispatch_onFlashStoreRequested()`/`onFlashLoadRequested()` (the
+CAN-triggered entry points) now check it first and REJECT (set new `ERROR_FLASH_FAULT`, do not touch
+flash) rather than defer/queue -- chosen as the smallest change (no new pending-state bookkeeping),
+bounded behavior (no indefinitely-deferred request), and fully discoverable via the existing
+PARAM_ERROR poll (matches D-2026-09-10-02's passive-reporting model); the host can simply retry once
+idle. Deliberately does NOT gate `ConfigStore_save()`/`ConfigStore_load()` themselves --
+`runCalibrationSequence()`'s own end-of-sequence `ConfigStore_save()` call (duty already neutral,
+PWM about to be disabled by the immediately-following `ModeStateMachine_setMode(MODE_IDLE)`) is
+unaffected and continues to work exactly as before. Also fixed in the same pass: `ConfigStore_save()`
+previously discarded `HAL_FLASH_Lock()`'s own return value unconditionally -- now captured and
+folded into the returned status (only when the erase/program already succeeded, so a real failure is
+never masked). **No pin touched.**
+
+### Reviewed, no defect found / no action taken this pass
+
+- **Startup/peripheral readiness (finding #2), CAN-cannot-enable-PWM-before-init (finding #2), and
+  partial-init-leaves-non-energized (finding #2):** re-confirmed already correctly closed by
+  D-FW-2026-09-11-15's fixes (OPAMP/ADC-cal/injected-start/TIM1-start all sequenced before
+  `CANDispatch_init()`; every init-path HAL failure routes through `Error_Handler()`'s
+  `__disable_irq(); while(1){}`, which runs before `ModeStateMachine_init()`/`CANDispatch_init()` for
+  every checked call in `main.c`). Confirmed via direct NVIC-priority read
+  (`stm32g4xx_hal_msp.c`: FDCAN1=5, TIM1=2, TIM2=3, matching every doc comment's claim) that FDCAN's
+  own NVIC IRQ, even though enabled earlier at `MX_FDCAN1_Init()`, cannot deliver a live RX message
+  before `HAL_FDCAN_Start()` (inside `CANDispatch_init()`, sequenced after OPAMP/ADC/TIM1 bring-up).
+- **Shared-state/interrupt-safety audit (finding #6):** re-audited every static shared between TIM1/
+  TIM2/FDCAN/main-loop/calibration context. `s_error` (mode_state_machine.c), the two flash-pending
+  flags, `s_encoder`/`s_pole_pairs`/`s_flux_offset_rad` (motor_hal.c), and `bus_voltage.c`'s
+  Start/Poll/GetValue/Stop sequence are all already PRIMASK-protected from D-FW-2026-09-11-15.
+  `can_dispatch.c`'s `s_error_flags` is written only from within the FDCAN ISR itself (never
+  concurrently from another context in this call graph) -- confirmed single-writer, no atomicity
+  defect despite the plain `|=`. `foc_controller.c`'s `s_calibration_requested` flag's
+  read-then-clear-then-run in `FocController_service()` could theoretically race a second
+  ISR-context set, but `ModeStateMachine_setMode()`'s own `if (s_mode == mode) { break; }` early-exit
+  means a second "enter MODE_CALIBRATION" request while already in MODE_CALIBRATION never reaches
+  the `FocController_notifyCalibrationRequested()` call -- the race is unreachable given the current
+  call graph, not fixed defensively to avoid unrelated-refactor scope creep.
+- **10kHz ISR content (finding #8):** confirmed no blocking I2C, flash operation, `HAL_Delay`, or
+  unbounded loop anywhere in `FocController_tick()`'s call graph. One item NOT fully closed:
+  `BusVoltage_read()` (called every tick via `MotorHAL_getFeedback()`) performs a software-triggered
+  regular-group `HAL_ADC_Start`/`PollForConversion`/`GetValue`/`Stop` sequence inside a
+  global-IRQ-disabled critical section (added last pass to fix a real data race, D-FW-2026-09-11-11
+  finding 4) -- in the fault-free case this completes in under ~1us (12-bit conversion at this
+  board's 40MHz ADC clock) and is bounded by design, but `HAL_ADC_PollForConversion`'s 10ms timeout
+  argument is a worst-case ceiling that, if ever actually hit (hardware fault, not the expected
+  path), would stall the entire system with interrupts globally masked for up to 10ms at 10kHz. The
+  architecturally clean fix (move V_BUS onto an ADC1 injected channel, matching current_sense.c's
+  already-reentrant-safe pattern, eliminating the software Start/Stop/critical-section entirely) is a
+  CubeMX-touching ADC-channel-grouping change -- NOT a pin/GPIO change, but bigger than this pass's
+  "no bench testing needed" scope justifies attempting blind; flagged as the top remaining item under
+  finding #8 (see `open_gaps.md`), not implemented this pass.
+- **Mode-transition/fault precedence (finding #7):** the recommended invariant ("a blocking fault
+  takes precedence over every ordinary mode request... ordinary commands must not re-enable PWM"
+  after a fault) is NOT currently enforced -- e.g. a CAN mode-change request arriving immediately
+  after a watchdog-forced MODE_DAMPING can re-enter a closed-loop mode without the host ever clearing
+  `ERROR_WATCHDOG_TIMEOUT` first, since MODE_DAMPING is (correctly) in the allowed-source-state set
+  for re-entering closed-loop modes. This exactly matches BHL's own adopted mechanism
+  (D-2026-09-10-01, "Option A, adopt as designed") and this project's settled passive-fault-reporting
+  decision (D-2026-09-10-02: host polls PARAM_ERROR, no automatic gating) -- implementing the
+  recommended invariant would be a NEW fault-response-philosophy decision (what should "blocking"
+  mean, does watchdog-timeout count, does invalid-mode count, how does recovery get triggered), not
+  a mechanical gap-closure like items 2/3/4 above. Left OPEN, consistent with the Owner's "skip what
+  needs my input" instruction -- flagged prominently in `open_gaps.md`.
+- **Current-offset-result validation (finding #5):** `CurrentSense_calibrateOffset()`'s 10-sample
+  average is accepted unconditionally, with no plausibility check against the gain chain's own
+  documented ~2050-count nominal zero-current bias (`current_sense.c`'s coefficient-derivation
+  comment). Not fixed: any numeric acceptance band would be an invented threshold with no bench data
+  behind it (finding #4's "do not invent arbitrary thresholds" applies here too) -- left open,
+  named explicitly rather than silently skipped.
+- **CAN handling (finding #10) and watchdog handling (finding #11):** re-audited in full: DLC/size
+  checks precede every payload access in `handleNMT`/`handleSDO` (`can_dispatch.c`); the one
+  currently-registered SDO parameter table (`main.c`) has `writable=0` on every entry, so the
+  "validate write value before applying" sub-item has no live code path to exercise yet (no
+  fabricated check added for an unreachable path); `ModeStateMachine_setMode()`'s `default:` case
+  already rejects any requested-mode byte that isn't one of the named `MSM_Mode` values;
+  `clampWatchdogTimeoutMs()`/`HAL_TIM_Base_Init`/`HAL_TIM_Base_Start_IT` return-value checks are
+  already in place from D-FW-2026-09-11-15. No new defects found.
+
+**Build:** `cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug --clean-first`
+-- 46/46 objects, zero warnings, zero errors, link succeeds (FLASH 58224B/126KB=45.13%,
+RAM 3536B/32KB=10.79%, CONFIG 0B/2KB as expected pre-first-save).
+
+**Confidence:** Very High on the AS5600L address fix (direct primary-datasheet citation, unambiguous).
+High on the readiness-gate and flash-energized-gate fixes (correct given the stated design intent;
+the "is this actually still fault-philosophy or is it mechanical gap-closure" judgment call is
+Moderate-High and explicitly flagged above for Owner review, not asserted as certain).
+
+**PIN REMAPPING SUMMARY (per the Owner's explicit ALL-CAPS instruction): NONE OF THE FIXES IN THIS
+ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY.** Item 1 changes an I2C bus
+target address (wire-protocol data, not a pin). Items 2-4 are pure software/state-machine logic
+(config-store fields, mode-transition preconditions, error bits) with no GPIO/AF/pin dimension.

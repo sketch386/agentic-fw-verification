@@ -10,6 +10,7 @@
 #include "can_dispatch.h"
 #include "motor_hal.h"
 #include "foc_controller.h"
+#include "config_store.h"
 
 /* TIM2: dedicated watchdog timer. Global (not static) so stm32g4xx_it.c's TIM2_IRQHandler can
  * reach it -- matches this project's existing convention for CubeMX-generated peripheral handles
@@ -103,6 +104,10 @@ uint32_t ModeStateMachine_getWatchdogTimeoutMs(void) {
 
 MSM_Mode ModeStateMachine_getMode(void) {
   return s_mode;
+}
+
+uint8_t ModeStateMachine_isEnergized(void) {
+  return (s_mode != MODE_DISABLED && s_mode != MODE_IDLE && s_mode != MODE_DEBUG) ? 1U : 0U;
 }
 
 uint32_t ModeStateMachine_getError(void) {
@@ -220,6 +225,30 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
       break;
 
     case MODE_DAMPING:
+      /* *** NOTE (2026-09-12, independent verification finding #3/#7, see docs/decisions.md) ***:
+       * deliberately NOT readiness-gated below, unlike the true closed-loop/override group
+       * (split out into its own case just below this one) -- MODE_DAMPING is this codebase's
+       * safe/stopped fallback target (it's exactly what HAL_TIM_PeriodElapsedCallback's TIM2
+       * watchdog branch forces on timeout, below). Gating the fail-safe mode itself behind a
+       * "calibration has run" precondition would risk the opposite failure: a controller that
+       * somehow got PWM enabled without valid calibration (a bug elsewhere) could then be unable
+       * to reach its own safe-stop mode. MODE_DAMPING commands zero duty and does not depend on
+       * theta_e/calibration validity for correctness, so it doesn't need this gate. */
+      if (s_mode == MODE_IDLE || s_mode == MODE_DAMPING || s_mode == MODE_POSITION
+          || s_mode == MODE_VELOCITY || s_mode == MODE_TORQUE || s_mode == MODE_CURRENT
+          || s_mode == MODE_VQD_OVERRIDE || s_mode == MODE_VALPHABETA_OVERRIDE
+          || s_mode == MODE_VABC_OVERRIDE) {
+        /* the only allowed state transitions into this group, matches BHL exactly */
+        MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
+        s_mode = mode;
+        MotorHAL_enablePWM();
+      } else {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
+        goto critical_section_exit;
+      }
+      break;
+
     case MODE_POSITION:
     case MODE_VELOCITY:
     case MODE_TORQUE:
@@ -227,11 +256,37 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
     case MODE_VQD_OVERRIDE:
     case MODE_VALPHABETA_OVERRIDE:
     case MODE_VABC_OVERRIDE:
-      if (s_mode == MODE_IDLE || s_mode == MODE_DAMPING || s_mode == MODE_POSITION
-          || s_mode == MODE_VELOCITY || s_mode == MODE_TORQUE || s_mode == MODE_CURRENT
-          || s_mode == MODE_VQD_OVERRIDE || s_mode == MODE_VALPHABETA_OVERRIDE
-          || s_mode == MODE_VABC_OVERRIDE) {
-        /* the only allowed state transitions into this group, matches BHL exactly */
+      /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***:
+       * explicit readiness gate, split out of the combined MODE_DAMPING+closed-loop-group case
+       * above. Before this fix, a host could request MODE_CURRENT/VELOCITY/POSITION/TORQUE/any
+       * override mode directly from MODE_IDLE with NO calibration ever having run (flux_offset_rad
+       * left at its uncalibrated 0.0 default, current-sense offsets left at their all-zero init
+       * value) and no check that the encoder is even present -- theta_e would then be a wrong
+       * commutation angle from the first tick, and CurrentController_update() would drive real
+       * phase voltages through it. Two preconditions checked here, both already-existing signals
+       * (no new invented threshold, per finding #4's "do not invent arbitrary thresholds"):
+       * ConfigStore_isCalibrationValid() (true only once runCalibrationSequence() has completed
+       * successfully and persisted a flux_offset/pole_pairs pair -- see config_store.h/.c and
+       * foc_controller.c) and MotorHAL_isEncoderHealthy() (mirrors s5600.c's own fault flag: last
+       * I2C transaction failed OR magnet not detected). MODE_CALIBRATION itself is NOT gated here
+       * (see its own case above) -- calibration is how calibration_valid is ESTABLISHED in the
+       * first place, so gating entry into it on itself would make it impossible to ever calibrate;
+       * runCalibrationSequence() has its own internal encoder-health checks instead (see
+       * foc_controller.c). */
+      if (!(s_mode == MODE_IDLE || s_mode == MODE_DAMPING || s_mode == MODE_POSITION
+            || s_mode == MODE_VELOCITY || s_mode == MODE_TORQUE || s_mode == MODE_CURRENT
+            || s_mode == MODE_VQD_OVERRIDE || s_mode == MODE_VALPHABETA_OVERRIDE
+            || s_mode == MODE_VABC_OVERRIDE)) {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
+        goto critical_section_exit;
+      }
+      if (!ConfigStore_isCalibrationValid() || !MotorHAL_isEncoderHealthy()) {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_NOT_READY);
+        goto critical_section_exit;
+      }
+      {
         MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
         /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: s_mode is set HERE,
          * before MotorHAL_enablePWM(), instead of only at this function's common end-of-function
@@ -255,20 +310,6 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
          * by the MODE_DISABLED/MODE_IDLE/MODE_DEBUG cases below, which don't touch PWM at all). */
         s_mode = mode;
         MotorHAL_enablePWM();
-      } else {
-        s_mode = MODE_IDLE;
-        /* Routed through ModeStateMachine_setErrorBits() (atomic RMW fix, see its own doc comment
-         * above) instead of writing s_error directly. */
-        ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
-        /* *** FIX (2026-09-11, independent verification finding #8, see docs/decisions.md) ***:
-         * was `return;` (matches BHL: return directly, do not apply the requested mode) -- now a
-         * `goto` to the critical section's exit point, since a bare `return` can no longer be used
-         * once this whole function is wrapped in the PRIMASK-save/restore critical section above
-         * (the PRIMASK restore below must run on every exit path). `break;` isn't usable here
-         * either -- it would only break out of the enclosing `switch`, not the outer `do { } while
-         * (0)`. A forward `goto` out of nested blocks to a single cleanup point is a standard,
-         * well-defined C idiom for exactly this situation. */
-        goto critical_section_exit;
       }
       break;
 

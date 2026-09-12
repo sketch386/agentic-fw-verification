@@ -986,3 +986,66 @@ pin was remapped, reassigned, or newly driven by any of this pass's changes.
 `cmake --build --preset Debug` verified clean (zero warnings) after each fix, plus one final full
 from-scratch `rm -rf build && cmake --preset Debug && cmake --build --preset Debug` (46/46 objects)
 at the end of the pass.
+
+## NEW (2026-09-12): Second independent verification pass (11-category Owner checklist) -- 4 confirmed defects fixed, see decisions.md D-FW-2026-09-12-01 for full evidence/rationale
+
+**RESOLVED this pass:**
+1. **AS5600L I2C address was the plain-AS5600 default (0x36), not AS5600L's actual default (0x40)**
+   -- confirmed against the primary AS5600L datasheet found on disk (not previously available in
+   this session). Every I2C transaction to the encoder would have NAK'd on real hardware; this is
+   the most severe defect found across both verification passes. **Fixed:** `AS5600_I2C_ADDR` now
+   `(0x40U << 1)`. Register map/byte-order/STATUS-bit-position claims independently re-confirmed
+   correct against the same datasheet (only the address was wrong).
+2. **Above open items 5 & 6, re-examined and now judged mechanically closable without new
+   fault-philosophy input** (see decisions.md D-FW-2026-09-12-01 item 2's own "Note to Owner" --
+   flagging that this reopens something previously marked skipped, please double-check the
+   judgment): `ConfigStore_Data` gained a `calibration_valid` flag (set only on a genuinely complete,
+   non-aborted, non-failed `runCalibrationSequence()`), and `MotorHAL_isEncoderHealthy()` was added
+   (thin wrapper over the existing `s_encoder.fault` signal, no new threshold). `mode_state_machine.c`
+   now refuses entry into POSITION/VELOCITY/TORQUE/CURRENT/VQD_OVERRIDE/VALPHABETA_OVERRIDE/
+   VABC_OVERRIDE unless both are true, setting a new `ERROR_NOT_READY` bit otherwise. MODE_DAMPING is
+   deliberately NOT gated (it's the safe fallback target; gating it risks the opposite failure).
+   `runCalibrationSequence()` itself also gained 3 encoder-health checks (before the sweep starts,
+   and once per sample in each direction) so a magnet dropout mid-sweep now fails the calibration
+   (`ERROR_CALIBRATION_ERROR`, discard results, restore prior flux offset) instead of silently
+   persisting a bogus flux_offset.
+3. **Above open item 9, re-examined and narrowed to what's mechanically fixable now**: the
+   CAN-triggered flash paths specifically (`CANDispatch_onFlashStoreRequested`/
+   `onFlashLoadRequested`) now refuse to touch flash while `ModeStateMachine_isEnergized()` (new
+   accessor, true for every mode except DISABLED/IDLE/DEBUG) and set a new `ERROR_FLASH_FAULT` bit
+   instead -- REJECT policy chosen over defer/queue as the smallest, most bounded option. Does NOT
+   touch `ConfigStore_save()`/`load()` themselves, so `runCalibrationSequence()`'s own
+   end-of-sequence save is unaffected. `ConfigStore_save()` also now surfaces a `HAL_FLASH_Lock()`
+   failure it previously discarded.
+
+**STILL OPEN, unchanged or newly named this pass:**
+- Bus over/undervoltage response (D-2026-09-10-03) -- unchanged, still needs Owner threshold/response
+  decision.
+- **Mode-transition/fault precedence** (finding #7 of this pass's checklist): the "a blocking fault
+  takes precedence over every ordinary mode request, ordinary commands must not re-enable PWM"
+  invariant is NOT enforced -- e.g. a CAN command can re-enter a closed-loop mode immediately after a
+  watchdog-forced MODE_DAMPING, without the host ever clearing `ERROR_WATCHDOG_TIMEOUT`. This matches
+  BHL's own adopted mechanism (D-2026-09-10-01) and this project's settled passive-fault-reporting
+  decision (D-2026-09-10-02) exactly -- changing it would be a genuinely NEW fault-response-philosophy
+  decision (unlike items 1-3 above), not a mechanical gap-closure. Needs Owner input: should any
+  error bits be "blocking" (refuse ordinary mode changes until explicitly cleared), and if so which
+  ones, and what clears them?
+- **Bus-voltage read inside the 10kHz ISR with a software ADC Start/Poll/Stop sequence**
+  (`bus_voltage.c`'s `BusVoltage_read()`, called every tick via `MotorHAL_getFeedback()`): bounded to
+  ~1us in the fault-free case (already PRIMASK-protected, D-FW-2026-09-11-11/-15), but
+  `HAL_ADC_PollForConversion`'s 10ms timeout is a real (if fault-only) worst case with interrupts
+  globally masked at 10kHz. The clean fix -- move V_BUS onto an ADC1 injected channel, matching
+  current_sense.c's already-reentrant-safe, no-critical-section-needed pattern -- is a CubeMX
+  ADC-channel-grouping change (not a pin/GPIO change) bigger than this pass's bench-test-free scope;
+  same category as finding 16's still-open architectural fix from last pass, now the top item under
+  "real-time ISR content."
+- **Current-offset calibration results are accepted unconditionally** -- no plausibility check against
+  the gain chain's own documented nominal zero-current bias. Not fixed: any numeric acceptance band
+  would be an invented threshold with no bench data behind it.
+
+**PIN REMAPPING: NONE.** Confirmed for all 4 fixes above (decisions.md D-FW-2026-09-12-01's own
+per-item "No pin touched" notes) -- item 1 changes an I2C wire-protocol address, not a pin; items 2-4
+are pure software/state-machine logic.
+
+Clean reconfigure + full rebuild (`cmake --preset Debug` then
+`cmake --build --preset Debug --clean-first`) verified: 46/46 objects, zero warnings, zero errors.

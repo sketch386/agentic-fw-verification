@@ -69,6 +69,20 @@ typedef enum {
   ERROR_CAN_TX_FAULT            = 0x0800U,
   ERROR_I2C_FAULT               = 0x1000U,
   ERROR_ENCODER_FAULT           = 0x2000U,
+  /* *** NEW (2026-09-12, independent verification finding #9, see docs/decisions.md) ***: set when
+   * a CAN-triggered flash store/load request is rejected because the controller is energized (see
+   * ModeStateMachine_isEnergized()), or when ConfigStore_save() itself fails (HAL_FLASH_Unlock/
+   * Erase/Program/Lock). Module-local bit, same "passive reporting, host polls PARAM_ERROR" model
+   * as every other bit here (D-2026-09-10-02) -- not a new fault-philosophy decision. */
+  ERROR_FLASH_FAULT             = 0x4000U,
+  /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: set when
+   * a mode request into a closed-loop/override mode (POSITION/VELOCITY/TORQUE/CURRENT/
+   * VQD_OVERRIDE/VALPHABETA_OVERRIDE/VABC_OVERRIDE) is refused because a required software
+   * precondition is not yet satisfied (no calibration has ever completed/persisted, or the encoder
+   * is not currently healthy) -- see ModeStateMachine_setMode()'s readiness check. Distinct from
+   * ERROR_INVALID_MODE, which means the MODE value/transition itself is invalid; this means the
+   * mode is a legal target but its prerequisites are not met yet. */
+  ERROR_NOT_READY                = 0x8000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */
@@ -95,6 +109,19 @@ MSM_Mode ModeStateMachine_getMode(void);
  * concerns per this role's charter ("deterministic control execution" / "calibration flows"),
  * not control-algorithm content. */
 void ModeStateMachine_setMode(MSM_Mode mode);
+
+/* *** NEW (2026-09-12, independent verification finding #9, see docs/decisions.md) ***: true for
+ * every mode except MODE_DISABLED/MODE_IDLE/MODE_DEBUG, i.e. every mode where
+ * ModeStateMachine_setMode() calls MotorHAL_enablePWM() (MODE_CALIBRATION included -- the sweep
+ * genuinely drives the motor). Used by config_store.c to refuse a CAN-triggered flash store/load
+ * while PWM is live (finding #9: flash erase/program stalls all code execution for ~22-24.5ms,
+ * D-2026-09-07-20, and reapplying a loaded pole_pairs/flux_offset/watchdog_timeout live into a
+ * spinning closed loop would itself be a discontinuity) -- NOT used to gate
+ * ConfigStore_save()/ConfigStore_load() themselves, which have their own internal callers with
+ * their own already-reviewed safety reasoning (e.g. runCalibrationSequence()'s end-of-sequence
+ * save, called with duty already neutral, PWM about to be disabled by the immediately-following
+ * ModeStateMachine_setMode(MODE_IDLE)). */
+uint8_t ModeStateMachine_isEnergized(void);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);

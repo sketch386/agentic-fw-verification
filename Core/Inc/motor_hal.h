@@ -113,6 +113,17 @@ float MotorHAL_getMechanicalAngleRad(void);
  * real sample-to-sample interval this loop actually runs at. */
 uint32_t MotorHAL_getEncoderSampleTimestampMs(void);
 
+/* *** NEW (2026-09-12, independent verification finding #3/#4, see docs/decisions.md) ***: true
+ * unless the most recent AS5600_update() either failed its I2C transaction or read the
+ * magnet-detected (MD) status bit clear (as5600.c's dev->fault -- see that file's own doc
+ * comment). Used by mode_state_machine.c's readiness gate to refuse entry into a closed-loop/
+ * override mode while the encoder isn't known-good, and by foc_controller.c's calibration
+ * sequence to fail out early/mid-sweep instead of silently accepting a sweep run against a
+ * missing/undetected magnet. Not a new threshold -- reuses the existing, already-computed fault
+ * signal (see MotorHAL_pollEncoder(), which already reports the same condition via
+ * ERROR_ENCODER_FAULT). */
+uint8_t MotorHAL_isEncoderHealthy(void);
+
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the
  * same caveat already flagged in current_sense.c). Values are clamped to [0,1] internally. Does

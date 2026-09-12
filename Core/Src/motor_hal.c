@@ -203,6 +203,10 @@ float MotorHAL_getMechanicalAngleRad(void) {
   return AS5600_getAngleRad(&s_encoder);
 }
 
+uint8_t MotorHAL_isEncoderHealthy(void) {
+  return s_encoder.fault ? 0U : 1U;
+}
+
 uint32_t MotorHAL_getEncoderSampleTimestampMs(void) {
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: reads
    * s_encoder.raw_angle_tick_ms directly (captured inside as5600.c at the moment raw_angle itself

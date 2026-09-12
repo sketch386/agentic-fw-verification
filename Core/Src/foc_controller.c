@@ -200,6 +200,22 @@ static void runCalibrationSequence(void) {
     return;
   }
 
+  /* *** NEW (2026-09-12, independent verification finding #5, see docs/decisions.md) ***: the
+   * sweep below computes flux_offset from MotorHAL_getMechanicalAngleRad(), which is only
+   * meaningful if the AS5600L is actually present and reporting a real angle (magnet detected).
+   * Without this check, a disconnected/undetected encoder would let the sweep run to "successful"
+   * completion against garbage/stale raw_angle data, computing and then PERSISTING a bogus
+   * flux_offset as if it were valid -- exactly the "does not persist invalid results" requirement
+   * finding #5 asks for, applied to the encoder input the same way the existing bus-voltage check
+   * above already applies to the power input. Uses the existing MotorHAL_pollEncoder()/as5600.c
+   * fault signal (see MotorHAL_isEncoderHealthy()'s doc comment) -- no new threshold invented. */
+  MotorHAL_pollEncoder();
+  if (!MotorHAL_isEncoderHealthy()) {
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
+    ModeStateMachine_setMode(MODE_IDLE);
+    return;
+  }
+
   /* Raw-mechanical-angle mode for the duration of the sweep: with pole_pairs=1 and
    * flux_offset=0, motor_hal.c's theta_e = wrapTo2Pi(1*theta_m - 0) = theta_m exactly, per its own
    * documented formula -- reuses the existing MotorHAL layering instead of adding a redundant
@@ -315,12 +331,22 @@ static void runCalibrationSequence(void) {
       openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
       HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
       MotorHAL_pollEncoder();
+      /* *** NEW (2026-09-12, independent verification finding #5, see docs/decisions.md) ***:
+       * re-checked every sample, not just once before the sweep -- a magnet dropout mid-sweep
+       * (connector wiggle, airgap fault) must not let the remaining samples silently blend garbage
+       * angles into the circular-mean accumulators below. Treated as cal_failed (same handling as
+       * the voltage-ceiling bailout), not cal_aborted -- this is this function's own detected
+       * failure, not an external mode change, so it must set ERROR_CALIBRATION_ERROR itself. */
+      if (!MotorHAL_isEncoderHealthy()) {
+        cal_failed = 1U;
+        break;
+      }
       float theta_m = MotorHAL_getMechanicalAngleRad();
       float error = (float)pole_pairs * theta_m - angle;
       sum_cos += cosf(error);
       sum_sin += sinf(error);
     }
-    if (!cal_aborted) {
+    if (!cal_aborted && !cal_failed) {
       HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
       /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) *** -- matching bound
        * change to the forward loop's above: starts at i=FOC_CAL_SWEEP_STEPS (idx=FOC_CAL_SWEEP_STEPS-1)
@@ -328,7 +354,7 @@ static void runCalibrationSequence(void) {
        * redundant sample of the same absolute-zero position the forward loop no longer double-counts
        * either. Now covers idx=FOC_CAL_SWEEP_STEPS-1 down to idx=0 -- the same FOC_CAL_SWEEP_STEPS
        * distinct positions the forward loop covers, each sampled exactly once per direction. */
-      for (uint32_t i = FOC_CAL_SWEEP_STEPS; i > 0U && !cal_aborted; i--) {
+      for (uint32_t i = FOC_CAL_SWEEP_STEPS; i > 0U && !cal_aborted && !cal_failed; i--) {
         if (calibrationAborted()) {
           cal_aborted = 1U;
           break;
@@ -338,6 +364,11 @@ static void runCalibrationSequence(void) {
         openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
         HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
         MotorHAL_pollEncoder();
+        /* Same per-sample encoder-health re-check as the forward loop above. */
+        if (!MotorHAL_isEncoderHealthy()) {
+          cal_failed = 1U;
+          break;
+        }
         float theta_m = MotorHAL_getMechanicalAngleRad();
         float error = (float)pole_pairs * theta_m - angle;
         sum_cos += cosf(error);
@@ -345,7 +376,7 @@ static void runCalibrationSequence(void) {
       }
     }
 
-    if (!cal_aborted) {
+    if (!cal_aborted && !cal_failed) {
       /* Circular mean via atan2f -- see the fix comment above sum_cos/sum_sin's declaration. No
        * sample-count division needed: only the sum vector's ANGLE matters, not its magnitude, and
        * dividing both components by the same positive scalar wouldn't change that angle. */
@@ -377,6 +408,12 @@ static void runCalibrationSequence(void) {
   MotorHAL_setFluxOffsetRad(flux_offset);
   ConfigStore_setPolePairs(pole_pairs);
   ConfigStore_setFluxOffsetRad(flux_offset);
+  /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: marks
+   * this persisted record as a real, complete calibration -- mode_state_machine.c's readiness gate
+   * refuses closed-loop/override mode entry until this is set. Set only on this success path (not
+   * on the cal_aborted/cal_failed early-returns above), matching finding #5's "does not mark
+   * calibration valid after an incomplete sequence." */
+  ConfigStore_setCalibrationValid(1U);
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: previously discarded
    * ConfigStore_save()'s HAL_StatusTypeDef return -- a flash erase/program failure (page-erase
    * timeout, ECC/write-protect fault, brown-out during the ~22-24.5ms stall, D-2026-09-07-20) after

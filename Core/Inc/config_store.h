@@ -40,7 +40,15 @@ extern "C" {
 #define CONFIG_STORE_FLASH_ADDRESS   0x0801F800UL
 #define CONFIG_STORE_FLASH_PAGE      63U
 #define CONFIG_STORE_MAGIC           0x4D435347UL   /* ASCII 'MCSG', marks a valid saved config */
-#define CONFIG_STORE_VERSION         1U
+/* *** FIX (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: bumped
+ * 1 -> 2 for the new calibration_valid/reserved1 fields below. A v1 record on flash (from before
+ * this fix) will now fail isConfigDataValid()'s version check and fall back to safe defaults --
+ * intentional and safe: this firmware version cannot tell a v1 record's persisted flux_offset/
+ * pole_pairs apart from "never calibrated" without the new field, so it must NOT trust it for the
+ * readiness gate's purposes. Net effect: any unit that had already calibrated-and-saved under the
+ * old firmware needs to run calibration once more after this update before a closed-loop mode
+ * will be accepted again -- a one-time, expected consequence, not a bug. */
+#define CONFIG_STORE_VERSION         2U
 
 /* Struct size MUST stay a multiple of 8 bytes (STM32G4 flash is programmed in 64-bit
  * double-words) -- currently 40 bytes (5 double-words). Add to `reserved` (or grow it) to keep
@@ -73,10 +81,22 @@ typedef struct {
   float    flux_offset_rad;                /* calibration output, Motor Controls Engineer's to set */
   uint32_t current_limit_placeholder_mA;   /* CONSERVATIVE PLACEHOLDER ONLY, KGR-20260830-01 OPEN.
                                                NOT a final current-loop limit -- see motor_hal.h. */
-  uint32_t crc32;                          /* IEEE 802.3 CRC32 over device_id..
-                                               current_limit_placeholder_mA -- see config_store.c's
-                                               isConfigDataValid(). Was `reserved0`; still occupies
-                                               the same 4 bytes, struct size unchanged. */
+  /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: 0 or 1,
+   * true only once a full calibration sequence has completed successfully and persisted a real
+   * flux_offset/pole_pairs pair here (set by foc_controller.c's runCalibrationSequence(), just
+   * before ConfigStore_save()) -- see ConfigStore_isCalibrationValid()/setCalibrationValid() and
+   * mode_state_machine.c's readiness gate, which refuses entry into a closed-loop/override mode
+   * while this is 0. Distinct from "pole_pairs/flux_offset_rad happen to hold non-default values":
+   * flux_offset_rad's uncalibrated default is 0.0, which a real calibration could also coincidentally
+   * produce, so the value alone can't distinguish "calibrated" from "never calibrated" -- this flag
+   * is the explicit signal. */
+  uint32_t calibration_valid;
+  uint32_t reserved1;                      /* keeps struct size a multiple of 8 bytes; see the
+                                               file-level comment above ConfigStore_Data. */
+  uint32_t crc32;                          /* IEEE 802.3 CRC32 over device_id..reserved1 -- see
+                                               config_store.c's isConfigDataValid(). Was `reserved0`
+                                               pre-2026-09-11; struct grew by 8 bytes on 2026-09-12
+                                               (CONFIG_STORE_VERSION 1 -> 2) to add calibration_valid. */
 } ConfigStore_Data;
 
 /* Loads from flash if a valid (magic+version match) record is found, else fills in conservative
@@ -96,6 +116,13 @@ void ConfigStore_setDeviceId(uint32_t device_id);
 void ConfigStore_setWatchdogTimeoutMs(uint32_t timeout_ms);
 void ConfigStore_setPolePairs(uint32_t pole_pairs);
 void ConfigStore_setFluxOffsetRad(float flux_offset_rad);
+
+/* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: read/write
+ * the in-RAM calibration_valid flag. Set by foc_controller.c's runCalibrationSequence() on a
+ * successful sequence, just before ConfigStore_save(); read by mode_state_machine.c's readiness
+ * gate. */
+uint8_t ConfigStore_isCalibrationValid(void);
+void ConfigStore_setCalibrationValid(uint8_t valid);
 
 /* Erases CONFIG_STORE_FLASH_PAGE and programs the current in-RAM config to it. Blocking,
  * ~22-24.5ms (page erase) + ~84us x 5 double-words (program) -- MAIN LOOP ONLY, see file header. */
