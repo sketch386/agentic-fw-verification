@@ -282,7 +282,15 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
       case 8: tx_header.DataLength = FDCAN_DLC_BYTES_8; break;
       default: tx_header.DataLength = FDCAN_DLC_BYTES_0; break;
     }
-    HAL_FDCAN_AddMessageToTxFifoQ(s_hfdcan, &tx_header, tx_frame.data);
+    /* *** FIX (2026-09-11, independent verification finding #14, see docs/decisions.md and
+     * CAN_ERROR_TX_FAULT's own doc comment, can_dispatch.h) ***: return value was previously
+     * discarded -- a full TX FIFO or a bus-off/error-passive condition would silently drop this
+     * response with no retry and no error indication anywhere. No retry is attempted here (this
+     * function runs in the FDCAN ISR -- retrying a full FIFO by spinning would block RX handling
+     * for an unbounded time); flagging the failure is the achievable, non-blocking improvement. */
+    if (HAL_FDCAN_AddMessageToTxFifoQ(s_hfdcan, &tx_header, tx_frame.data) != HAL_OK) {
+      s_error_flags |= CAN_ERROR_TX_FAULT;
+    }
   }
 }
 
@@ -291,12 +299,30 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
  * ------------------------------------------------------------------------------------------- */
 
 void CANDispatch_serviceFlashRequest(void) {
-  if (s_flash_store_pending) {
-    s_flash_store_pending = 0;
+  /* *** FIX (2026-09-11, independent verification finding #10, see docs/decisions.md) ***: each
+   * flag's read-then-clear was two separate, non-atomic accesses (`if (flag) { flag = 0; ... }`).
+   * The FDCAN ISR can set a flag in the narrow window between this function's read (seeing the
+   * flag already 1 from an earlier request) and its own write-back-to-0 -- the ISR's fresh `= 1`
+   * would then be silently clobbered back to 0 by this function's own clear, losing a second
+   * FUNC_FLASH request that arrived within microseconds of the first, with no error indication.
+   * Each flag is now taken atomically: read-and-clear happen inside one PRIMASK-save/restore
+   * critical section, so an ISR setting the flag can only land cleanly before or after the whole
+   * take -- never in the middle of it. */
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t store_pending = s_flash_store_pending;
+  s_flash_store_pending = 0;
+  __set_PRIMASK(primask);
+  if (store_pending) {
     CANDispatch_onFlashStoreRequested();
   }
-  if (s_flash_load_pending) {
-    s_flash_load_pending = 0;
+
+  primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t load_pending = s_flash_load_pending;
+  s_flash_load_pending = 0;
+  __set_PRIMASK(primask);
+  if (load_pending) {
     CANDispatch_onFlashLoadRequested();
   }
 }

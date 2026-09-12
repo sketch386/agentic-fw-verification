@@ -278,8 +278,19 @@ static void runCalibrationSequence(void) {
   if (!cal_failed && !cal_aborted) {
     HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
 
-    float sum = 0.f;
-    uint32_t n = 0U;
+    /* *** FIX (2026-09-11, independent verification finding #7, see docs/decisions.md) ***:
+     * replaced a plain scalar `sum`/`n` arithmetic average of FOC_wrapToPi()-wrapped per-sample
+     * errors with a proper circular mean (sum of cos/sin components, combined via atan2f at the
+     * end). Arithmetic-averaging wrapped angles is mathematically unsound whenever the true mean is
+     * near the +-pi wrap boundary: per-sample measurement noise straddling that boundary alternates
+     * between values near +pi and values near -pi, and their arithmetic mean collapses toward 0 --
+     * nowhere near the correct answer -- even though each individual sample was itself valid. This
+     * is not a rare edge case: nothing about this board's motor/encoder mounting guarantees the
+     * true flux offset stays away from that boundary. cos()/sin() are themselves already
+     * periodic in 2*pi, so the per-sample error no longer needs FOC_wrapToPi() at all before being
+     * fed into them -- wrapping first vs. not makes no difference to cosf()/sinf()'s result. */
+    float sum_cos = 0.f;
+    float sum_sin = 0.f;
 
     /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: forward loop bound
      * changed from `i <= FOC_CAL_SWEEP_STEPS` to `i < FOC_CAL_SWEEP_STEPS`. i=FOC_CAL_SWEEP_STEPS
@@ -288,8 +299,10 @@ static void runCalibrationSequence(void) {
      * Previously this endpoint was sampled by BOTH this forward loop (at i=FOC_CAL_SWEEP_STEPS) AND
      * the backward loop below (at its own first iteration, idx=FOC_CAL_SWEEP_STEPS), while every
      * interior position was sampled once per direction -- so the absolute-zero position was
-     * counted twice as heavily as any other position in the equal-weighted sum/n average below, a
-     * small systematic skew in the calibrated flux_offset unrelated to actual motor physics.
+     * counted twice as heavily as any other position in the equal-weighted average below (now a
+     * circular mean, see sum_cos/sum_sin above, but the equal-weighting concern is the same
+     * regardless of averaging method), a small systematic skew in the calibrated flux_offset
+     * unrelated to actual motor physics.
      * Dropping the redundant i=FOC_CAL_SWEEP_STEPS sample here (see the matching backward-loop
      * bound change below) makes every physical position get exactly 2 samples (one per direction),
      * uniformly. */
@@ -303,8 +316,9 @@ static void runCalibrationSequence(void) {
       HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
       MotorHAL_pollEncoder();
       float theta_m = MotorHAL_getMechanicalAngleRad();
-      sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
-      n++;
+      float error = (float)pole_pairs * theta_m - angle;
+      sum_cos += cosf(error);
+      sum_sin += sinf(error);
     }
     if (!cal_aborted) {
       HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
@@ -325,13 +339,17 @@ static void runCalibrationSequence(void) {
         HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
         MotorHAL_pollEncoder();
         float theta_m = MotorHAL_getMechanicalAngleRad();
-        sum += FOC_wrapToPi((float)pole_pairs * theta_m - angle);
-        n++;
+        float error = (float)pole_pairs * theta_m - angle;
+        sum_cos += cosf(error);
+        sum_sin += sinf(error);
       }
     }
 
     if (!cal_aborted) {
-      flux_offset = FOC_wrapTo2Pi(sum / (float)n);
+      /* Circular mean via atan2f -- see the fix comment above sum_cos/sum_sin's declaration. No
+       * sample-count division needed: only the sum vector's ANGLE matters, not its magnitude, and
+       * dividing both components by the same positive scalar wouldn't change that angle. */
+      flux_offset = FOC_wrapTo2Pi(atan2f(sum_sin, sum_cos));
     }
   }
 

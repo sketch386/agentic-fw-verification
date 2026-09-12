@@ -26,7 +26,35 @@ static uint32_t s_watchdog_timeout_ms = 1000U;   /* BHL app.c's own default */
  * D-2026-09-10-01), i.e. a 10 ticks/ms = 10kHz TIM2 tick rate. */
 #define WATCHDOG_TICK_HZ   10000U
 
+/* *** NEW (2026-09-11, independent verification finding #12, see docs/decisions.md) ***: bounds
+ * for timeout_ms, enforced by clampWatchdogTimeoutMs() below in both places timeout_ms reaches the
+ * `* (WATCHDOG_TICK_HZ / 1000U) - 1U` arithmetic. Without this, timeout_ms=0 underflows to
+ * 0xFFFFFFFF (TIM2 is a 32-bit timer, so this is representable, not truncated -- an effective
+ * ~119-hour watchdog period, silently disabling practical protection), and
+ * timeout_ms > ~429496729 overflows the multiplication, producing an unpredictable ARR value. Not
+ * currently reachable via a live CAN write (PARAM_WATCHDOG_TIMEOUT is defined in can_dispatch.h but
+ * not yet wired into any param table), but IS reachable via ConfigStore's loaded
+ * watchdog_timeout_ms field if that field were ever corrupted (config_store.c's own
+ * isConfigDataValid() now range-checks it to this exact same [10,60000] range, independently, as
+ * defense-in-depth -- this clamp protects this function regardless of what any caller validated).
+ * Range chosen generously: 10ms floor avoids a watchdog that fires faster than any realistic
+ * control-loop-health-check cadence; 60000ms (60s) ceiling keeps a "disabled-in-practice" timeout
+ * from silently reaching multi-hour territory. */
+#define WATCHDOG_TIMEOUT_MIN_MS   10U
+#define WATCHDOG_TIMEOUT_MAX_MS   60000U
+
+static uint32_t clampWatchdogTimeoutMs(uint32_t timeout_ms) {
+  if (timeout_ms < WATCHDOG_TIMEOUT_MIN_MS) {
+    return WATCHDOG_TIMEOUT_MIN_MS;
+  }
+  if (timeout_ms > WATCHDOG_TIMEOUT_MAX_MS) {
+    return WATCHDOG_TIMEOUT_MAX_MS;
+  }
+  return timeout_ms;
+}
+
 static void configureWatchdogTimer(uint32_t timeout_ms) {
+  timeout_ms = clampWatchdogTimeoutMs(timeout_ms);
   htim2.Instance = TIM2;
   /* SystemCoreClock == 160MHz per main.c's SystemClock_Config(); TIM2 sits on APB1, whose
    * prescaler is DIV1 (RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1 in main.c) -- when the
@@ -37,8 +65,23 @@ static void configureWatchdogTimer(uint32_t timeout_ms) {
   htim2.Init.Period = (timeout_ms * (WATCHDOG_TICK_HZ / 1000U)) - 1U;
   htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
-  HAL_TIM_Base_Init(&htim2);
-  HAL_TIM_Base_Start_IT(&htim2);
+  /* *** FIX (2026-09-11, independent verification finding #13, see docs/decisions.md) ***: both
+   * return values were previously discarded. A silent failure here (e.g. HAL_ERROR from a bad
+   * parameter) would leave the watchdog timer either unconfigured or not actually counting, with
+   * zero diagnostic trace -- the whole safety mechanism silently absent. This file has no local
+   * Error_Handler()-style convention (unlike main.c's CubeMX-generated init functions), so failures
+   * here are reported the same way every other runtime fault in this codebase is: setting
+   * ERROR_INITIALIZATION_ERROR (already defined in this enum, previously never set anywhere) via
+   * the now-atomic ModeStateMachine_setErrorBits(). This runs during ModeStateMachine_init(), at
+   * boot before other interrupt sources are active, so the setErrorBits() critical section has
+   * no reentrancy concern here. */
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK) {
+    ModeStateMachine_setErrorBits(ERROR_INITIALIZATION_ERROR);
+    return;
+  }
+  if (HAL_TIM_Base_Start_IT(&htim2) != HAL_OK) {
+    ModeStateMachine_setErrorBits(ERROR_INITIALIZATION_ERROR);
+  }
 }
 
 void ModeStateMachine_init(void) {
@@ -48,6 +91,7 @@ void ModeStateMachine_init(void) {
 }
 
 void ModeStateMachine_setWatchdogTimeoutMs(uint32_t timeout_ms) {
+  timeout_ms = clampWatchdogTimeoutMs(timeout_ms);
   s_watchdog_timeout_ms = timeout_ms;
   __HAL_TIM_SET_AUTORELOAD(&htim2, (timeout_ms * (WATCHDOG_TICK_HZ / 1000U)) - 1U);
   __HAL_TIM_SET_COUNTER(&htim2, 0);
@@ -77,11 +121,22 @@ void ModeStateMachine_setErrorBits(uint32_t bits) {
    * old s_error but not yet stored the OR'd result) lets the preempting context's own complete
    * load-modify-store finish and return, after which the preempted context resumes and stores its
    * now-stale-based value -- silently overwriting whatever bit the preempting context just set.
-   * __disable_irq()/__enable_irq() makes this a true atomic RMW regardless of which context calls
-   * it. */
+   *
+   * *** FIX (2026-09-11, independent verification finding #15, see docs/decisions.md) ***: this
+   * critical section previously used bare __disable_irq()/__enable_irq(), which unconditionally
+   * clears/sets PRIMASK rather than saving and restoring the CALLER's prior PRIMASK state (CMSIS
+   * __enable_irq()/__disable_irq() are plain `cpsie i`/`cpsid i` -- confirmed by direct read of
+   * Drivers/CMSIS/Include/cmsis_gcc.h). This function is called from ModeStateMachine_setMode(),
+   * which (per its own fix below) now holds its own PRIMASK-save/restore critical section around
+   * its entire body -- calling the OLD bare __enable_irq() version of this function from inside
+   * that would have incorrectly re-enabled interrupts the outer call intentionally wanted to keep
+   * masked. __get_PRIMASK()/__set_PRIMASK() (also in cmsis_gcc.h) are the correct nesting-safe
+   * primitives: save the actual prior state, do the RMW, restore exactly what was there before --
+   * safe to call standalone OR nested inside another such critical section. */
+  uint32_t primask = __get_PRIMASK();
   __disable_irq();
   s_error |= bits;
-  __enable_irq();
+  __set_PRIMASK(primask);
 }
 
 void ModeStateMachine_clearError(void) {
@@ -95,8 +150,38 @@ void ModeStateMachine_clearError(void) {
  * PowerStage_setOutputVoltage(0,0,0,...) computes (ccr = ARR/2 when the commanded voltage is 0),
  * instead of going through a PowerStage struct this project doesn't have. */
 void ModeStateMachine_setMode(MSM_Mode mode) {
+  /* *** FIX (2026-09-11, independent verification finding #8, see docs/decisions.md) ***: this
+   * function's entire body is now one PRIMASK-save/restore critical section (see the `do { } while
+   * (0)` wrapper below, and ModeStateMachine_setErrorBits()'s matching fix, which this function
+   * calls internally and which is nesting-safe with this outer section by construction).
+   *
+   * Without this, the function was reentrant across 3 interrupt priorities (main loop, TIM2
+   * watchdog at priority 3, FDCAN1 at priority 5) with no protection, and a prior fix in this same
+   * function (moving `s_mode = mode` before MotorHAL_enablePWM(), see the comment on that line
+   * below) only closed ONE specific failure mode (FocController_tick() reading a stale mode) --
+   * not this broader one: TIM2 (priority 3) can preempt the FDCAN ISR (priority 5) mid-function.
+   * Concretely: the FDCAN ISR starts a host-requested transition to MODE_CURRENT, gets preempted
+   * after MotorHAL_disablePWM() but before finishing; TIM2's watchdog fires and runs a COMPLETE,
+   * uninterrupted ModeStateMachine_setMode(MODE_DAMPING) call (disable -> neutral duty -> s_mode
+   * set -> enable PWM), returns; the original FDCAN-context call then RESUMES from where it was
+   * interrupted and finishes its own switch-case body, overwriting s_mode back to MODE_CURRENT and
+   * re-enabling PWM with a stale target -- silently undoing the watchdog's emergency stop.
+   * Wrapping the whole function in a critical section prevents this reentrancy outright: a second
+   * call cannot begin until the first has fully committed its mode transition and released the
+   * section.
+   *
+   * Cost: this makes ModeStateMachine_setMode() itself uninterruptible by ANY maskable interrupt,
+   * including TIM1's 10kHz tick (PRIMASK masks by priority-independent, unlike NVIC priority
+   * masking) -- acceptable here because the function's body is short and non-blocking (register
+   * writes and flag sets only, no loops or delays), so the worst-case added latency to the 10kHz
+   * loop is on the order of the few instructions this function actually executes, and only during
+   * an actual mode transition (a rare, non-periodic event), not every tick. */
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+
+  do {
   if (s_mode == mode) {
-    return;
+    break;
   }
 
   /* "No matter what state we want to switch to, it's safe to first disable powerstage
@@ -175,7 +260,15 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
         /* Routed through ModeStateMachine_setErrorBits() (atomic RMW fix, see its own doc comment
          * above) instead of writing s_error directly. */
         ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
-        return;   /* matches BHL: return directly, do not apply the requested mode */
+        /* *** FIX (2026-09-11, independent verification finding #8, see docs/decisions.md) ***:
+         * was `return;` (matches BHL: return directly, do not apply the requested mode) -- now a
+         * `goto` to the critical section's exit point, since a bare `return` can no longer be used
+         * once this whole function is wrapped in the PRIMASK-save/restore critical section above
+         * (the PRIMASK restore below must run on every exit path). `break;` isn't usable here
+         * either -- it would only break out of the enclosing `switch`, not the outer `do { } while
+         * (0)`. A forward `goto` out of nested blocks to a single cleanup point is a standard,
+         * well-defined C idiom for exactly this situation. */
+        goto critical_section_exit;
       }
       break;
 
@@ -187,10 +280,14 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
       /* Routed through ModeStateMachine_setErrorBits() (atomic RMW fix, see its own doc comment
        * above) instead of writing s_error directly. */
       ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
-      return;
+      goto critical_section_exit;   /* see the goto comment above for why, not a bare `return` */
   }
 
   s_mode = mode;
+  } while (0);
+
+critical_section_exit:
+  __set_PRIMASK(primask);
 }
 
 /* --- CANDispatch hooks (strong overrides of the weak stubs in can_dispatch.c) --- */

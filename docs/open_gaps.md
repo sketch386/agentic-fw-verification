@@ -909,3 +909,80 @@ verified clean (zero warnings), confirming no call site was missed.
 **The entire `/code-review xhigh` multi-agent sweep -- all 15 ranked findings, the 3
 previously-undetailed extras, and this volatile-qualification gap -- is now fully closed with no
 known remaining items.**
+
+## NEW/RESOLVED (2026-09-11): independent read-only verification of a separate 16-finding firmware review; 10 findings fixed, 3 skipped pending Owner fault-philosophy input
+Owner requested an independent, read-only re-verification (not accept-on-faith) of 16 findings from
+a firmware review covering `main.c`, the HAL implementation, the linker script, and RM0440/the
+STM32G431 datasheet as authoritative hardware references -- then, in a follow-up, asked for only
+the findings fixable without Owner input or real-hardware bench testing to actually be fixed. See
+decisions.md D-FW-2026-09-11-15 for the full verification trace (primary-source citations,
+BHL cross-checks, exact code locations) and fix rationale for each of the 10 below.
+
+**Fixed (10):**
+1. **OPAMP1-3 never enabled** -- `HAL_OPAMP_Start()` added (was configured via `HAL_OPAMP_Init()`
+   only; confirmed via HAL source that `OPAMP_CSR_OPAMPxEN` is set only in `_Start()`).
+2. **TIM1 CH4 `TIM_OCMODE_TIMING` ("Frozen") likely didn't drive TRGO** -- changed to
+   `TIM_OCMODE_PWM1`, confirmed via RM0440's own OC1M description and a direct comparison against
+   `reference/BHL_Recoil/main.c`'s CH4 config (BHL uses PWM1, never Frozen, for this same channel --
+   this repo's own D-2026-09-07-14 "matches BHL exactly" claim was wrong for this one field). **NO
+   PIN TOUCHED** -- CC4E (channel output enable) was and remains 0, so CH4 still has no physical pin
+   regardless of OCMode; only the internal TRGO-source signal (`oc4ref`) behavior changes. **Needs
+   bench confirmation** (scope/logic-analyzer on TRGO or the ADC injected-conversion-complete flag)
+   once hardware exists.
+3. **VOPAMP ADC sampling time (62.5ns) below datasheet minimum (200ns)** -- raised to
+   `ADC_SAMPLETIME_12CYCLES_5` (312.5ns) for all 3 VOPAMP channels. Confirmed via STM32G431.pdf
+   Table 74's `TS_OPAMP_VOUT` spec. Note: BHL uses the same original (too-short) setting -- inherited,
+   not introduced here.
+4. **ADC1/2 never calibrated** -- `HAL_ADCEx_Calibration_Start()` added for both, before
+   `HAL_ADCEx_InjectedStart()` (RM0440: calibration requires ADEN=0).
+7. **Flux-offset calibration incorrectly arithmetic-averaged wrapped angles** -- replaced with a
+   proper circular mean (`atan2f` of summed cos/sin components), which doesn't collapse toward the
+   wrong answer when the true offset is near the +-pi wrap boundary the way a plain wrapped-scalar
+   average does.
+8. **`ModeStateMachine_setMode()` reentrancy race (CAN/watchdog mode-transition race)** -- entire
+   function body wrapped in a PRIMASK-save/restore critical section, closing a broader race than the
+   earlier `s_mode`-ordering fix addressed (a watchdog-triggered emergency stop could previously be
+   silently undone by a preempted-and-resumed CAN-triggered mode change).
+10. **Foreground test-and-clear of flash-request flags could lose a request** -- each flag is now
+    taken via an atomic (PRIMASK-protected) read-and-clear.
+11. **Config store lacked torn-write/semantic protection** -- `reserved0` repurposed as a CRC32 over
+    the payload fields (struct size unchanged), checked alongside magic/version on load; added
+    range/finite checks for `device_id`/`pole_pairs`/`flux_offset_rad`/`watchdog_timeout_ms` as
+    defense-in-depth. (`bus_under/overvoltage_threshold_v` and `current_limit_placeholder_mA`
+    deliberately NOT range-checked -- neither is read/enforced anywhere yet, nothing to validate
+    against.)
+12. **Watchdog timeout arithmetic could underflow/overflow** -- clamped to `[10,60000]` ms in both
+    `configureWatchdogTimer()` and `ModeStateMachine_setWatchdogTimeoutMs()`, independent of what any
+    caller (including the now-also-fixed ConfigStore path) validated.
+13. **Ignored HAL return values** -- `main.c`'s boot-time `HAL_ADCEx_InjectedStart`/
+    `HAL_TIM_Base_Start_IT(&htim1)` now route to `Error_Handler()`; `mode_state_machine.c`'s
+    `HAL_TIM_Base_Init`/`Start_IT(&htim2)` now set `ERROR_INITIALIZATION_ERROR`.
+14. **CAN TX error handling** -- `HAL_FDCAN_AddMessageToTxFifoQ()`'s return is now checked, setting
+    a new `CAN_ERROR_TX_FAULT` bit on failure. (RX-side length/DLC validation was independently
+    reviewed and found to already be reasonably thorough -- not the "incomplete" framing the
+    original finding implied. SDO-write value-range validation still has no reachable path to
+    protect, since no `s_param_table` entry is writable yet -- not scaffolded prematurely.)
+15. **Interrupt masking didn't preserve caller's PRIMASK** -- **this was a gap in code this same
+    role added earlier in this session**, not legacy code. `bus_voltage.c`'s `BusVoltage_read()` and
+    `mode_state_machine.c`'s `ModeStateMachine_setErrorBits()` both converted from bare
+    `__disable_irq()`/`__enable_irq()` to `__get_PRIMASK()`/`__set_PRIMASK()` save/restore; the new
+    critical sections added for findings 8 and 10 above used the correct pattern from the start.
+
+**Skipped, per Owner instruction to fix only what doesn't need Owner input or bench testing:**
+5. **Energized modes enterable before valid calibration** and 6. **control/calibration can use
+   stale/faulty encoder data ungated** -- both need a fault-philosophy decision (hard block vs. soft
+   warning vs. other), same category as the still-open bus over/undervoltage item above.
+9. **Flash erase can suspend the 10kHz loop ~22-24.47ms with no mode gate** -- confirmed broader
+   than originally scoped (host-triggerable at any time via `FUNC_FLASH`, not just calibration's own
+   save) -- the mode-gating policy itself (refuse/defer/queue) is a fault-philosophy decision.
+16's full architectural fix (bus-voltage onto an injected ADC channel, matching current-sense's
+   pattern) is a bigger CubeMX-touching change, also not attempted this pass -- the PRIMASK part of
+   16 (finding 15) IS fixed, reducing but not eliminating the underlying jitter source.
+
+**PIN REMAPPING: NONE.** Confirmed and stated explicitly for every one of the 10 fixes above (see
+decisions.md D-FW-2026-09-11-15's own per-finding "No pin touched" notes) -- no internal or external
+pin was remapped, reassigned, or newly driven by any of this pass's changes.
+
+`cmake --build --preset Debug` verified clean (zero warnings) after each fix, plus one final full
+from-scratch `rm -rf build && cmake --preset Debug && cmake --build --preset Debug` (46/46 objects)
+at the end of the pass.

@@ -177,6 +177,28 @@ int main(void)
   ConfigStore_init();
   FocController_init();
 
+  /* *** FIX (2026-09-11, independent verification finding #1, see docs/decisions.md) ***:
+   * MX_OPAMP1/2/3_Init() (CubeMX-generated, above) only ever called HAL_OPAMP_Init() -- confirmed
+   * by direct read of stm32g4xx_hal_opamp.c that OPAMP_CSR_OPAMPxEN (the actual amplifier enable
+   * bit) is set ONLY inside HAL_OPAMP_Start(), never HAL_OPAMP_Init(). Without this, all three
+   * current-sense PGA amplifiers were configured but never powered on -- ADC_CHANNEL_VOPAMP1/2/3
+   * would sample a disabled analog block. Placed here (USER CODE BEGIN 2), not inside the
+   * CubeMX-generated MX_OPAMPx_Init() functions, so a future CubeMX regeneration doesn't silently
+   * drop this. */
+  if (HAL_OPAMP_Start(&hopamp1) != HAL_OK) { Error_Handler(); }
+  if (HAL_OPAMP_Start(&hopamp2) != HAL_OK) { Error_Handler(); }
+  if (HAL_OPAMP_Start(&hopamp3) != HAL_OK) { Error_Handler(); }
+
+  /* *** FIX (2026-09-11, independent verification finding #4, see docs/decisions.md) ***: ADC1/2
+   * were never calibrated. RM0440's own ADC calibration section states "Calibration is preliminary
+   * to any ADC operation. It removes the offset error which may vary from chip to chip due to
+   * process or bandgap variation." Must run before the ADC is enabled (HAL_ADCEx_InjectedStart()/
+   * BusVoltage_read()'s HAL_ADC_Start() below, both of which set ADEN=1) -- RM0440: "Calibration
+   * can only be initiated when the ADC is disabled (ADEN = 0)." Both ADC1 and ADC2 are configured
+   * single-ended throughout this project (ADC_SINGLE_ENDED), so calibrated for that mode only. */
+  if (HAL_ADCEx_Calibration_Start(&hadc1, ADC_SINGLE_ENDED) != HAL_OK) { Error_Handler(); }
+  if (HAL_ADCEx_Calibration_Start(&hadc2, ADC_SINGLE_ENDED) != HAL_OK) { Error_Handler(); }
+
   /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** -- infrastructure
    * this control loop depends on that nothing in the codebase wired up yet:
    *
@@ -202,10 +224,15 @@ int main(void)
    * this block running could enable PWM before current-sense ADC data existed and before
    * FocController_tick() was wired to fire at all. Starting this infrastructure first closes that
    * window structurally, rather than relying on ModeStateMachine_setMode() always setting neutral
-   * duty first as the only mitigation. */
-  HAL_ADCEx_InjectedStart(&hadc1);
-  HAL_ADCEx_InjectedStart(&hadc2);
-  HAL_TIM_Base_Start_IT(&htim1);
+   * duty first as the only mitigation.
+   *
+   * *** FIX (2026-09-11, independent verification finding #13, see docs/decisions.md) ***: all
+   * three calls below now check their return value -- previously discarded. A silent failure here
+   * (e.g. HAL_BUSY/HAL_ERROR from a misconfigured injected group or timer) would have left
+   * current-sense and/or the entire 10kHz control loop non-functional with zero diagnostic trace. */
+  if (HAL_ADCEx_InjectedStart(&hadc1) != HAL_OK) { Error_Handler(); }
+  if (HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK) { Error_Handler(); }
+  if (HAL_TIM_Base_Start_IT(&htim1) != HAL_OK) { Error_Handler(); }
 
   s_device_id_param = ConfigStore_getData()->device_id;
   s_error_param = 0U;
@@ -383,7 +410,15 @@ static void MX_ADC1_Init(void)
   */
   sConfigInjected.InjectedChannel = ADC_CHANNEL_VOPAMP1;
   sConfigInjected.InjectedRank = ADC_INJECTED_RANK_1;
-  sConfigInjected.InjectedSamplingTime = ADC_SAMPLETIME_2CYCLES_5;
+  /* *** FIX (2026-09-11, independent verification finding #3, see docs/decisions.md) ***: was
+   * ADC_SAMPLETIME_2CYCLES_5 (62.5ns at this board's 40MHz ADC clock, PCLK2/4). STM32G431.pdf
+   * (DS12589 Rev 6) Table 74 "OPAMP characteristics": TS_OPAMP_VOUT ("ADC sampling time when
+   * reading the OPAMP output, OPAINTOEN=1") minimum is 200ns at VDDA>=2V -- 62.5ns violated this by
+   * more than 3x. 12.5 cycles = 312.5ns clears the minimum with margin while keeping conversion
+   * time low. (reference/BHL_Recoil/main.c uses the same 2.5-cycle setting at the same clock --
+   * this is not a deviation introduced here, it's inherited from BHL, which appears to have the
+   * identical datasheet-minimum violation.) */
+  sConfigInjected.InjectedSamplingTime = ADC_SAMPLETIME_12CYCLES_5;
   sConfigInjected.InjectedSingleDiff = ADC_SINGLE_ENDED;
   sConfigInjected.InjectedOffsetNumber = ADC_OFFSET_NONE;
   sConfigInjected.InjectedOffset = 0;
@@ -447,7 +482,10 @@ static void MX_ADC2_Init(void)
   */
   sConfigInjected.InjectedChannel = ADC_CHANNEL_VOPAMP2;
   sConfigInjected.InjectedRank = ADC_INJECTED_RANK_1;
-  sConfigInjected.InjectedSamplingTime = ADC_SAMPLETIME_2CYCLES_5;
+  /* *** FIX (2026-09-11, independent verification finding #3, see docs/decisions.md) *** -- same
+   * fix/rationale as ADC1's VOPAMP1 above; this InjectedSamplingTime value is also reused below for
+   * VOPAMP3_ADC2 (rank 2), which doesn't set it separately. */
+  sConfigInjected.InjectedSamplingTime = ADC_SAMPLETIME_12CYCLES_5;
   sConfigInjected.InjectedSingleDiff = ADC_SINGLE_ENDED;
   sConfigInjected.InjectedOffsetNumber = ADC_OFFSET_NONE;
   sConfigInjected.InjectedOffset = 0;
@@ -770,7 +808,27 @@ static void MX_TIM1_Init(void)
   {
     Error_Handler();
   }
-  sConfigOC.OCMode = TIM_OCMODE_TIMING;
+  /* *** FIX (2026-09-11, independent verification finding #2, see docs/decisions.md) ***: OCMode
+   * was TIM_OCMODE_TIMING ("Frozen", OC4M=0000). RM0440's own Output Compare mode description
+   * states Frozen mode's "comparison...has no effect on the outputs" and that oc4ref "keeps the
+   * state it had before entering the frozen state" -- i.e. oc4ref NEVER transitions on a CCR4
+   * compare match. Since TRGO is configured as TIM_TRGO_OC4REF (sMasterConfig above) and ADC1/2's
+   * injected conversions trigger on TRGO's RISING EDGE, a permanently-static oc4ref means the
+   * injected conversions driving current-sense (VOPAMP1/2/3) never trigger at all -- independent
+   * of, and in addition to, the OPAMP-not-started fix above.
+   * reference/BHL_Recoil/main.c's own CH4 configuration (lines ~614-634) never resets OCMode away
+   * from TIM_OCMODE_PWM1 (set once, reused for CH1-3 AND CH4) before configuring CH4 -- confirmed
+   * by direct read. docs/decisions.md D-2026-09-07-14's claim that this project's CH4 config
+   * "matches BHL's working values exactly" is INCORRECT for this specific field; this fix actually
+   * matches BHL's mode, not just its Pulse value. Changing OCMode to PWM1 does NOT reintroduce the
+   * PA11/FDCAN1_RX physical-pin conflict CH4 was chosen to avoid: CH4's channel-enable bit (CC4E)
+   * is never set anywhere in this codebase (no HAL_TIM_OC_Start()/HAL_TIM_PWM_Start() call exists
+   * for TIM_CHANNEL_4), and CC4E -- not OCMode -- is what gates whether a channel's compare-match
+   * behavior reaches its physical pin; oc4ref (the TRGO source) is generated by OCMode alone,
+   * independent of CC4E. No pin is added, remapped, or newly driven by this change. NEEDS BENCH
+   * CONFIRMATION (scope/logic-analyzer on TRGO, or the ADC injected-conversion-complete flag) once
+   * hardware exists -- flagged, not something this fix can self-verify without real silicon. */
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
   sConfigOC.Pulse = 3998;
   if (HAL_TIM_OC_ConfigChannel(&htim1, &sConfigOC, TIM_CHANNEL_4) != HAL_OK)
   {

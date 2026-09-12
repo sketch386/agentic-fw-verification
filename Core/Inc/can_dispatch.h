@@ -105,6 +105,12 @@ typedef enum {
  * behavior) AND an unrecognized FrameFunction value (BHL leaves this second case completely
  * silent -- this is a deliberate improvement over BHL, not parity). */
 
+/* *** NEW (2026-09-11, independent verification finding #14, see docs/decisions.md) ***: set when
+ * HAL_FDCAN_AddMessageToTxFifoQ() fails (TX FIFO full, or the peripheral in a bus-off/error state)
+ * -- previously that call's return value was discarded entirely, so a dropped response frame had
+ * zero diagnostic trace anywhere. */
+#define CAN_ERROR_TX_FAULT   (1U << 1)
+
 /* HAL-decoupled frame representation, mirrors BHL's own can.h CAN_Frame abstraction. */
 typedef struct {
   uint32_t id;

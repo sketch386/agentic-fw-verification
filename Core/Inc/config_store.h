@@ -46,7 +46,22 @@ extern "C" {
  * double-words) -- currently 40 bytes (5 double-words). Add to `reserved` (or grow it) to keep
  * this true if new fields are added; a static_assert-style check isn't used here to avoid
  * depending on a newer C standard feature than this project's C11 setting guarantees, but the
- * comment above should not be treated as optional. */
+ * comment above should not be treated as optional.
+ *
+ * *** FIX (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: the
+ * former `reserved0` padding field is now `crc32`, a CRC32 (IEEE 802.3 polynomial) computed over
+ * every field below it (device_id through current_limit_placeholder_mA), checked alongside
+ * magic/struct_version on load (see config_store.c's isConfigDataValid()). Previously the only
+ * validity check was magic+struct_version, which cannot detect a TORN WRITE: ConfigStore_save()
+ * erases the page (all bits -> 1) then programs 5 double-words sequentially in declaration order;
+ * a power loss after the first double-word (magic+struct_version) completes but before a later one
+ * (e.g. pole_pairs+flux_offset_rad) leaves magic/version reading as valid while pole_pairs reads
+ * back as 0xFFFFFFFF (4294967295) and flux_offset_rad as a NaN bit pattern -- both of which
+ * applyToSubsystems() applied directly with no check, corrupting theta_e's pole-pair scaling and
+ * propagating NaN through all downstream FOC math. A CRC over the whole payload catches this: a
+ * partially-programmed record (leftover 0xFFFFFFFF words) fails the CRC and falls back to
+ * defaults instead of being trusted. Struct size unchanged (still 40 bytes / 5 double-words) --
+ * this repurposes existing padding rather than growing the struct. */
 typedef struct {
   uint32_t magic;                          /* CONFIG_STORE_MAGIC if this is a valid saved config */
   uint32_t struct_version;                 /* CONFIG_STORE_VERSION */
@@ -58,7 +73,10 @@ typedef struct {
   float    flux_offset_rad;                /* calibration output, Motor Controls Engineer's to set */
   uint32_t current_limit_placeholder_mA;   /* CONSERVATIVE PLACEHOLDER ONLY, KGR-20260830-01 OPEN.
                                                NOT a final current-loop limit -- see motor_hal.h. */
-  uint32_t reserved0;                      /* padding to a multiple of 8 bytes; free for future use */
+  uint32_t crc32;                          /* IEEE 802.3 CRC32 over device_id..
+                                               current_limit_placeholder_mA -- see config_store.c's
+                                               isConfigDataValid(). Was `reserved0`; still occupies
+                                               the same 4 bytes, struct size unchanged. */
 } ConfigStore_Data;
 
 /* Loads from flash if a valid (magic+version match) record is found, else fills in conservative

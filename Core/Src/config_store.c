@@ -10,8 +10,71 @@
 #include "mode_state_machine.h"
 #include "motor_hal.h"
 #include <string.h>
+#include <stddef.h>
+#include <math.h>
 
 static ConfigStore_Data s_config;
+
+/* *** NEW (2026-09-11, independent verification finding #11, see docs/decisions.md and
+ * config_store.h's doc comment on ConfigStore_Data.crc32) ***: standard IEEE 802.3 CRC32,
+ * bit-by-bit (no lookup table -- this struct's covered payload is only 36 bytes, and this runs at
+ * most once per ConfigStore_save()/load, not a hot path, so a table isn't worth the extra static
+ * RAM/flash). */
+static uint32_t crc32_compute(const void *data, size_t len) {
+  const uint8_t *bytes = (const uint8_t *)data;
+  uint32_t crc = 0xFFFFFFFFUL;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= bytes[i];
+    for (int bit = 0; bit < 8; bit++) {
+      crc = (crc & 1U) ? ((crc >> 1) ^ 0xEDB88320UL) : (crc >> 1);
+    }
+  }
+  return ~crc;
+}
+
+/* CRC covers device_id through current_limit_placeholder_mA -- everything after
+ * magic/struct_version (already a separate first-line check in isConfigDataValid()) and before
+ * crc32 itself (the field being computed). */
+static uint32_t computeConfigCrc(const ConfigStore_Data *cfg) {
+  const uint8_t *start = (const uint8_t *)&cfg->device_id;
+  const uint8_t *end = (const uint8_t *)&cfg->crc32;
+  return crc32_compute(start, (size_t)(end - start));
+}
+
+/* *** NEW (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: replaces
+ * loadOrDefault()'s old magic-and-version-only check. The CRC catches a torn write (see
+ * config_store.h's doc comment for the exact failure mode this closes); the semantic/range checks
+ * below are defense-in-depth beyond the CRC, for a record that was written intact (CRC matches)
+ * but would still be physically nonsensical to apply -- ranges chosen from each field's own
+ * documented convention (device_id: DEVICE_CAN_ID [1,63], config_store.h's own comment;
+ * watchdog_timeout_ms: see the matching clamp in mode_state_machine.c's configureWatchdogTimer(),
+ * same range, independent verification finding #12; pole_pairs: no real motor needs anywhere near
+ * 100 pole pairs, generous upper bound; flux_offset_rad: must be finite, NaN/Inf would propagate
+ * through all downstream FOC math). bus_under/overvoltage_threshold_v and
+ * current_limit_placeholder_mA are NOT range-checked here -- neither is read/enforced anywhere in
+ * this codebase yet (see their own field comments), so there is no unsafe consequence to validate
+ * against yet; adding a check here would just be inventing a threshold with nothing behind it. */
+static uint8_t isConfigDataValid(const ConfigStore_Data *cfg) {
+  if (cfg->magic != CONFIG_STORE_MAGIC || cfg->struct_version != CONFIG_STORE_VERSION) {
+    return 0U;
+  }
+  if (cfg->crc32 != computeConfigCrc(cfg)) {
+    return 0U;
+  }
+  if (cfg->device_id < 1U || cfg->device_id > 63U) {
+    return 0U;
+  }
+  if (cfg->pole_pairs < 1U || cfg->pole_pairs > 100U) {
+    return 0U;
+  }
+  if (!isfinite(cfg->flux_offset_rad)) {
+    return 0U;
+  }
+  if (cfg->watchdog_timeout_ms < 10U || cfg->watchdog_timeout_ms > 60000U) {
+    return 0U;
+  }
+  return 1U;
+}
 
 static void applyDefaults(ConfigStore_Data *cfg) {
   memset(cfg, 0, sizeof(*cfg));
@@ -44,7 +107,11 @@ static void applyDefaults(ConfigStore_Data *cfg) {
                                                      codebase currently reads/enforces this field --
                                                      it exists so the field is named and flagged
                                                      before any control loop needs it. */
-  cfg->reserved0 = 0U;
+  /* crc32 deliberately left at 0 here -- applyDefaults() populates the in-RAM config directly,
+   * never through the flash-validity path isConfigDataValid() gates, so no CRC needs to be valid
+   * for these defaults to be trusted. ConfigStore_save() computes and fills in the real CRC before
+   * ever writing this struct to flash. */
+  cfg->crc32 = 0U;
 }
 
 static void applyToSubsystems(const ConfigStore_Data *cfg) {
@@ -60,7 +127,11 @@ static void applyToSubsystems(const ConfigStore_Data *cfg) {
 
 static void loadOrDefault(ConfigStore_Data *cfg) {
   const ConfigStore_Data *flash_ptr = (const ConfigStore_Data *)CONFIG_STORE_FLASH_ADDRESS;
-  if (flash_ptr->magic == CONFIG_STORE_MAGIC && flash_ptr->struct_version == CONFIG_STORE_VERSION) {
+  /* *** FIX (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: was
+   * `flash_ptr->magic == CONFIG_STORE_MAGIC && flash_ptr->struct_version == CONFIG_STORE_VERSION`
+   * -- see isConfigDataValid()'s own doc comment for why magic+version alone cannot detect a torn
+   * write, and what the CRC32 + semantic-range checks add. */
+  if (isConfigDataValid(flash_ptr)) {
     *cfg = *flash_ptr;
   } else {
     applyDefaults(cfg);
@@ -95,6 +166,10 @@ void ConfigStore_setFluxOffsetRad(float flux_offset_rad) {
 HAL_StatusTypeDef ConfigStore_save(void) {
   s_config.magic = CONFIG_STORE_MAGIC;
   s_config.struct_version = CONFIG_STORE_VERSION;
+  /* *** NEW (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: compute
+   * and fill in the CRC over the current in-RAM config BEFORE it gets written to flash below --
+   * isConfigDataValid() checks this on every future load. */
+  s_config.crc32 = computeConfigCrc(&s_config);
 
   HAL_StatusTypeDef status = HAL_FLASH_Unlock();
   if (status != HAL_OK) {
