@@ -9,12 +9,47 @@
 #define AS5600_I2C_TIMEOUT_MS   10U
 #define AS5600_TWO_PI           6.28318530717958647692f
 
+/* *** NEW (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: DWT
+ * cycle-counter-derived microsecond timebase, replacing HAL_GetTick() (1ms) for
+ * raw_angle_tick_us -- see that field's doc comment in as5600.h for why. DWT (Data Watchpoint and
+ * Trace) is a standard Cortex-M4 debug/profiling block present on every STM32G431, enabled purely
+ * in software (CoreDebug->DEMCR / DWT->CTRL registers) -- no CubeMX, pin, or peripheral
+ * configuration involved. Kept local to this file (its only consumer) rather than exposed as a
+ * general MotorHAL API, to avoid a motor_hal.c <-> as5600.c circular dependency (motor_hal.c
+ * already calls into as5600.c). Enabled once, lazily, on the first AS5600_init() call -- this
+ * driver's own init entry point, called once at boot from MotorHAL_init(). Wraps every ~26.8s at
+ * this MCU's 160MHz core clock; harmless for this use (only ever differenced against a recent
+ * previous sample a few hundred us to ~1ms old -- unsigned subtraction is correct modulo 2^32
+ * regardless of wrap period, same reasoning already applied to the old millisecond timestamp's
+ * ~49.7-day wrap). */
+static uint8_t s_dwt_started = 0U;
+
+static void startDwtCycleCounter(void) {
+  if (s_dwt_started) {
+    return;
+  }
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0U;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  s_dwt_started = 1U;
+}
+
+static uint32_t getMicros(void) {
+  /* SystemCoreClock is in Hz; this driver only ever needs the DIVISOR for a Hz->MHz conversion,
+   * and SystemCoreClock is always a whole multiple of 1,000,000 on this MCU's supported clock
+   * configurations (160MHz per main.c's SystemClock_Config()), so integer division here is exact,
+   * not a truncating approximation. */
+  return DWT->CYCCNT / (SystemCoreClock / 1000000U);
+}
+
 HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c) {
+  startDwtCycleCounter();
+
   dev->hi2c = hi2c;
   dev->raw_angle = 0;
   dev->status = 0;
   dev->fault = 1;   /* fault until the first successful AS5600_update() */
-  dev->raw_angle_tick_ms = 0;
+  dev->raw_angle_tick_us = 0;
 
   /* Quick address-only transaction -- confirms the device ACKs on the bus before relying on it.
    * Not a substitute for AS5600_update()'s magnet-detected (MD) check. */
@@ -31,25 +66,42 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
     dev->fault = 1;
     return status;
   }
-  dev->raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;
-  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md and this field's own doc
-   * comment in as5600.h) ***: stamped HERE, immediately after raw_angle above, not left to the
-   * caller to stamp after this whole function returns -- the STATUS read below adds ~400-500us
-   * before that would happen, during which raw_angle is already fresh but a return-time-only
-   * timestamp would still read stale. */
-  dev->raw_angle_tick_ms = HAL_GetTick();
+  uint16_t raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;
+  /* *** FIX (2026-09-11, code-review finding; see docs/decisions.md) ***: captured immediately
+   * after the RAW_ANGLE read succeeds, not left to the caller to stamp after this whole function
+   * returns -- the STATUS read below adds ~400-500us before that would happen, during which the
+   * angle is already fresh but a return-time-only timestamp would still read stale. Now stored in
+   * a local, not written to `dev` yet -- see the atomic-commit block at the end of this function
+   * (independent verification finding SW-004). */
+  uint32_t raw_angle_tick_us = getMicros();
 
   /* See this function's doc comment in as5600.h for the HAL_OK return contract this depends on --
    * a STATUS-read failure below does NOT make this function return non-HAL_OK (angle already
-   * fresh from the RAW_ANGLE read above); only dev->fault/dev->status go stale this call. */
+   * fresh from the RAW_ANGLE read above); only fault goes stale this call, and status keeps its
+   * previous value (kept local below, not read back from `dev` under a race -- see the commit
+   * block). */
+  uint8_t status_byte = dev->status;
+  uint8_t fault;
   status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_STATUS,
                              I2C_MEMADD_SIZE_8BIT, buf, 1, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {
-    dev->fault = 1;
-    return HAL_OK;
+    fault = 1U;
+  } else {
+    status_byte = buf[0];
+    fault = (status_byte & AS5600_STATUS_MD_BIT) ? 0U : 1U;
   }
-  dev->status = buf[0];
-  dev->fault = (dev->status & AS5600_STATUS_MD_BIT) ? 0U : 1U;
+
+  /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***:
+   * commit the whole sample (angle, timestamp, status, fault) together, inside one short PRIMASK
+   * critical section -- see as5600.h's struct-level doc comment for the coherence problem this
+   * closes. Bounded: 4 plain register/RAM writes, no I2C or loop inside the section. */
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  dev->raw_angle = raw_angle;
+  dev->raw_angle_tick_us = raw_angle_tick_us;
+  dev->status = status_byte;
+  dev->fault = fault;
+  __set_PRIMASK(primask);
 
   return HAL_OK;
 }

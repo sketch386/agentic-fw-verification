@@ -74,7 +74,19 @@ typedef struct {
  * NVIC priority than FDCAN1) for the better part of a millisecond, every time it fired. See
  * MotorHAL_pollEncoder() below for the fix. This numeric derivation is this role's own read of
  * main.c's real I2C1 Timing value, not copied from anywhere -- flagged compiled-but-unverified on
- * real hardware, same as everything else in this pass. */
+ * real hardware, same as everything else in this pass.
+ *
+ * *** FIX (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: v_bus
+ * is likewise now a zero-order hold on the last value MotorHAL_serviceBusVoltage() latched (see
+ * that function and bus_voltage.c's BusVoltage_read()/BusVoltage_service() split), not a value
+ * freshly read here. BusVoltage_read() previously performed the ADC Start/PollForConversion/
+ * GetValue/Stop transaction inline: safe from a data-race standpoint (PRIMASK-protected), but that
+ * same critical section masks SysTick, so HAL_GetTick() could not advance while inside it --
+ * meaning HAL_ADC_PollForConversion's 10ms timeout ceiling could never actually resolve if a
+ * conversion never completed. A fault-only worst case, but one that would have hung the whole
+ * system with interrupts globally masked at 10kHz. Splitting the transaction out to a
+ * main-loop-only service call (mirroring MotorHAL_pollEncoder()'s own existing pattern) removes
+ * this ISR-context timeout entirely. */
 void MotorHAL_getFeedback(MotorHAL_Feedback *out);
 
 /* *** NEW (2026-09-10, Motor Controls Engineer) ***: performs the actual AS5600 I2C transaction
@@ -99,19 +111,20 @@ void MotorHAL_pollEncoder(void);
  * equals this same raw mechanical angle during the calibration sweep -- see foc_controller.c. */
 float MotorHAL_getMechanicalAngleRad(void);
 
-/* *** NEW (2026-09-11, Motor Controls Engineer -- code-review fix, see docs/decisions.md) ***:
- * millisecond timestamp (HAL_GetTick()) captured at the end of the most recent successful
- * MotorHAL_pollEncoder() call, i.e. exactly when the mechanical-angle sample now returned by
- * MotorHAL_getMechanicalAngleRad() was actually captured. Needed by foc_controller.c's decimated
- * position/velocity loop to divide its finite-difference position delta by the REAL elapsed time
- * between encoder samples, instead of assuming a fixed nominal decimation-period dt that does not
- * match this board's actual ~1-1.1kHz main-loop-bound encoder refresh rate (see
- * FOC_POSITION_LOOP_DECIM's own caveat in foc_controller.h) -- that mismatch produced near-zero
- * velocity readings on stale samples and ~2x-too-high readings on late-fresh samples. Millisecond
- * (not microsecond) resolution deliberately -- consistent with the rest of this codebase's existing
- * use of HAL_GetTick()/HAL_Delay() for main-loop-rate timing, and sufficient given the ~1ms
- * real sample-to-sample interval this loop actually runs at. */
-uint32_t MotorHAL_getEncoderSampleTimestampMs(void);
+/* *** FIX (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: was
+ * millisecond-resolution (HAL_GetTick()); now microsecond-resolution (DWT cycle counter, see
+ * as5600.c) captured at the moment (inside AS5600_update()) the mechanical-angle sample now
+ * returned by MotorHAL_getMechanicalAngleRad() was actually read off the bus. Needed by
+ * foc_controller.c's decimated position/velocity loop to divide its finite-difference position
+ * delta by the REAL elapsed time between encoder samples, instead of assuming a fixed nominal
+ * decimation-period dt that does not match this board's actual ~1-1.1kHz main-loop-bound encoder
+ * refresh rate (see FOC_POSITION_LOOP_DECIM's own caveat in foc_controller.h). Millisecond
+ * resolution was found to be too coarse relative to that real ~800-900us-1ms sample interval:
+ * consecutive samples routinely landed on the same millisecond tick, producing a spurious dt=0
+ * more often than the underlying sample rate alone would suggest (the existing dt_s>1e-6f guard in
+ * PositionController_update() tolerated this by holding the last velocity estimate, but the root
+ * cause -- timestamp quantization coarser than the sample interval -- is now fixed directly). */
+uint32_t MotorHAL_getEncoderSampleTimestampUs(void);
 
 /* *** NEW (2026-09-12, independent verification finding #3/#4, see docs/decisions.md) ***: true
  * unless the most recent AS5600_update() either failed its I2C transaction or read the
@@ -123,6 +136,37 @@ uint32_t MotorHAL_getEncoderSampleTimestampMs(void);
  * signal (see MotorHAL_pollEncoder(), which already reports the same condition via
  * ERROR_ENCODER_FAULT). */
 uint8_t MotorHAL_isEncoderHealthy(void);
+
+/* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
+ * mechanical angle, health, and sample timestamp together, from one snapshot of the underlying
+ * encoder sample, inside one short critical section -- for any caller (FocController_tick(),
+ * runCalibrationSequence()) that needs more than one of these fields and must not risk observing
+ * them from two different polls if a fresh MotorHAL_pollEncoder() sample lands between two
+ * separate accessor calls. Prefer this over calling MotorHAL_getMechanicalAngleRad()/
+ * MotorHAL_isEncoderHealthy()/MotorHAL_getEncoderSampleTimestampUs() individually when more than
+ * one of the three is needed together. */
+void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_us);
+
+/* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: true
+ * only once MotorHAL_calibrateCurrentOffsets() has actually run THIS boot session -- distinct from
+ * ConfigStore_isCalibrationValid() (config_store.h), which reflects a PERSISTED rotor/flux
+ * calibration from any prior session. current_sense.c's adc_reading_offset[] is RAM-only and reset
+ * to zero by CurrentSense_init() every boot (see current_sense.c) -- a persisted
+ * calibration_valid=1 from a previous session says nothing about whether THIS boot's current-sense
+ * zero-offset has been established, so mode_state_machine.c's readiness gate checks both signals,
+ * not just one. Reset to false in MotorHAL_init(); set true at the end of
+ * MotorHAL_calibrateCurrentOffsets(). */
+uint8_t MotorHAL_areCurrentOffsetsValid(void);
+
+/* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: runs
+ * the actual bus-voltage ADC Start/PollForConversion/GetValue/Stop transaction (bus_voltage.c's
+ * BusVoltage_service()) and latches the result for MotorHAL_getFeedback()'s v_bus field to read.
+ * Blocking, bounded by a single 12-bit regular-group conversion (a few ADC clock cycles, not
+ * PollForConversion's 10ms timeout ceiling) -- call ONLY from the main loop or a main-loop-context
+ * blocking routine (runCalibrationSequence()), matching MotorHAL_pollEncoder()'s own contract.
+ * NEVER call from the TIM1 10kHz ISR -- see MotorHAL_getFeedback()'s doc comment for why
+ * BusVoltage_read() itself no longer performs this transaction directly. */
+void MotorHAL_serviceBusVoltage(void);
 
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the
@@ -152,17 +196,36 @@ void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
  * Firmware Engineer confirmation of the CKD-at-reset assumption; a bench oscilloscope check, since
  * the value is Moderate-High confidence, not bench-validated; and `BreakState = TIM_BREAK_DISABLE`,
  * a separate still-open fault-philosophy question, untouched by the dead-time fix). DO NOT
- * energize the gate driver with this code until those items are satisfied. */
-void MotorHAL_enablePWM(void);
+ * energize the gate driver with this code until those items are satisfied.
+ *
+ * *** FIX (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***: now
+ * returns HAL_StatusTypeDef -- previously void, with none of its 6 HAL_TIM_PWM_Start/
+ * HAL_TIMEx_PWMN_Start return values checked, so a partial failure (one channel starts, another
+ * doesn't) was indistinguishable from full success to every caller. On any failure, this function
+ * calls MotorHAL_disablePWM() internally before returning, so a partial-start never survives as
+ * the live state -- callers see either "fully enabled" (HAL_OK) or "fully disabled" (error),
+ * never a partially-energized in-between. mode_state_machine.c's callers check this return and
+ * force MODE_IDLE + ERROR_POWERSTAGE_ERROR on failure rather than committing to the just-requested
+ * energized mode. */
+HAL_StatusTypeDef MotorHAL_enablePWM(void);
 
 /* Stops TIM1's PWM channels (HAL_TIM_PWM_Stop + HAL_TIMEx_PWMN_Stop for CH1/2/3). Safe state:
  * gate driver inputs return to their Stop-state (OCIdleState/OCNIdleState = RESET, per main.c's
- * MX_TIM1_Init sConfigOC), i.e. all 6 lines low. */
-void MotorHAL_disablePWM(void);
+ * MX_TIM1_Init sConfigOC), i.e. all 6 lines low.
+ *
+ * *** FIX (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***: now
+ * returns HAL_StatusTypeDef for the same reason as MotorHAL_enablePWM() above -- all 6 HAL Stop
+ * calls' return values are checked. Unlike enablePWM(), a Stop failure has no further fallback
+ * action to take here (this IS the fallback path); it is still surfaced to the caller so a stuck
+ * channel isn't silently reported as successfully disabled. */
+HAL_StatusTypeDef MotorHAL_disablePWM(void);
 
 /* Runs CurrentSense_calibrateOffset() (blocking, ~100ms). Caller MUST ensure the motor is
  * de-energized (PWM disabled or duty held at the zero-current point) before calling -- not
- * enforced here, matches current_sense.h's own documented precondition. */
+ * enforced here, matches current_sense.h's own documented precondition.
+ *
+ * *** FIX (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: also
+ * marks MotorHAL_areCurrentOffsetsValid() true on completion -- see that function's doc comment. */
 void MotorHAL_calibrateCurrentOffsets(void);
 
 /* Motor-profile / calibration inputs the Motor Controls Engineer's code should set once known --

@@ -67,14 +67,26 @@ HAL_StatusTypeDef CANDispatch_init(FDCAN_HandleTypeDef *hfdcan, uint16_t device_
   filter_config.FilterID1    = 0;
   filter_config.FilterID2    = 0;
 
-  HAL_StatusTypeDef status = HAL_OK;
-  status |= HAL_FDCAN_ConfigFilter(hfdcan, &filter_config);
-  status |= HAL_FDCAN_Start(hfdcan);
-  status |= HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
+  /* *** FIX (2026-09-12, independent verification finding SW-010, see docs/decisions.md) ***: was
+   * `status |= ...` accumulation across all 3 calls unconditionally -- every call ran regardless of
+   * an earlier failure (e.g. HAL_FDCAN_Start() and ActivateNotification() would still be attempted
+   * even if ConfigFilter() itself failed), and OR-ing distinct HAL_StatusTypeDef enum values
+   * together can numerically alias one error code as another (e.g. HAL_ERROR(0x01) |
+   * HAL_BUSY(0x02) == 0x03, the same numeric value as HAL_TIMEOUT). Now sequential with an early
+   * return on the first failure, matching this codebase's established convention elsewhere
+   * (main.c's own init-then-check-then-stop pattern). */
+  HAL_StatusTypeDef status = HAL_FDCAN_ConfigFilter(hfdcan, &filter_config);
+  if (status != HAL_OK) {
+    return status;
+  }
+  status = HAL_FDCAN_Start(hfdcan);
+  if (status != HAL_OK) {
+    return status;
+  }
   /* NOTE: this does not set the FDCAN1 NVIC interrupt priority -- that's done in
    * stm32g4xx_hal_msp.c's HAL_FDCAN_MspInit (preempt priority 5, placeholder pending
    * coordination with the Motor Controls Engineer's TIM1 ISR priority, per D-2026-09-07-18). */
-  return status;
+  return HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
 }
 
 void CANDispatch_registerParamTable(const CANDispatch_ParamEntry *table, uint16_t count) {
@@ -84,6 +96,16 @@ void CANDispatch_registerParamTable(const CANDispatch_ParamEntry *table, uint16_
 
 uint32_t CANDispatch_getErrorFlags(void) {
   return s_error_flags;
+}
+
+/* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***:
+ * exposes the same CAN_ERROR_RX_FAULT bit every internal malformed-frame path already sets, for
+ * main.c's HAL_FDCAN_RxFifo0Callback() to report a frame this project's fixed CAN protocol
+ * (Standard ID, Classic CAN, per CLAUDE.md) doesn't accept -- see that callback's own comment. Kept
+ * as a dedicated setter rather than exposing s_error_flags directly, matching this module's
+ * existing encapsulation (CANDispatch_getErrorFlags() is read-only). */
+void CANDispatch_reportRxFormatFault(void) {
+  s_error_flags |= CAN_ERROR_RX_FAULT;
 }
 
 /* ---------------------------------------------------------------------------------------------

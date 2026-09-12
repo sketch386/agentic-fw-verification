@@ -220,7 +220,17 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * this function -- see that fix's full rationale below at the other MotorHAL_enablePWM()
        * call site (the closed-loop-mode group), which applies identically here. */
       s_mode = mode;
-      MotorHAL_enablePWM();
+      /* *** NEW (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***:
+       * MotorHAL_enablePWM() now reports partial/total failure instead of being unconditionally
+       * trusted -- on failure (already forced fully back off internally by MotorHAL_enablePWM()
+       * itself), fall back to MODE_IDLE and report ERROR_POWERSTAGE_ERROR (existing, previously-
+       * unused bit) rather than leaving s_mode/FocController_notifyCalibrationRequested() acting as
+       * though calibration's energized precondition was actually met. */
+      if (MotorHAL_enablePWM() != HAL_OK) {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+        goto critical_section_exit;
+      }
       FocController_notifyCalibrationRequested();
       break;
 
@@ -241,7 +251,15 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
         /* the only allowed state transitions into this group, matches BHL exactly */
         MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
         s_mode = mode;
-        MotorHAL_enablePWM();
+        /* *** NEW (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***:
+         * MODE_DAMPING is this codebase's safe fallback target -- MotorHAL_enablePWM() forces every
+         * channel back off internally on any failure, so the physical result of a failed enable
+         * here is still "no drive," matching this mode's intent. s_mode is deliberately left at
+         * MODE_DAMPING (not reverted to MODE_IDLE) rather than fighting the transition that got us
+         * here (e.g. a watchdog timeout); the error bit still surfaces the underlying fault. */
+        if (MotorHAL_enablePWM() != HAL_OK) {
+          ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+        }
       } else {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
@@ -263,12 +281,16 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * left at its uncalibrated 0.0 default, current-sense offsets left at their all-zero init
        * value) and no check that the encoder is even present -- theta_e would then be a wrong
        * commutation angle from the first tick, and CurrentController_update() would drive real
-       * phase voltages through it. Two preconditions checked here, both already-existing signals
-       * (no new invented threshold, per finding #4's "do not invent arbitrary thresholds"):
+       * phase voltages through it. Three preconditions checked here (a third,
+       * MotorHAL_areCurrentOffsetsValid(), added 2026-09-12 by independent verification finding
+       * SW-001 -- see that check's own comment below), all already-existing signals (no new
+       * invented threshold, per finding #4's "do not invent arbitrary thresholds"):
        * ConfigStore_isCalibrationValid() (true only once runCalibrationSequence() has completed
        * successfully and persisted a flux_offset/pole_pairs pair -- see config_store.h/.c and
-       * foc_controller.c) and MotorHAL_isEncoderHealthy() (mirrors s5600.c's own fault flag: last
-       * I2C transaction failed OR magnet not detected). MODE_CALIBRATION itself is NOT gated here
+       * foc_controller.c), MotorHAL_isEncoderHealthy() (mirrors s5600.c's own fault flag: last
+       * I2C transaction failed OR magnet not detected), and MotorHAL_areCurrentOffsetsValid() (true
+       * only once MotorHAL_calibrateCurrentOffsets() has run THIS boot -- see motor_hal.h).
+       * MODE_CALIBRATION itself is NOT gated here
        * (see its own case above) -- calibration is how calibration_valid is ESTABLISHED in the
        * first place, so gating entry into it on itself would make it impossible to ever calibrate;
        * runCalibrationSequence() has its own internal encoder-health checks instead (see
@@ -281,7 +303,20 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
         ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
         goto critical_section_exit;
       }
-      if (!ConfigStore_isCalibrationValid() || !MotorHAL_isEncoderHealthy()) {
+      /* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***:
+       * added MotorHAL_areCurrentOffsetsValid() to this gate, alongside the two preconditions
+       * already checked here. ConfigStore_isCalibrationValid() reflects a PERSISTED rotor/flux
+       * calibration from any prior session -- it says nothing about whether THIS boot's
+       * current-sense zero-offset (current_sense.c's adc_reading_offset[], RAM-only, reset to zero
+       * every boot by CurrentSense_init()) has actually been established. Without this check, a
+       * unit that calibrated once, was saved, and was then power-cycled could enter
+       * MODE_CURRENT/TORQUE/VELOCITY/POSITION immediately on the new boot with the current
+       * controller's measured currents still carrying the full uncalibrated zero-current ADC bias
+       * -- CurrentController_update() would then act on a corrupted current measurement from its
+       * very first tick. Not a new threshold: reuses the existing MotorHAL_calibrateCurrentOffsets()
+       * completion signal (see MotorHAL_areCurrentOffsetsValid()'s doc comment, motor_hal.h). */
+      if (!ConfigStore_isCalibrationValid() || !MotorHAL_isEncoderHealthy()
+          || !MotorHAL_areCurrentOffsetsValid()) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);
         goto critical_section_exit;
@@ -309,7 +344,16 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
          * end-of-function `s_mode = mode` write is left in place (harmless no-op here, still needed
          * by the MODE_DISABLED/MODE_IDLE/MODE_DEBUG cases below, which don't touch PWM at all). */
         s_mode = mode;
-        MotorHAL_enablePWM();
+        /* *** NEW (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***:
+         * check the new return value -- on failure (already forced fully back off internally by
+         * MotorHAL_enablePWM() itself), fall back to MODE_IDLE and report ERROR_POWERSTAGE_ERROR
+         * (existing, previously-unused bit) instead of leaving s_mode at the just-requested
+         * energized mode while no PWM is actually live. */
+        if (MotorHAL_enablePWM() != HAL_OK) {
+          s_mode = MODE_IDLE;
+          ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+          goto critical_section_exit;
+        }
       }
       break;
 

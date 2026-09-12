@@ -246,7 +246,15 @@ int main(void)
   s_param_table[9].addr  = (void *)FocController_getVelocityMeasuredPtr();
   s_param_table[10].addr = (void *)FocController_getPositionMeasuredPtr();
 
-  CANDispatch_init(&hfdcan1, (uint16_t)s_device_id_param);
+  /* *** FIX (2026-09-12, independent verification finding SW-010, see docs/decisions.md) ***: was
+   * unchecked -- every other init call in this block (HAL_OPAMP_Start, HAL_ADCEx_Calibration_Start,
+   * HAL_ADCEx_InjectedStart, HAL_TIM_Base_Start_IT above) already routes a failure to
+   * Error_Handler(); this call was the one exception. A failure here (e.g.
+   * HAL_FDCAN_ActivateNotification() not actually arming the RX-new-message interrupt) would have
+   * left the application running with CAN reception silently non-functional -- no NMT/SDO/PDO frame
+   * would ever be dispatched, and the only visible symptom would eventually be a generic watchdog
+   * timeout, not attributable to this specific cause. */
+  if (CANDispatch_init(&hfdcan1, (uint16_t)s_device_id_param) != HAL_OK) { Error_Handler(); }
   CANDispatch_registerParamTable(s_param_table,
       sizeof(s_param_table) / sizeof(s_param_table[0]));
 
@@ -278,7 +286,15 @@ int main(void)
      * Engineer's own 10kHz control loop should call MotorHAL_getFeedback() directly for anything
      * timing-critical rather than relying on this main-loop-rate snapshot. As of 2026-09-10 this
      * call itself no longer touches I2C (see motor_hal.h) -- MotorHAL_pollEncoder() below is what
-     * refreshes the encoder sample this snapshot's (and the ISR's) theta_e is derived from. */
+     * refreshes the encoder sample this snapshot's (and the ISR's) theta_e is derived from. As of
+     * 2026-09-12 (SW-003) this call also no longer touches the bus-voltage ADC directly --
+     * MotorHAL_serviceBusVoltage(), called just above, is what refreshes v_bus. */
+    /* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***:
+     * services the actual bus-voltage ADC transaction (previously performed inline by
+     * BusVoltage_read(), including from ISR context -- see that function's doc comment for why it
+     * moved here). Main-loop-only, mirrors MotorHAL_pollEncoder()'s own existing convention below.
+     * Placed before MotorHAL_getFeedback() so this snapshot's v_bus is freshly latched. */
+    MotorHAL_serviceBusVoltage();
     MotorHAL_getFeedback(&s_feedback);
 
     /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** */
@@ -1009,6 +1025,24 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
   if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, rx_frame.data) != HAL_OK) {
     return;
   }
+
+  /* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***: this
+   * project's CAN protocol is fixed as Standard ID, Classic CAN (CLAUDE.md) -- reject anything else
+   * before it ever reaches CANDispatch_handleRxFrame()'s FrameFunction/DeviceID decoding, which
+   * assumes a Standard 11-bit Identifier and a Classic-CAN Data frame's 0-8 byte payload. Previously
+   * an Extended-ID frame, a Remote frame (no payload, but rx_frame.data would hold whatever stale
+   * bytes were in that buffer), or a CAN-FD/BRS frame (up to 64 bytes, only the first 8 of which
+   * HAL_FDCAN_GetRxMessage() would have copied into this 8-byte rx_frame.data) could all reach the
+   * dispatcher and be decoded as if they were ordinary Standard/Classic frames -- reported, not
+   * silently dropped, via the same CAN_ERROR_RX_FAULT bit every other malformed-frame path already
+   * sets (see CANDispatch_reportRxFormatFault()). No partial state change: this returns before
+   * CANDispatch_handleRxFrame() touches anything. */
+  if (rx_header.IdType != FDCAN_STANDARD_ID || rx_header.RxFrameType != FDCAN_DATA_FRAME
+      || rx_header.FDFormat != FDCAN_CLASSIC_CAN) {
+    CANDispatch_reportRxFormatFault();
+    return;
+  }
+
   rx_frame.id = rx_header.Identifier;
   switch (rx_header.DataLength) {
     case FDCAN_DLC_BYTES_0: rx_frame.size = 0; break;

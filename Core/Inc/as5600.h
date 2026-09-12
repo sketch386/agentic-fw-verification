@@ -62,16 +62,22 @@ typedef struct {
   uint16_t raw_angle;   /* [0, 4095], 12-bit RAW_ANGLE register */
   uint8_t  status;      /* raw STATUS register byte (MD/ML/MH in bits [5:3]) */
   uint8_t  fault;       /* nonzero if last I2C transaction failed OR magnet not detected */
-  /* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: HAL_GetTick() timestamp
-   * captured INSIDE AS5600_update(), immediately after raw_angle above is written (i.e. right after
-   * the RAW_ANGLE I2C read succeeds) -- deliberately NOT left to the caller to stamp after
-   * AS5600_update() fully returns. AS5600_update() does a second I2C transaction (STATUS read)
-   * after raw_angle is already fresh, adding ~400-500us before the function returns; a caller
-   * timestamping only on return would see a torn (angle-already-fresh, timestamp-still-stale) state
-   * for that whole window on every single poll -- motor_hal.c's dt-based velocity calculation
-   * (D-FW-2026-09-11-03/-07/-08) depends on this timestamp accurately reflecting exactly when
-   * raw_angle changed, not some later point. */
-  uint32_t raw_angle_tick_ms;
+  /* *** FIX (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: was
+   * HAL_GetTick() (1ms resolution) -- this board's real achievable poll interval (~800-900us,
+   * I2C1-transaction-bound, see motor_hal.h) is close enough to that resolution that consecutive
+   * samples routinely land on the same millisecond tick, producing a spurious dt=0 on the
+   * position/velocity loop more often than the sample rate alone would suggest. Now a DWT
+   * cycle-counter-derived microsecond count (MotorHAL_getMicros(), motor_hal.c) -- a standard,
+   * always-present Cortex-M4 debug-block counter, no CubeMX/pin/peripheral change. */
+  uint32_t raw_angle_tick_us;
+  /* *** FIX (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: was
+   * captured immediately after raw_angle was written, with status/fault written afterward by a
+   * SEPARATE ~400-500us-later I2C transaction -- a reader (the 10kHz ISR, or the readiness gate)
+   * calling raw_angle/timestamp accessors and dev->fault as two separate reads could see fields
+   * from two different polls. AS5600_update() now computes all four fields into locals and commits
+   * them to this struct together, inside one short PRIMASK critical section -- see AS5600_update()'s
+   * own doc comment below. Use MotorHAL_getEncoderSnapshot() (motor_hal.h) for a coherent read of
+   * all of angle/health/timestamp together from the caller's side too. */
 } AS5600_HandleTypeDef;
 
 /* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
@@ -110,7 +116,15 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
  * MotorHAL_pollEncoder() to skip stamping its sample timestamp even on calls where the angle had
  * actually been refreshed by the first (RAW_ANGLE) transaction -- silently reintroducing the same
  * class of dt-corruption bug D-FW-2026-09-11-07 finding 1 fixed, just via the second I2C
- * transaction instead of no transaction at all. */
+ * transaction instead of no transaction at all.
+ *
+ * *** FIX (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: on the
+ * success path (RAW_ANGLE read OK), raw_angle/raw_angle_tick_us/status/fault are all computed into
+ * local variables first and committed to `dev` together inside one short PRIMASK critical section,
+ * so a preempting reader (the TIM1 ISR, or main-loop code) never observes a mix of this poll's
+ * angle/timestamp with a PREVIOUS poll's status/fault (or vice versa). The RAW_ANGLE-read-fails
+ * early-return path is unchanged (only dev->fault is set; angle/timestamp/status are left at
+ * whatever they were, matching this function's existing contract above). */
 HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev);
 
 /* Mechanical angle in radians, [0, 2*pi), derived from the last AS5600_update() raw_angle. Does

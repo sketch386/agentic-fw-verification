@@ -187,6 +187,17 @@ void CANDispatch_serviceFlashRequest(void);
  */
 uint32_t CANDispatch_getErrorFlags(void);
 
+/* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***: sets
+ * CAN_ERROR_RX_FAULT (the same bit every internal malformed-frame path already sets) for a frame
+ * this module never even saw the payload of -- call from main.c's HAL_FDCAN_RxFifo0Callback()
+ * when the raw HAL RX header fails this project's fixed CAN protocol (Standard ID, Classic CAN,
+ * per CLAUDE.md): non-Standard ID, a Remote frame, or CAN-FD/BRS format. Those header fields live
+ * in FDCAN_RxHeaderTypeDef (HAL), not CANDispatch_Frame, so this module cannot check them itself
+ * without changing CANDispatch_Frame's shape -- reporting via this dedicated setter avoids that
+ * while still routing the fault through the same sticky counter CANDispatch_getErrorFlags()
+ * already exposes. */
+void CANDispatch_reportRxFormatFault(void);
+
 /* --- Hooks the rest of the firmware must implement (weak stubs provided in can_dispatch.c so
  * this module links standalone before those subsystems exist). Strong overrides now live in
  * mode_state_machine.c (mode change + watchdog kick) and config_store.c (flash store/load). --- */

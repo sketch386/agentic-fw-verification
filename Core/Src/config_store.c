@@ -50,10 +50,13 @@ static uint32_t computeConfigCrc(const ConfigStore_Data *cfg) {
  * watchdog_timeout_ms: see the matching clamp in mode_state_machine.c's configureWatchdogTimer(),
  * same range, independent verification finding #12; pole_pairs: no real motor needs anywhere near
  * 100 pole pairs, generous upper bound; flux_offset_rad: must be finite, NaN/Inf would propagate
- * through all downstream FOC math). bus_under/overvoltage_threshold_v and
- * current_limit_placeholder_mA are NOT range-checked here -- neither is read/enforced anywhere in
- * this codebase yet (see their own field comments), so there is no unsafe consequence to validate
- * against yet; adding a check here would just be inventing a threshold with nothing behind it. */
+ * through all downstream FOC math). bus_under/overvoltage_threshold_v are NOT range-checked here --
+ * neither is read/enforced anywhere in this codebase yet (see their own field comments), so there
+ * is no unsafe consequence to validate against yet; adding a check here would just be inventing a
+ * threshold with nothing behind it. current_limit_placeholder_mA now DOES get a structural
+ * (non-physical) sanity bound below -- independent verification finding SW-011, see
+ * docs/decisions.md -- since FocController_init() does read/enforce it (unlike the two voltage
+ * thresholds above). */
 static uint8_t isConfigDataValid(const ConfigStore_Data *cfg) {
   if (cfg->magic != CONFIG_STORE_MAGIC || cfg->struct_version != CONFIG_STORE_VERSION) {
     return 0U;
@@ -74,6 +77,20 @@ static uint8_t isConfigDataValid(const ConfigStore_Data *cfg) {
     return 0U;
   }
   if (cfg->calibration_valid > 1U) {
+    return 0U;
+  }
+  /* *** NEW (2026-09-12, independent verification finding SW-011, see docs/decisions.md) ***:
+   * current_limit_placeholder_mA IS live (FocController_init() reads it into s_cc.i_limit, the
+   * current controller's actual enforced limit -- see that function), unlike
+   * bus_under/overvoltage_threshold_v above, so unlike those two it does need a structural
+   * validity check: a corrupted/torn value here would silently become the real current-loop limit.
+   * This is NOT a proposed physical current rating (KGR-20260830-01 is still open -- see
+   * docs/hardware_validation_issues.md) -- 0 would silently zero the current loop's limit for the
+   * whole session (a safe-direction failure, but still corruption, not an intentional "no torque"
+   * state), and 100000 (100A) is an order of magnitude past this board's ~10-15A EXPERIMENTAL
+   * estimate (decisions.md D-2026-09-07-04), chosen purely as a sanity ceiling no plausible
+   * corruption-free value would ever reach, not a real rating. */
+  if (cfg->current_limit_placeholder_mA == 0U || cfg->current_limit_placeholder_mA > 100000U) {
     return 0U;
   }
   return 1U;

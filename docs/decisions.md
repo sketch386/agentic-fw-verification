@@ -4089,3 +4089,85 @@ purpose, not new design or an invented value.
 
 **PIN REMAPPING: NONE.** Pure bitmask constant change in two header files; no GPIO/AF/pin dimension
 touched.
+
+## D-FW-2026-09-12-03 — Third independent verification pass (14-item Owner checklist, SW-001..SW-014), fixing 10 confirmed-unresolved software defects; SW-008 deferred at Owner's explicit direction
+
+**Scope:** formal, Owner-supplied review tracing main.c's execution order through startup, main
+loop, ISR/callback chain, mode transitions, calibration, encoder acquisition, CAN handling,
+watchdog, and flash persistence, against 14 candidate findings (SW-001..SW-014) with recommended
+directions to independently verify (not assume correct) and compare against before implementing.
+Full evidence, per-issue disposition, severity, confidence, and verification notes: see
+`docs/software_issues.md`. Hardware-dependent items spun out to `docs/hardware_validation_issues.md`
+(both new files, per this pass's required workflow).
+
+**Fixed this pass** (see `docs/software_issues.md` for full evidence per item):
+1. **SW-001** — per-boot current-offset readiness: added `MotorHAL_areCurrentOffsetsValid()`
+   (RAM-only, session-scoped), added to the readiness gate alongside the existing
+   `ConfigStore_isCalibrationValid()`/`MotorHAL_isEncoderHealthy()` checks.
+2. **SW-002** — continuous encoder fault response: `FocController_tick()` now suppresses
+   commutated output (neutral duty) for all 7 closed-loop/override modes when the encoder snapshot
+   is unhealthy, instead of only checking health at mode-entry time.
+3. **SW-003** — bus-voltage polling moved out of the TIM1 ISR: `BusVoltage_read()`/`_service()`
+   split, ISR now does a cached read only; the blocking ADC transaction moved to the main loop.
+4. **SW-004** — encoder sample coherence: `AS5600_update()` now commits raw_angle/timestamp/
+   status/fault together under one critical section; new `MotorHAL_getEncoderSnapshot()`.
+5. **SW-005** — encoder timestamp resolution: DWT cycle-counter microsecond timebase replacing
+   `HAL_GetTick()` milliseconds, closing a dt=0 quantization artifact.
+6. **SW-006** — flash operation during calibration: explicit `MotorHAL_disablePWM()` before
+   `ConfigStore_save()`'s ~22-24.5ms flash stall in `runCalibrationSequence()`.
+7. **SW-009** — PWM HAL return values: `MotorHAL_enablePWM()`/`disablePWM()` now return
+   `HAL_StatusTypeDef`; callers fall back to MODE_IDLE + `ERROR_POWERSTAGE_ERROR` on failure.
+8. **SW-010** — CAN init handling: `CANDispatch_init()` now sequential with early-return; `main.c`
+   checks the return and calls `Error_Handler()`, matching this file's own convention.
+9. **SW-011** — current-limit structural validation: `current_limit_placeholder_mA` now rejects 0
+   or >100A (a sanity ceiling, not a proposed rating — see hardware log HW-001).
+10. **SW-012** — calibration-result quality (partial): exact-degeneracy, stuck-encoder-liveness,
+    and NaN/Inf checks added to the circular-mean flux-offset result; a real numeric coherence
+    threshold logged as HW-003 (needs bench noise data).
+11. **SW-013** — CAN receive validation: reject non-Standard-ID/non-Data-frame/non-Classic-CAN
+    frames in `HAL_FDCAN_RxFifo0Callback()` before they reach the dispatcher.
+
+**Confirmed but already fixed:** SW-014's bit-collision concern was already fixed earlier this
+session (commit `940d3ab`, D-FW-2026-09-12-02); re-verified, no further action.
+
+**Partially valid, no code change:** SW-007 (calibration-valid RAM flag after a failed save) —
+investigated and found the current behavior correct for the running session, self-healing via the
+existing CRC32 check on the next boot; see `docs/software_issues.md` for the full reasoning.
+
+**Confirmed, blocked by an unresolved engineering decision:** SW-008 (blocking-fault precedence).
+Real and matches `reference/BHL_Recoil/motor_controller.c`'s own `MotorController_setMode()`
+exactly (verified by direct read) — not a regression. Implementing the stated invariant ("a
+blocking fault takes precedence over every ordinary mode request") requires deciding which error
+bits block and what clears them, a fault-response-philosophy decision this project's CLAUDE.md
+says not to invent unilaterally. **Raised directly with the user during this pass; the user chose
+to defer** (options offered: implement a minimal version now, defer again, or specify a narrower
+rule — "defer again" was selected). A ready-to-implement minimal design is documented in
+`mode_state_machine.h`'s `ModeStateMachine_clearError()` doc comment for whenever this is
+authorized.
+
+**Testing:** `tests/test_pure_logic.c` (new) — host-executable characterization tests (MSVC
+`cl.exe`, no host gcc available in this environment) for the pure-logic rules touched this pass:
+watchdog timeout clamp bounds, the new current-limit structural bound, the SW-001 readiness-gate
+boolean combination, the SW-012 circular-mean degeneracy/NaN checks, and wraparound-safe unsigned
+dt subtraction (covers both the old millisecond and new microsecond timebases' shared math). 26/26
+pass, zero MSVC warnings under `/W4`. These are characterization tests of the extracted algorithmic
+rules, not integration tests of the linked firmware object code (not feasible in this environment
+without an ARM emulator) — explicitly not claimed as more than that.
+
+**Build:** `cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug` --
+zero warnings, zero errors, link succeeds.
+
+**Confidence:** High on SW-003/006/009/010 (direct, unambiguous evidence of the described defect
+and a mechanical fix). Moderate-High on SW-001/002/004/013 (correct given stated design intent).
+Moderate on SW-005/012 (real improvements; SW-012's numeric-threshold sub-item explicitly deferred
+to hardware). High on SW-008's "this is genuinely a deferred decision, not a mechanical gap" and
+SW-007's "no change needed" judgment calls, both reasoned through explicitly above and in
+`docs/software_issues.md` rather than asserted.
+
+**PIN REMAPPING SUMMARY (per the Owner's explicit ALL-CAPS instruction): NONE OF THE FIXES IN THIS
+ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY, AND NO CubeMX-GENERATED
+FILE OR .ioc SETTING WAS TOUCHED.** SW-005's DWT cycle counter is a software-only Cortex-M4
+debug-block feature (no pin/peripheral dimension). All other fixes are pure software logic
+(state flags, critical sections, return-value checks, validation bounds) confined to
+hand-written `Core/Src`/`Core/Inc` files, edited only inside pre-existing `USER CODE` markers in
+`main.c`.

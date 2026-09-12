@@ -34,14 +34,27 @@ extern "C" {
 
 void BusVoltage_init(ADC_HandleTypeDef *hadc1);
 
-/* Blocking single-shot regular-channel conversion. At ADC_SAMPLETIME_2CYCLES_5 / 40MHz ADC clock
- * (ADC_CLOCK_SYNC_PCLK_DIV4 off the 160MHz PCLK1, per main.c), this completes in well under 1us --
- * safe to call synchronously from a 10kHz-rate caller without materially affecting loop timing,
- * but NOT bench-verified. Runs independently of ADC1's injected group (current sense) -- regular
- * and injected conversions are separate state machines on the same ADC per RM0440. Returns 0.0f
- * (not a valid reading) if hadc1 was never registered via BusVoltage_init() or the conversion
- * times out. */
+/* *** FIX (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: this
+ * function used to perform the ADC Start/PollForConversion/GetValue/Stop transaction itself, on
+ * whatever context called it -- including the 10kHz TIM1 ISR (via MotorHAL_getFeedback()). That
+ * transaction was already PRIMASK-protected (safe from a data-race standpoint), but the same
+ * critical section masks SysTick, so HAL_ADC_PollForConversion's HAL_GetTick()-based 10ms timeout
+ * could never actually elapse if a conversion never completed -- a fault-only worst case, but one
+ * that would hang the whole system with interrupts globally masked at 10kHz. The transaction itself
+ * now lives in BusVoltage_service() (below), called ONLY from the main loop; this function is now a
+ * fast, ISR-safe cached read of whatever BusVoltage_service() last latched -- a single aligned
+ * `float` load, no HAL calls, safe to call from anywhere including the TIM1 ISR. Returns 0.0f if
+ * BusVoltage_service() has never successfully run (matches the old "not a valid reading yet"
+ * behavior). */
 float BusVoltage_read(void);
+
+/* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: the
+ * actual blocking ADC Start/PollForConversion/GetValue/Stop transaction (same internals as the old
+ * BusVoltage_read(), including its existing PRIMASK critical section) -- call ONLY from the main
+ * loop or a main-loop-context blocking routine (foc_controller.c's calibration sequence), NEVER
+ * from the TIM1 10kHz ISR. Latches its result for BusVoltage_read() to return. Mirrors
+ * MotorHAL_pollEncoder()'s existing main-loop-only convention. */
+void BusVoltage_service(void);
 
 /* TODO (OPEN, decisions.md D-2026-09-10-03 / docs/open_gaps.md): no over/undervoltage threshold
  * check or fault response is implemented anywhere in this module. Do NOT invent threshold values

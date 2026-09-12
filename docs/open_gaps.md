@@ -1030,18 +1030,21 @@ at the end of the pass.
   decision (unlike items 1-3 above), not a mechanical gap-closure. Needs Owner input: should any
   error bits be "blocking" (refuse ordinary mode changes until explicitly cleared), and if so which
   ones, and what clears them?
-- **Bus-voltage read inside the 10kHz ISR with a software ADC Start/Poll/Stop sequence**
-  (`bus_voltage.c`'s `BusVoltage_read()`, called every tick via `MotorHAL_getFeedback()`): bounded to
-  ~1us in the fault-free case (already PRIMASK-protected, D-FW-2026-09-11-11/-15), but
-  `HAL_ADC_PollForConversion`'s 10ms timeout is a real (if fault-only) worst case with interrupts
-  globally masked at 10kHz. The clean fix -- move V_BUS onto an ADC1 injected channel, matching
-  current_sense.c's already-reentrant-safe, no-critical-section-needed pattern -- is a CubeMX
-  ADC-channel-grouping change (not a pin/GPIO change) bigger than this pass's bench-test-free scope;
-  same category as finding 16's still-open architectural fix from last pass, now the top item under
-  "real-time ISR content."
-- **Current-offset calibration results are accepted unconditionally** -- no plausibility check against
-  the gain chain's own documented nominal zero-current bias. Not fixed: any numeric acceptance band
-  would be an invented threshold with no bench data behind it.
+- ~~**Bus-voltage read inside the 10kHz ISR...**~~ **RESOLVED 2026-09-12, see decisions.md
+  D-FW-2026-09-12-03 (SW-003) / docs/software_issues.md.** The transaction was moved to a
+  main-loop-only `BusVoltage_service()`; the ISR now only reads a cached value. No CubeMX
+  ADC-channel-grouping change needed after all -- the fix didn't require moving V_BUS onto the
+  injected group, just moving WHEN the existing regular-group transaction runs.
+- ~~**Current-offset calibration results are accepted unconditionally**...~~ **PARTIALLY RESOLVED
+  2026-09-12, see decisions.md D-FW-2026-09-12-03 (SW-012) / docs/software_issues.md.**
+  Exact-degeneracy, stuck-encoder, and NaN/Inf checks added (no threshold invented). A real
+  numeric plausibility/coherence threshold against the gain chain's nominal bias is still open --
+  logged as HW-003 in the new `docs/hardware_validation_issues.md`, needs bench noise data.
+- **NEW top open item (2026-09-12): Mode-transition/fault precedence, formalized as SW-008.** Same
+  substance as the "Mode-transition/fault precedence" item above (still unresolved, still needs
+  Owner input) -- raised directly with the user during the 2026-09-12 pass; the user explicitly
+  chose to defer again rather than authorize a minimal version. A ready-to-implement design is now
+  documented in `mode_state_machine.h`'s `ModeStateMachine_clearError()` doc comment.
 
 **PIN REMAPPING: NONE.** Confirmed for all 4 fixes above (decisions.md D-FW-2026-09-12-01's own
 per-item "No pin touched" notes) -- item 1 changes an I2C wire-protocol address, not a pin; items 2-4
@@ -1061,3 +1064,32 @@ item here. **PIN REMAPPING: NONE.**
 
 Clean reconfigure + full rebuild (`cmake --preset Debug` then
 `cmake --build --preset Debug --clean-first`) verified: 46/46 objects, zero warnings, zero errors.
+
+## NEW (2026-09-12): Third independent verification pass (14-item Owner checklist SW-001..SW-014) -- 10 confirmed defects fixed (partial on 1), 1 already-fixed, 1 no-change-needed, 1 blocked-by-decision -- see decisions.md D-FW-2026-09-12-03
+
+Full per-issue evidence, disposition, and verification now lives in two new dedicated logs rather
+than this file's own inline format: **`docs/software_issues.md`** (SW-001..SW-014, all confirmed
+software defects, dispositions, files changed) and **`docs/hardware_validation_issues.md`**
+(HW-001..HW-007, everything needing real hardware -- final current rating, bus over/undervoltage
+thresholds, calibration coherence threshold, phase order, dead-time, PC13 pin domain, DWT-under-
+real-debug-probe). Future passes should update those two logs by issue ID rather than adding new
+prose sections here.
+
+**RESOLVED this pass:** SW-001 (per-boot current-offset readiness), SW-002 (continuous encoder
+fault response in the tick), SW-003 (bus-voltage ISR polling, see above), SW-004 (encoder sample
+coherence), SW-005 (encoder timestamp resolution, DWT microseconds), SW-006 (flash-during-
+calibration PWM ordering), SW-009 (PWM enable/disable return values), SW-010 (CAN init sequencing),
+SW-011 (current-limit structural validation), SW-012 partial (calibration-result degeneracy
+checks, see above).
+
+**STILL OPEN:** SW-008 (blocking-fault precedence -- see the top item above), bus
+over/undervoltage response (D-2026-09-10-03, unchanged), HW-001 through HW-007 in the new
+hardware-validation log.
+
+**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-03's own
+summary) -- all pure software logic in hand-written `Core/Src`/`Core/Inc` files, plus edits
+confined to pre-existing `USER CODE` markers in `main.c`. No `.ioc`/CubeMX-generated file touched.
+
+Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --preset Debug`)
+verified: zero warnings, zero errors. New host-executable characterization tests
+(`tests/test_pure_logic.c`, MSVC `cl.exe`): 26/26 pass.

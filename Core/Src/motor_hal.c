@@ -18,7 +18,7 @@ static CurrentSense s_current_sense;
 /* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
  * qualified `volatile` -- written from the main loop (MotorHAL_pollEncoder()) and read every 10kHz
  * tick from the TIM1 ISR (MotorHAL_getFeedback()'s theta_e computation via AS5600_getAngleRad(),
- * and MotorHAL_getEncoderSampleTimestampMs()'s direct field read below). This was flagged as a
+ * and MotorHAL_getEncoderSampleTimestampUs()'s direct field read below). This was flagged as a
  * known remaining gap when s_pole_pairs/s_flux_offset_rad were fixed the same way just below
  * (D-FW-2026-09-11-12 finding 13) specifically because closing it requires updating every
  * AS5600_*() function signature to accept a `volatile`-qualified pointer too (done in
@@ -47,39 +47,55 @@ static volatile AS5600_HandleTypeDef s_encoder;
 static volatile uint32_t s_pole_pairs = 14U;
 static volatile float s_flux_offset_rad = 0.f;   /* uncalibrated default */
 
+/* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***:
+ * RAM-only, reset every boot -- see MotorHAL_areCurrentOffsetsValid()'s doc comment in motor_hal.h. */
+static uint8_t s_current_offsets_valid = 0U;
+
 void MotorHAL_init(ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2,
                     TIM_HandleTypeDef *htim1, I2C_HandleTypeDef *hi2c1) {
   s_htim1 = htim1;
+  s_current_offsets_valid = 0U;
   CurrentSense_init(&s_current_sense, hadc1, hadc2);
   BusVoltage_init(hadc1);
   AS5600_init(&s_encoder, hi2c1);
 }
 
-void MotorHAL_enablePWM(void) {
+HAL_StatusTypeDef MotorHAL_enablePWM(void) {
   if (!s_htim1) {
-    return;
+    return HAL_ERROR;
   }
   /* See motor_hal.h's MotorHAL_enablePWM doc comment: TIM1's DeadTime=0/BreakState=DISABLE is an
    * unreviewed power-stage assumption, flagged there for Motor Controls Engineer / Owner review,
    * not fixed here. */
-  HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_1);
-  HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_1);
-  HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_2);
-  HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_2);
-  HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_3);
-  HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_3);
+  HAL_StatusTypeDef status = HAL_OK;
+  if (HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_1) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_1) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_2) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_2) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIM_PWM_Start(s_htim1, TIM_CHANNEL_3) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Start(s_htim1, TIM_CHANNEL_3) != HAL_OK) { status = HAL_ERROR; }
+
+  /* *** NEW (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***: on
+   * any partial failure above, force every channel back off rather than leaving whichever channels
+   * DID start live while the caller believes the whole enable attempt failed. */
+  if (status != HAL_OK) {
+    (void)MotorHAL_disablePWM();
+    return status;
+  }
+  return HAL_OK;
 }
 
-void MotorHAL_disablePWM(void) {
+HAL_StatusTypeDef MotorHAL_disablePWM(void) {
   if (!s_htim1) {
-    return;
+    return HAL_ERROR;
   }
-  HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_1);
-  HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_1);
-  HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_2);
-  HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_2);
-  HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_3);
-  HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_3);
+  HAL_StatusTypeDef status = HAL_OK;
+  if (HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_1) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_1) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_2) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_2) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIM_PWM_Stop(s_htim1, TIM_CHANNEL_3) != HAL_OK) { status = HAL_ERROR; }
+  if (HAL_TIMEx_PWMN_Stop(s_htim1, TIM_CHANNEL_3) != HAL_OK) { status = HAL_ERROR; }
 
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: force TIM1's counter
    * (CR1.CEN) back on immediately after the 6 Stop calls above. stm32g4xx_hal_tim.h's
@@ -99,6 +115,8 @@ void MotorHAL_disablePWM(void) {
    * outputs stay forced off regardless of the counter running -- this only keeps the ISR/ADC-sync
    * alive, it does not re-energize anything. */
   __HAL_TIM_ENABLE(s_htim1);
+
+  return status;
 }
 
 static float clamp01(float x) {
@@ -128,6 +146,13 @@ void MotorHAL_setPhaseDuty(float duty_a, float duty_b, float duty_c) {
 
 void MotorHAL_calibrateCurrentOffsets(void) {
   CurrentSense_calibrateOffset(&s_current_sense);
+  /* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: see
+   * MotorHAL_areCurrentOffsetsValid()'s doc comment in motor_hal.h. */
+  s_current_offsets_valid = 1U;
+}
+
+uint8_t MotorHAL_areCurrentOffsetsValid(void) {
+  return s_current_offsets_valid;
 }
 
 void MotorHAL_setPolePairs(uint32_t pole_pairs) {
@@ -164,6 +189,10 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
   out->i_b = s_current_sense.i_b_measured;
   out->i_c = s_current_sense.i_c_measured;
 
+  /* *** FIX (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: was
+   * BusVoltage_read() performing the ADC transaction inline (including from this ISR-context
+   * caller); now a fast, ISR-safe cached read -- see MotorHAL_serviceBusVoltage() and
+   * bus_voltage.c. */
   out->v_bus = BusVoltage_read();
 
   /* No AS5600_update() call here -- see motor_hal.h's *** ISR-SAFETY EDIT *** doc comment on this
@@ -175,14 +204,14 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 
 void MotorHAL_pollEncoder(void) {
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: no longer stamps its own
-   * timestamp here after AS5600_update() returns -- as5600.c now captures dev->raw_angle_tick_ms
+   * timestamp here after AS5600_update() returns -- as5600.c now captures dev->raw_angle_tick_us
    * itself, immediately after raw_angle is written (right after the RAW_ANGLE I2C read succeeds),
-   * closing a ~400-500us window where this function's old post-return HAL_GetTick() stamp lagged
-   * behind the angle actually becoming fresh (see as5600.h's raw_angle_tick_ms doc comment for the
-   * full rationale). MotorHAL_getEncoderSampleTimestampMs() now reads that field directly. The
-   * previous HAL_OK-gating done here is also now redundant, not just moved: as5600.c only ever
-   * writes raw_angle_tick_ms on the same success path that writes raw_angle itself, so "no new
-   * timestamp" and "no new angle" are already the same condition at the source. */
+   * closing a window where this function's old post-return timestamp lagged behind the angle
+   * actually becoming fresh (see as5600.h's raw_angle_tick_us doc comment for the full rationale).
+   * MotorHAL_getEncoderSampleTimestampUs() now reads that field directly. The previous HAL_OK-gating
+   * done here is also now redundant, not just moved: as5600.c only ever writes raw_angle_tick_us on
+   * the same success path that writes raw_angle itself, so "no new timestamp" and "no new angle"
+   * are already the same condition at the source. */
   AS5600_update(&s_encoder);
 
   /* *** NEW (2026-09-11, code-review finding, see docs/decisions.md) ***: passively report an
@@ -207,9 +236,38 @@ uint8_t MotorHAL_isEncoderHealthy(void) {
   return s_encoder.fault ? 0U : 1U;
 }
 
-uint32_t MotorHAL_getEncoderSampleTimestampMs(void) {
-  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: reads
-   * s_encoder.raw_angle_tick_ms directly (captured inside as5600.c at the moment raw_angle itself
-   * was written) instead of a separately-stamped local copy -- see MotorHAL_pollEncoder(). */
-  return s_encoder.raw_angle_tick_ms;
+uint32_t MotorHAL_getEncoderSampleTimestampUs(void) {
+  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md; renamed ms->us 2026-09-12,
+   * independent verification finding SW-005) ***: reads s_encoder.raw_angle_tick_us directly
+   * (captured inside as5600.c at the moment raw_angle itself was written) instead of a
+   * separately-stamped local copy -- see MotorHAL_pollEncoder(). */
+  return s_encoder.raw_angle_tick_us;
+}
+
+void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_us) {
+  /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
+   * all three fields from `s_encoder` together, inside one short PRIMASK critical section, so a
+   * caller needing more than one of them never mixes fields from two different
+   * MotorHAL_pollEncoder() polls -- see as5600.c's matching atomic-commit fix in AS5600_update().
+   * Bounded: 3 plain field reads, no I2C or loop inside the section. */
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint16_t raw_angle = s_encoder.raw_angle;
+  uint8_t fault = s_encoder.fault;
+  uint32_t tick = s_encoder.raw_angle_tick_us;
+  __set_PRIMASK(primask);
+
+  if (mech_angle_rad) {
+    *mech_angle_rad = ((float)raw_angle / 4096.f) * MOTOR_HAL_TWO_PI;
+  }
+  if (healthy) {
+    *healthy = fault ? 0U : 1U;
+  }
+  if (tick_us) {
+    *tick_us = tick;
+  }
+}
+
+void MotorHAL_serviceBusVoltage(void) {
+  BusVoltage_service();
 }

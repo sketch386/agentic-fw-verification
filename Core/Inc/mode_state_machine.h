@@ -121,13 +121,34 @@ void ModeStateMachine_setMode(MSM_Mode mode);
  * spinning closed loop would itself be a discontinuity) -- NOT used to gate
  * ConfigStore_save()/ConfigStore_load() themselves, which have their own internal callers with
  * their own already-reviewed safety reasoning (e.g. runCalibrationSequence()'s end-of-sequence
- * save, called with duty already neutral, PWM about to be disabled by the immediately-following
- * ModeStateMachine_setMode(MODE_IDLE)). */
+ * save, called with duty already neutral AND PWM explicitly disabled just before the save --
+ * independent verification finding SW-006 -- rather than relying on neutral-duty-while-still-
+ * enabled the way this comment previously described). */
 uint8_t ModeStateMachine_isEnergized(void);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);
 void ModeStateMachine_setErrorBits(uint32_t bits);
+
+/* *** NOTE (2026-09-12, independent verification finding SW-008, see docs/decisions.md) ***:
+ * clears the ENTIRE error word -- there is currently no per-bit clear, and no ordinary mode
+ * transition calls this function (confirmed by direct read of every ModeStateMachine_setMode()
+ * case). This means a "blocking fault" concept -- e.g. requiring ERROR_WATCHDOG_TIMEOUT to be
+ * explicitly cleared before a closed-loop mode can be re-entered -- does NOT exist today: a
+ * watchdog timeout forces MODE_DAMPING and sets this bit, but an ordinary subsequent CAN
+ * mode-change request can immediately re-enter a closed-loop mode with the bit still set (verified
+ * against reference/BHL_Recoil/motor_controller.c -- BHL's own MotorController_setMode() has the
+ * identical behavior, so this is not a regression introduced by this codebase). Implementing the
+ * invariant "a blocking fault takes precedence over every ordinary mode request" would require
+ * deciding WHICH bits block and how they get cleared -- a fault-response-philosophy decision this
+ * project's CLAUDE.md explicitly says not to invent unilaterally (same category as the still-open
+ * bus over/undervoltage response, D-2026-09-10-03). Raised with the Owner directly during this
+ * pass; deferred at their explicit direction (see docs/software_issues.md SW-008). Ready-to-implement
+ * minimal design if/when authorized: a `s_blocking_fault` bitset (candidate contents:
+ * ERROR_WATCHDOG_TIMEOUT | ERROR_INITIALIZATION_ERROR) checked at the top of the closed-loop/
+ * override case in ModeStateMachine_setMode(), cleared only by a new explicit CAN command calling
+ * this function (or a new bit-scoped clear) -- not by this function's current whole-word clear,
+ * since that's presently uncalled from anywhere reachable over CAN. */
 void ModeStateMachine_clearError(void);
 
 /* --- Watchdog config --- */
