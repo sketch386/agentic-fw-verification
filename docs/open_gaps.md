@@ -893,3 +893,19 @@ mirrored copy correctly kept its history. See the knowledge library's decisions.
 D-KB-2026-09-11-06 for the full finding. No further action needed on the hook itself; noting this
 so the append-in-place-for-resolutions convention (already followed everywhere else on this page)
 gets a clean track record here too.
+
+## RESOLVED (2026-09-11): `s_encoder` (`AS5600_HandleTypeDef`) volatile-qualification gap -- the one remaining item from the `/code-review xhigh` series
+Per Owner request, closed the single known gap left open across the whole `/code-review xhigh`
+series (first flagged under the "13 findings deferred" entry's finding 13, restated in every
+resolution entry since). See decisions.md D-FW-2026-09-11-14 for full detail: `motor_hal.c`'s
+`s_encoder` is now `volatile` (it's shared between the main loop and the 10kHz TIM1 ISR, same
+pattern as `s_pole_pairs`/`s_flux_offset_rad`), and all 4 `AS5600_*()` function signatures in
+`as5600.h`/`.c` were updated to accept `volatile`-qualified pointers to match -- passing a
+`volatile` object's address to a plain-pointer-typed function silently discards the qualifier,
+which would have defeated the whole fix. Confirmed via grep that `motor_hal.c` is the only caller
+of any `AS5600_*()` function -- a fully contained, 4-signature change. `cmake --build --preset Debug`
+verified clean (zero warnings), confirming no call site was missed.
+
+**The entire `/code-review xhigh` multi-agent sweep -- all 15 ranked findings, the 3
+previously-undetailed extras, and this volatile-qualification gap -- is now fully closed with no
+known remaining items.**

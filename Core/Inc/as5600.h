@@ -66,9 +66,23 @@ typedef struct {
   uint32_t raw_angle_tick_ms;
 } AS5600_HandleTypeDef;
 
+/* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
+ * all 4 functions below now take a `volatile AS5600_HandleTypeDef *` (or `const volatile` for the
+ * read-only accessors), not a plain pointer. motor_hal.c's `s_encoder` -- the only instance of this
+ * struct in the codebase -- is written from the main loop (MotorHAL_pollEncoder()) and read every
+ * 10kHz tick from the TIM1 ISR (MotorHAL_getFeedback()'s theta_e computation), the same
+ * ISR/main-loop sharing pattern that motivated marking motor_hal.c's s_pole_pairs/s_flux_offset_rad
+ * `volatile` (D-FW-2026-09-11-12 finding 13) -- `s_encoder` itself was flagged there as a known
+ * remaining gap specifically because closing it requires this signature change across every
+ * function that touches the struct, not just the variable declaration. Passing a `volatile`
+ * object's address to a function expecting a plain (non-volatile) pointer discards the qualifier --
+ * accepted silently by some toolchains but not a defined-safe operation, and defeats the entire
+ * purpose of marking the object volatile in the first place, since the compiler is then free to
+ * assume it doesn't change out from under a call through that non-volatile-typed pointer. */
+
 /* Sanity-checks the device responds (HAL_I2C_IsDeviceReady) and zeroes the handle. Does NOT read
  * STATUS/RAW_ANGLE yet -- call AS5600_update() at least once before trusting the handle's data. */
-HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c);
+HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c);
 
 /* Reads RAW_ANGLE (2 bytes) and STATUS (1 byte) over I2C1. Blocking, HAL_MAX_DELAY-bounded by a
  * short local timeout -- NOT designed to be called from the 10kHz current-loop ISR (I2C at
@@ -89,14 +103,14 @@ HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c
  * actually been refreshed by the first (RAW_ANGLE) transaction -- silently reintroducing the same
  * class of dt-corruption bug D-FW-2026-09-11-07 finding 1 fixed, just via the second I2C
  * transaction instead of no transaction at all. */
-HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev);
+HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev);
 
 /* Mechanical angle in radians, [0, 2*pi), derived from the last AS5600_update() raw_angle. Does
  * NOT apply any pole-pair scaling or flux-angle offset -- that conversion to an electrical
  * (commutation) angle is explicitly out of scope for this driver, see motor_hal.h/.c. */
-float AS5600_getAngleRad(const AS5600_HandleTypeDef *dev);
+float AS5600_getAngleRad(const volatile AS5600_HandleTypeDef *dev);
 
-uint8_t AS5600_isMagnetDetected(const AS5600_HandleTypeDef *dev);
+uint8_t AS5600_isMagnetDetected(const volatile AS5600_HandleTypeDef *dev);
 
 #ifdef __cplusplus
 }

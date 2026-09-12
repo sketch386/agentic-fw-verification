@@ -3545,3 +3545,54 @@ by grepping for every read/write site; the v_limit sign hazard was confirmed by 
 remaining known gap from that whole series is `s_encoder`'s `volatile` qualification (flagged under
 D-FW-2026-09-11-12 finding 13, `docs/open_gaps.md`), deliberately left open as a bigger,
 more-invasive ripple-effect change.
+
+## Reconciliation pass 2026-09-11
+First run (no prior marker) — read both decisions.md/open_gaps.md files in this repo and in the
+knowledge library's `04_projects/Custom_Motor_Controller/`, project inception through 2026-09-11.
+None needed here — this file's existing cross-references to the library (D-FW-2026-09-11-01, citing
+D-KB-2026-09-11-04) were already current; one new cross-reference was added on the library side
+instead (D-KB-2026-09-11-08, pointing back to this file's D-FW-2026-09-11-02 through -13). Also
+surfaced, not fixed here: this repo's `docs/open_gaps.md` cites the library's `decisions.md`
+D-KB-2026-09-11-06, which does not exist in that file as of this pass — reported to the Owner.
+
+## D-FW-2026-09-11-14 — `s_encoder` (`AS5600_HandleTypeDef`) qualified `volatile`, closing the one known remaining gap from the `/code-review xhigh` series
+
+**Role:** motor-controls-engineer (same session), at the Owner's explicit request to close the
+single remaining gap flagged under D-FW-2026-09-11-12 finding 13 (and restated in
+D-FW-2026-09-11-13's closing summary): `motor_hal.c`'s `s_encoder` -- the sole instance of
+`AS5600_HandleTypeDef` in this codebase -- is written from the main loop
+(`MotorHAL_pollEncoder()`) and read every 10kHz tick from the TIM1 ISR
+(`MotorHAL_getFeedback()`'s `theta_e` computation via `AS5600_getAngleRad()`, and
+`MotorHAL_getEncoderSampleTimestampMs()`'s direct `raw_angle_tick_ms` field read), the same
+ISR/main-loop sharing pattern that motivated marking `s_pole_pairs`/`s_flux_offset_rad` `volatile`
+in that earlier entry -- but `s_encoder` itself was left unfixed there specifically because closing
+it required a bigger, ripple-effect change: every function that takes an `AS5600_HandleTypeDef *`
+needed to accept a `volatile`-qualified pointer instead, or passing this object's address to them
+would silently discard the qualifier (a real correctness gap, not just a style nit -- the compiler
+is then free to treat the object as unchanging through that non-volatile-typed pointer, defeating
+the entire purpose of marking it volatile in the first place).
+
+**Action taken:**
+- `Core/Src/motor_hal.c`: `static AS5600_HandleTypeDef s_encoder;` changed to
+  `static volatile AS5600_HandleTypeDef s_encoder;`.
+- `Core/Inc/as5600.h` / `Core/Src/as5600.c`: all 4 function signatures updated to match --
+  `AS5600_init()`/`AS5600_update()` now take `volatile AS5600_HandleTypeDef *dev`;
+  `AS5600_getAngleRad()`/`AS5600_isMagnetDetected()` (read-only) now take
+  `const volatile AS5600_HandleTypeDef *dev`. Function bodies unchanged -- reading/writing struct
+  fields through a volatile-qualified pointer is standard, well-defined C, no logic changes needed.
+- Confirmed via `grep` (before making the change) that `motor_hal.c` is the ONLY caller of any
+  `AS5600_*()` function and the only file that touches `s_encoder` -- a fully contained,
+  4-signature change, not a wider ripple through the codebase.
+
+**BHL precedent:** none needed/checked -- pure C-language correctness fix for this board's own
+driver code, not ported.
+
+**Verified:** `cmake --build --preset Debug` succeeds cleanly (zero warnings) -- confirms no
+qualifier-discard warning existed anywhere the new signatures didn't already cover, i.e. the
+4-signature change was complete and consistent on the first pass.
+
+**This closes the entire `/code-review xhigh` multi-agent sweep with no known remaining gaps.**
+
+**Confidence:** Very High -- confirmed complete by a clean, warning-free rebuild after the change
+(a mismatched or missed call site would have produced a qualifier-discard warning under this
+project's `-Wall` build).

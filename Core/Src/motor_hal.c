@@ -15,7 +15,16 @@
 
 static TIM_HandleTypeDef *s_htim1 = 0;
 static CurrentSense s_current_sense;
-static AS5600_HandleTypeDef s_encoder;
+/* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
+ * qualified `volatile` -- written from the main loop (MotorHAL_pollEncoder()) and read every 10kHz
+ * tick from the TIM1 ISR (MotorHAL_getFeedback()'s theta_e computation via AS5600_getAngleRad(),
+ * and MotorHAL_getEncoderSampleTimestampMs()'s direct field read below). This was flagged as a
+ * known remaining gap when s_pole_pairs/s_flux_offset_rad were fixed the same way just below
+ * (D-FW-2026-09-11-12 finding 13) specifically because closing it requires updating every
+ * AS5600_*() function signature to accept a `volatile`-qualified pointer too (done in
+ * as5600.h/.c) -- passing this object's address to a function expecting a plain pointer would
+ * otherwise silently discard the qualifier and defeat the point of marking it volatile at all. */
+static volatile AS5600_HandleTypeDef s_encoder;
 
 /* 14 = MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV, reference/BHL_Recoil/motor_profiles.h --
  * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md.
@@ -33,11 +42,8 @@ static AS5600_HandleTypeDef s_encoder;
  * optimization), would let the compiler legally cache a stale value across the ISR/main-loop
  * boundary with no warning -- exactly the class of bug the encoder-timestamp fixes earlier in this
  * session (D-FW-2026-09-11-07/-08/-11) already had to fix once for a similar reason. Fixed
- * defensively now rather than waiting for that to actually happen. NOT extended to s_encoder
- * (AS5600_HandleTypeDef) in this pass -- marking that whole struct volatile would require
- * volatile-qualifying every AS5600_*() function signature in as5600.h/.c too (a bigger,
- * more invasive ripple-effect change); flagged as a known remaining gap in docs/open_gaps.md
- * rather than rushed here. */
+ * defensively now rather than waiting for that to actually happen. `s_encoder` above (declared with
+ * the other statics) was extended the same way in a follow-up fix -- see its own comment. */
 static volatile uint32_t s_pole_pairs = 14U;
 static volatile float s_flux_offset_rad = 0.f;   /* uncalibrated default */
 

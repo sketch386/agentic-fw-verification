@@ -9,7 +9,7 @@
 #define AS5600_I2C_TIMEOUT_MS   10U
 #define AS5600_TWO_PI           6.28318530717958647692f
 
-HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c) {
+HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c) {
   dev->hi2c = hi2c;
   dev->raw_angle = 0;
   dev->status = 0;
@@ -21,7 +21,7 @@ HAL_StatusTypeDef AS5600_init(AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c
   return HAL_I2C_IsDeviceReady(hi2c, AS5600_I2C_ADDR, 2, AS5600_I2C_TIMEOUT_MS);
 }
 
-HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev) {
+HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   uint8_t buf[2];
   HAL_StatusTypeDef status;
 
@@ -54,10 +54,10 @@ HAL_StatusTypeDef AS5600_update(AS5600_HandleTypeDef *dev) {
   return HAL_OK;
 }
 
-float AS5600_getAngleRad(const AS5600_HandleTypeDef *dev) {
+float AS5600_getAngleRad(const volatile AS5600_HandleTypeDef *dev) {
   return ((float)dev->raw_angle / 4096.f) * AS5600_TWO_PI;
 }
 
-uint8_t AS5600_isMagnetDetected(const AS5600_HandleTypeDef *dev) {
+uint8_t AS5600_isMagnetDetected(const volatile AS5600_HandleTypeDef *dev) {
   return (dev->status & AS5600_STATUS_MD_BIT) ? 1U : 0U;
 }
