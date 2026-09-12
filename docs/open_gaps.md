@@ -1047,5 +1047,17 @@ at the end of the pass.
 per-item "No pin touched" notes) -- item 1 changes an I2C wire-protocol address, not a pin; items 2-4
 are pure software/state-machine logic.
 
+## RESOLVED (2026-09-12): CAN_ERROR_RX_FAULT/TX_FAULT bit collision with ERROR_GENERAL/ERROR_ESTOP -- see decisions.md D-FW-2026-09-12-02
+
+Found while answering a CAN-protocol documentation question (not a formal review pass) and fixed
+same-session. `can_dispatch.h`'s `CAN_ERROR_RX_FAULT`(was 0x0001)/`CAN_ERROR_TX_FAULT`(was 0x0002)
+collided with `mode_state_machine.h`'s `ERROR_GENERAL`(0x0001)/`ERROR_ESTOP`(0x0002) once OR'd
+together into `main.c`'s single `PARAM_ERROR` word. This was previously (incorrectly) noted above
+as "dormant" -- it is not: `CAN_ERROR_RX_FAULT` is set on any malformed or unrecognized CAN frame,
+so the collision is live on ordinary bus traffic. Fixed by repointing the two `can_dispatch.h`
+defines at the bit positions `mode_state_machine.h` already reserved for this
+(`ERROR_CAN_RX_FAULT`/`ERROR_CAN_TX_FAULT`, 0x0400/0x0800) but never wired up. No remaining open
+item here. **PIN REMAPPING: NONE.**
+
 Clean reconfigure + full rebuild (`cmake --preset Debug` then
 `cmake --build --preset Debug --clean-first`) verified: 46/46 objects, zero warnings, zero errors.

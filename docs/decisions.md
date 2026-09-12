@@ -4049,3 +4049,43 @@ Moderate-High and explicitly flagged above for Owner review, not asserted as cer
 ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY.** Item 1 changes an I2C bus
 target address (wire-protocol data, not a pin). Items 2-4 are pure software/state-machine logic
 (config-store fields, mode-transition preconditions, error bits) with no GPIO/AF/pin dimension.
+
+## D-FW-2026-09-12-02 — Fixed live bit collision between CAN_ERROR_RX_FAULT/TX_FAULT and ERROR_GENERAL/ERROR_ESTOP in the unified PARAM_ERROR word
+
+**Context:** While answering a user question enumerating the CAN protocol's commands (not part of
+a formal review pass), re-reading `can_dispatch.h` alongside `mode_state_machine.h` surfaced that
+`main.c`'s `PARAM_ERROR` read (`s_error_param = CANDispatch_getErrorFlags() | ModeStateMachine_getError();`,
+`main.c:274`) ORs two independently-numbered bitmasks into one word sent to the host:
+`can_dispatch.h` defined `CAN_ERROR_RX_FAULT = (1U << 0)` / `CAN_ERROR_TX_FAULT = (1U << 1)`, while
+`mode_state_machine.h`'s `MSM_ErrorCode` independently defines `ERROR_GENERAL = 0x0001U` /
+`ERROR_ESTOP = 0x0002U`. This is a direct bit collision once OR'd together.
+
+The prior verification pass (D-FW-2026-09-12-01) had noted this same collision but mischaracterized
+it as "currently dormant" -- that was wrong. `CAN_ERROR_RX_FAULT` is set by
+`CANDispatch_handleRxFrame()` on any malformed frame within a recognized `FrameFunction` OR any
+unrecognized `FrameFunction` value at all (`can_dispatch.c`, D-2026-09-07-17) -- trivially
+triggerable by the Jetson host sending any frame this firmware doesn't recognize. So the collision
+is live on ordinary bus traffic, not a theoretical edge case: a host could not distinguish a CAN RX
+framing fault from `ERROR_GENERAL`, or a dropped/failed CAN TX response from `ERROR_ESTOP` -- the
+latter being exactly the kind of bit a safety response must never false-positive on.
+
+**Fix:** `MSM_ErrorCode` already reserved two unused, correctly-named slots for precisely this
+purpose -- `ERROR_CAN_RX_FAULT = 0x0400U` and `ERROR_CAN_TX_FAULT = 0x0800U`
+(`mode_state_machine.h`) -- defined since an earlier pass but never referenced by `can_dispatch.c`.
+Repointed `can_dispatch.h`'s `CAN_ERROR_RX_FAULT`/`CAN_ERROR_TX_FAULT` at those same bit positions
+(`(1U << 10)` / `(1U << 11)`, i.e. 0x0400/0x0800) instead of independently numbering from bit 0.
+No other code changes: `can_dispatch.c`'s `s_error_flags |= CAN_ERROR_RX_FAULT`/`TX_FAULT` call
+sites and `CANDispatch_getErrorFlags()` are unaffected by the macro's numeric value.
+`mode_state_machine.h`'s `ERROR_CAN_RX_FAULT`/`ERROR_CAN_TX_FAULT` were left untouched (already
+correctly placed) aside from a cross-reference comment. Added matching comments on both sides
+(`can_dispatch.h` and `mode_state_machine.h`) stating the two definitions must stay numerically
+equal, since no single shared header unifies the two enums.
+
+This is a minimal bit-reassignment using slots the codebase had already reserved for this exact
+purpose, not new design or an invented value.
+
+**Build:** `cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug --clean-first`
+-- build succeeded, zero warnings, zero errors.
+
+**PIN REMAPPING: NONE.** Pure bitmask constant change in two header files; no GPIO/AF/pin dimension
+touched.

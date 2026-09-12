@@ -98,9 +98,22 @@ typedef enum {
   PARAM_ENCODER_FLUX_OFFSET                   = 0x13CU,
 } CANDispatch_Parameter;
 
-/* Error bitmask (module-local; how this feeds a wider system `error` word is Item 4's call,
- * not decided here -- PARAM_ERROR above is a placeholder address until that exists). */
-#define CAN_ERROR_RX_FAULT   (1U << 0)
+/* Error bitmask (module-local). main.c's PARAM_ERROR read ORs this word together with
+ * mode_state_machine.h's MSM_ErrorCode word into one uint32_t sent to the host, so the two enums
+ * share one numeric space even though neither header includes the other.
+ *
+ * *** FIX (2026-09-12, see docs/decisions.md D-FW-2026-09-12-02) ***: these two bits previously
+ * numbered themselves independently from bit 0 (0x0001/0x0002), directly colliding with
+ * mode_state_machine.h's ERROR_GENERAL (0x0001) / ERROR_ESTOP (0x0002) once OR'd together in
+ * main.c -- a host could not tell a CAN RX framing fault from ERROR_GENERAL, or a dropped TX
+ * frame from ERROR_ESTOP. This was NOT dormant: CAN_ERROR_RX_FAULT is set by any malformed or
+ * unrecognized frame from the host, so the collision was live on every such frame. Fixed by
+ * pointing these at the two bit positions mode_state_machine.h already reserved for exactly this
+ * (ERROR_CAN_RX_FAULT/ERROR_CAN_TX_FAULT, 0x0400/0x0800) but never wired up. Both sides must be
+ * kept numerically equal -- there is no single shared header unifying them, so this comment pair
+ * is the only thing enforcing it. */
+#define CAN_ERROR_RX_FAULT   (1U << 10)  /* 0x0400 -- must equal mode_state_machine.h's
+                                             ERROR_CAN_RX_FAULT */
 /* D-2026-09-07-17: set for BOTH a malformed frame within a recognized FrameFunction (BHL's own
  * behavior) AND an unrecognized FrameFunction value (BHL leaves this second case completely
  * silent -- this is a deliberate improvement over BHL, not parity). */
@@ -109,7 +122,8 @@ typedef enum {
  * HAL_FDCAN_AddMessageToTxFifoQ() fails (TX FIFO full, or the peripheral in a bus-off/error state)
  * -- previously that call's return value was discarded entirely, so a dropped response frame had
  * zero diagnostic trace anywhere. */
-#define CAN_ERROR_TX_FAULT   (1U << 1)
+#define CAN_ERROR_TX_FAULT   (1U << 11)  /* 0x0800 -- must equal mode_state_machine.h's
+                                             ERROR_CAN_TX_FAULT */
 
 /* HAL-decoupled frame representation, mirrors BHL's own can.h CAN_Frame abstraction. */
 typedef struct {

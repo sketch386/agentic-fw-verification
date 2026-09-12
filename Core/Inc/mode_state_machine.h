@@ -65,6 +65,8 @@ typedef enum {
   ERROR_OVER_VOLTAGE            = 0x0080U,
   ERROR_OVER_CURRENT            = 0x0100U,
   ERROR_OVER_TEMPERATURE        = 0x0200U,
+  /* Must stay numerically equal to can_dispatch.h's CAN_ERROR_RX_FAULT/CAN_ERROR_TX_FAULT -- see
+   * that header's D-FW-2026-09-12-02 comment. main.c ORs both enums into one PARAM_ERROR word. */
   ERROR_CAN_RX_FAULT            = 0x0400U,
   ERROR_CAN_TX_FAULT            = 0x0800U,
   ERROR_I2C_FAULT               = 0x1000U,
