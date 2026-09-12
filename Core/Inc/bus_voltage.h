@@ -36,25 +36,68 @@ void BusVoltage_init(ADC_HandleTypeDef *hadc1);
 
 /* *** FIX (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: this
  * function used to perform the ADC Start/PollForConversion/GetValue/Stop transaction itself, on
- * whatever context called it -- including the 10kHz TIM1 ISR (via MotorHAL_getFeedback()). That
- * transaction was already PRIMASK-protected (safe from a data-race standpoint), but the same
- * critical section masks SysTick, so HAL_ADC_PollForConversion's HAL_GetTick()-based 10ms timeout
- * could never actually elapse if a conversion never completed -- a fault-only worst case, but one
- * that would hang the whole system with interrupts globally masked at 10kHz. The transaction itself
- * now lives in BusVoltage_service() (below), called ONLY from the main loop; this function is now a
- * fast, ISR-safe cached read of whatever BusVoltage_service() last latched -- a single aligned
- * `float` load, no HAL calls, safe to call from anywhere including the TIM1 ISR. Returns 0.0f if
- * BusVoltage_service() has never successfully run (matches the old "not a valid reading yet"
- * behavior). */
+ * whatever context called it -- including the 10kHz TIM1 ISR (via MotorHAL_getFeedback()). The
+ * transaction itself now lives in BusVoltage_service() (below), called ONLY from the main loop;
+ * this function is now a fast, ISR-safe cached read of whatever BusVoltage_service() last latched
+ * -- a single aligned `float` load, no HAL calls, safe to call from anywhere including the TIM1
+ * ISR. Returns 0.0f if BusVoltage_service() has never successfully run (matches the old "not a
+ * valid reading yet" behavior), or the last successfully-latched value if a more recent
+ * BusVoltage_service() call failed (see BusVoltage_Result below) -- a stale-but-valid reading, not
+ * a fabricated one. */
 float BusVoltage_read(void);
 
-/* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: the
- * actual blocking ADC Start/PollForConversion/GetValue/Stop transaction (same internals as the old
- * BusVoltage_read(), including its existing PRIMASK critical section) -- call ONLY from the main
- * loop or a main-loop-context blocking routine (foc_controller.c's calibration sequence), NEVER
- * from the TIM1 10kHz ISR. Latches its result for BusVoltage_read() to return. Mirrors
- * MotorHAL_pollEncoder()'s existing main-loop-only convention. */
-void BusVoltage_service(void);
+/* *** NEW (2026-09-12, independent verification finding SW-015/SW-016, see docs/decisions.md) ***:
+ * BusVoltage_service()'s outcome. Callers that care whether v_bus is fresh (vs. a retained stale
+ * value from a prior failure) should check this instead of assuming every call refreshes
+ * BusVoltage_read()'s value. */
+typedef enum {
+  BUSVOLTAGE_RESULT_OK = 0,          /* fresh measurement latched */
+  BUSVOLTAGE_RESULT_NOT_INITIALIZED, /* BusVoltage_init() never called (or hadc1 null) */
+  BUSVOLTAGE_RESULT_START_FAILED,    /* HAL_ADC_Start() failed */
+  BUSVOLTAGE_RESULT_TIMEOUT,         /* HAL_ADC_PollForConversion() timed out */
+} BusVoltage_Result;
+
+/* *** FIX (2026-09-12, independent verification finding SW-015/SW-016, see docs/decisions.md) ***:
+ * the actual blocking ADC transaction -- call ONLY from the main loop or a main-loop-context
+ * blocking routine (foc_controller.c's calibration sequence), NEVER from the TIM1 10kHz ISR.
+ * Latches its result for BusVoltage_read() to return on success.
+ *
+ * Two independent defects from the prior pass are fixed here, found while re-verifying this exact
+ * function against the STM32G4 HAL source (independent verification findings A/SW-015 and the new
+ * SW-016):
+ *
+ * (1) SW-015: the previous version wrapped the whole Start/Poll/GetValue/Stop transaction in a
+ * PRIMASK critical section. That section masks SysTick, so HAL_ADC_PollForConversion's
+ * HAL_GetTick()-based 10ms timeout could never actually elapse if a conversion never completed --
+ * a fault-only worst case, but one that would hang the whole system with interrupts globally
+ * masked. The critical section is now removed entirely: this function is the sole owner of ADC1's
+ * regular group (confirmed -- no other caller, no DMA path), so there is no register race left to
+ * protect against; if a future regular-group consumer or DMA path is introduced, add explicit
+ * serialization at that time rather than restoring a blanket critical section pre-emptively.
+ *
+ * (2) SW-016 (new defect, found verifying (1)'s precondition against the exact HAL source): the
+ * previous version called plain HAL_ADC_Stop() on every successful read. HAL_ADC_Stop()'s actual
+ * implementation (stm32g4xx_hal_adc.c) calls ADC_ConversionStop(hadc, ADC_REGULAR_INJECTED_GROUP)
+ * -- NOT regular-group-only despite the function pairing with HAL_ADC_Start() suggesting otherwise
+ * -- which aborts the injected group's conversion (LL_ADC_INJ_StopConversion(), i.e. current_sense.c's
+ * phase-current channel on this same ADC1 instance) if one happens to be in flight, then calls
+ * ADC_Disable() to fully clear ADEN if both groups read idle at that moment. Since ADC1's injected
+ * group is continuously TRGO-retriggered every PWM period independent of this function, every past
+ * call to this function carried a real risk of aborting an in-flight phase-current conversion, and
+ * a nonzero chance of disabling ADC1 outright -- with nothing anywhere in this codebase ever
+ * calling HAL_ADCEx_InjectedStart() again afterward, which would have permanently killed that
+ * phase's current sensing. Fixed: the success path no longer calls any stop function at all --
+ * ADC1's regular group is configured single-conversion/software-triggered
+ * (ContinuousConvMode=DISABLE, confirmed in main.c), so ADSTART self-clears in hardware once the
+ * conversion completes (the same property HAL_ADC_Start()'s own start-guard already relies on).
+ * The failure path (Start fails, or PollForConversion times out) calls
+ * ADC_ConversionStop(hadc, ADC_REGULAR_GROUP) instead of HAL_ADC_Stop() -- verified by reading its
+ * full body that this touches ONLY ADSTART (never JADSTART/ADEN), waits with its own bounded
+ * HAL_GetTick() timeout, and safely no-ops if the regular group isn't actually active (so it's
+ * safe to call unconditionally on any failure path without first checking whether a stop is
+ * actually needed). ADC_ConversionStop() has external linkage (stm32g4xx_hal_adc.h) despite its
+ * ADC_-prefixed (not HAL_ADC_-prefixed) naming convention -- verified, not assumed. */
+BusVoltage_Result BusVoltage_service(void);
 
 /* TODO (OPEN, decisions.md D-2026-09-10-03 / docs/open_gaps.md): no over/undervoltage threshold
  * check or fault response is implemented anywhere in this module. Do NOT invent threshold values

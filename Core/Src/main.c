@@ -1020,51 +1020,68 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
     return;
   }
 
-  FDCAN_RxHeaderTypeDef rx_header;
-  CANDispatch_Frame rx_frame;
-  if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, rx_frame.data) != HAL_OK) {
-    return;
+  /* *** FIX (2026-09-12, independent verification finding H/SW-022, see docs/decisions.md) ***:
+   * verified via direct read of Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_fdcan.c that
+   * FDCAN_IT_RX_FIFO0_NEW_MESSAGE is a normal, persistent interrupt enable, NOT one-shot:
+   * HAL_FDCAN_IRQHandler only clears the IR status flag (__HAL_FDCAN_CLEAR_FLAG) before
+   * dispatching to this callback -- it never touches the IE enable bit that
+   * HAL_FDCAN_ActivateNotification() sets. The previous re-arm call at the end of this function
+   * (removed) was therefore dead weight, re-setting a bit that was already set -- this file's own
+   * prior comment flagged it as "NOT bench-verified," which this trace now resolves conclusively.
+   *
+   * Replaced with a bounded drain loop (HAL_FDCAN_GetRxFifoFillLevel()): Rx FIFO 0 can physically
+   * hold more than one message: if two arrived close enough together that only one interrupt
+   * fired before this callback ran, the second would otherwise sit unprocessed until the next
+   * new-message event. Bounded both by the FIFO's own fixed physical depth (fill level strictly
+   * decreases by one each successful HAL_FDCAN_GetRxMessage(), which pops the oldest entry) and by
+   * an explicit iteration cap as defense-in-depth. */
+  for (uint32_t drained = 0U;
+       drained < 8U && HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U;
+       drained++) {
+    FDCAN_RxHeaderTypeDef rx_header;
+    CANDispatch_Frame rx_frame;
+    if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, rx_frame.data) != HAL_OK) {
+      /* *** FIX (2026-09-12, independent verification finding H/SW-022, see docs/decisions.md) ***:
+       * previously returned silently -- now reports the same CAN_ERROR_RX_FAULT bit every other
+       * malformed-frame path already sets. Stops draining rather than looping: a GetRxMessage
+       * failure may mean the FIFO's own state is inconsistent, so retrying immediately is not
+       * assumed safe. */
+      CANDispatch_reportRxFormatFault();
+      break;
+    }
+
+    /* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***:
+     * this project's CAN protocol is fixed as Standard ID, Classic CAN (CLAUDE.md) -- reject
+     * anything else before it ever reaches CANDispatch_handleRxFrame()'s FrameFunction/DeviceID
+     * decoding, which assumes a Standard 11-bit Identifier and a Classic-CAN Data frame's 0-8 byte
+     * payload. An Extended-ID frame, a Remote frame (no payload, but rx_frame.data would hold
+     * whatever stale bytes were in that buffer), or a CAN-FD/BRS frame (up to 64 bytes, only the
+     * first 8 of which HAL_FDCAN_GetRxMessage() would have copied into this 8-byte rx_frame.data)
+     * could all reach the dispatcher and be decoded as if they were ordinary Standard/Classic
+     * frames -- reported, not silently dropped, via CANDispatch_reportRxFormatFault(). Continues
+     * draining rather than stopping: this is a fault in the specific frame, not the FIFO. */
+    if (rx_header.IdType != FDCAN_STANDARD_ID || rx_header.RxFrameType != FDCAN_DATA_FRAME
+        || rx_header.FDFormat != FDCAN_CLASSIC_CAN) {
+      CANDispatch_reportRxFormatFault();
+      continue;
+    }
+
+    rx_frame.id = rx_header.Identifier;
+    switch (rx_header.DataLength) {
+      case FDCAN_DLC_BYTES_0: rx_frame.size = 0; break;
+      case FDCAN_DLC_BYTES_1: rx_frame.size = 1; break;
+      case FDCAN_DLC_BYTES_2: rx_frame.size = 2; break;
+      case FDCAN_DLC_BYTES_3: rx_frame.size = 3; break;
+      case FDCAN_DLC_BYTES_4: rx_frame.size = 4; break;
+      case FDCAN_DLC_BYTES_5: rx_frame.size = 5; break;
+      case FDCAN_DLC_BYTES_6: rx_frame.size = 6; break;
+      case FDCAN_DLC_BYTES_7: rx_frame.size = 7; break;
+      case FDCAN_DLC_BYTES_8: rx_frame.size = 8; break;
+      default: rx_frame.size = 0; break;
+    }
+
+    CANDispatch_handleRxFrame(&rx_frame);
   }
-
-  /* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***: this
-   * project's CAN protocol is fixed as Standard ID, Classic CAN (CLAUDE.md) -- reject anything else
-   * before it ever reaches CANDispatch_handleRxFrame()'s FrameFunction/DeviceID decoding, which
-   * assumes a Standard 11-bit Identifier and a Classic-CAN Data frame's 0-8 byte payload. Previously
-   * an Extended-ID frame, a Remote frame (no payload, but rx_frame.data would hold whatever stale
-   * bytes were in that buffer), or a CAN-FD/BRS frame (up to 64 bytes, only the first 8 of which
-   * HAL_FDCAN_GetRxMessage() would have copied into this 8-byte rx_frame.data) could all reach the
-   * dispatcher and be decoded as if they were ordinary Standard/Classic frames -- reported, not
-   * silently dropped, via the same CAN_ERROR_RX_FAULT bit every other malformed-frame path already
-   * sets (see CANDispatch_reportRxFormatFault()). No partial state change: this returns before
-   * CANDispatch_handleRxFrame() touches anything. */
-  if (rx_header.IdType != FDCAN_STANDARD_ID || rx_header.RxFrameType != FDCAN_DATA_FRAME
-      || rx_header.FDFormat != FDCAN_CLASSIC_CAN) {
-    CANDispatch_reportRxFormatFault();
-    return;
-  }
-
-  rx_frame.id = rx_header.Identifier;
-  switch (rx_header.DataLength) {
-    case FDCAN_DLC_BYTES_0: rx_frame.size = 0; break;
-    case FDCAN_DLC_BYTES_1: rx_frame.size = 1; break;
-    case FDCAN_DLC_BYTES_2: rx_frame.size = 2; break;
-    case FDCAN_DLC_BYTES_3: rx_frame.size = 3; break;
-    case FDCAN_DLC_BYTES_4: rx_frame.size = 4; break;
-    case FDCAN_DLC_BYTES_5: rx_frame.size = 5; break;
-    case FDCAN_DLC_BYTES_6: rx_frame.size = 6; break;
-    case FDCAN_DLC_BYTES_7: rx_frame.size = 7; break;
-    case FDCAN_DLC_BYTES_8: rx_frame.size = 8; break;
-    default: rx_frame.size = 0; break;
-  }
-
-  CANDispatch_handleRxFrame(&rx_frame);
-
-  /* Re-activate the notification for the next message -- HAL_FDCAN_ActivateNotification's
-   * BufferIndexes param (0 in CANDispatch_init) is a one-shot arm for some FDCAN IT sources on
-   * this HAL; re-arming defensively here matches common STM32 FDCAN HAL usage patterns. NOT
-   * bench-verified that this is strictly required for FDCAN_IT_RX_FIFO0_NEW_MESSAGE specifically
-   * on this HAL version -- flagged for verification once real CAN traffic can be tested. */
-  HAL_FDCAN_ActivateNotification(hfdcan, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
 }
 
 /* USER CODE END 4 */

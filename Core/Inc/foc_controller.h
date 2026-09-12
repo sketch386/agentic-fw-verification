@@ -101,6 +101,16 @@ const float *FocController_getTorqueMeasuredPtr(void);
 const float *FocController_getIqMeasuredPtr(void);
 const float *FocController_getIdMeasuredPtr(void);
 
+/* *** NEW (2026-09-12, independent verification finding G, see docs/decisions.md) ***: the most
+ * recent successful calibration's circular-mean resultant magnitude (normalized to [0,1], 1.0 =
+ * every sample perfectly aligned) and observed raw-angle excursion (radians, NOT wraparound-
+ * corrected for pole_pairs > 1 -- diagnostic only). Explicit quality metrics, not gated on -- no
+ * numeric acceptance threshold is applied to these values anywhere in this codebase; see
+ * docs/hardware_validation_issues.md HW-003 for why a real one needs bench data. Both read 0.0
+ * until the first successful calibration this boot. */
+float FocController_getLastCalibrationResultantMagnitude(void);
+float FocController_getLastCalibrationExcursionRad(void);
+
 #ifdef __cplusplus
 }
 #endif

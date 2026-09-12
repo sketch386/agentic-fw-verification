@@ -56,8 +56,19 @@ void CurrentSense_init(CurrentSense *cs, ADC_HandleTypeDef *hadc1, ADC_HandleTyp
  * wired to an automatic calibration sequence -- see mode_state_machine.c comments).
  * Requires the ADC injected conversions to already be running (TIM1 PWM active, even at zero
  * duty, so the injected trigger fires) -- verify this holds for whatever calibration-sequence
- * design gets built; not verified here. */
-void CurrentSense_calibrateOffset(CurrentSense *cs);
+ * design gets built; not verified here.
+ *
+ * *** FIX (2026-09-12, independent verification finding F/SW-021, see docs/decisions.md) ***: now
+ * returns 1 on success, 0 on failure -- previously had no way to report a bad result at all.
+ * Per-sample structural checks (no invented noise/electrical tolerance): any raw sample pinned at
+ * this ADC's own numeric rails (0 or 4095, 12-bit resolution) is rejected; each ADC's injected
+ * sequence must demonstrably complete (ADC_FLAG_JEOS observed set) during the sample's delay
+ * window, proving the injected pipeline is actually running -- NOT inferred from "are all 10
+ * samples identical," which a legitimately stable/noise-free ADC could also produce (a false
+ * positive this fix deliberately avoids). No cross-channel similarity check and no
+ * noise/variance/repeatability tolerance are applied -- those need real bench data, logged in
+ * docs/hardware_validation_issues.md, not guessed at here. */
+uint8_t CurrentSense_calibrateOffset(CurrentSense *cs);
 
 /* Call whenever fresh measured phase currents are needed, after the calibration above has run at
  * least once (otherwise adc_reading_offset is all-zero and the measured currents will carry the

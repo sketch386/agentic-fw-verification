@@ -10,18 +10,31 @@
 #define AS5600_TWO_PI           6.28318530717958647692f
 
 /* *** NEW (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: DWT
- * cycle-counter-derived microsecond timebase, replacing HAL_GetTick() (1ms) for
- * raw_angle_tick_us -- see that field's doc comment in as5600.h for why. DWT (Data Watchpoint and
- * Trace) is a standard Cortex-M4 debug/profiling block present on every STM32G431, enabled purely
- * in software (CoreDebug->DEMCR / DWT->CTRL registers) -- no CubeMX, pin, or peripheral
- * configuration involved. Kept local to this file (its only consumer) rather than exposed as a
- * general MotorHAL API, to avoid a motor_hal.c <-> as5600.c circular dependency (motor_hal.c
- * already calls into as5600.c). Enabled once, lazily, on the first AS5600_init() call -- this
- * driver's own init entry point, called once at boot from MotorHAL_init(). Wraps every ~26.8s at
- * this MCU's 160MHz core clock; harmless for this use (only ever differenced against a recent
- * previous sample a few hundred us to ~1ms old -- unsigned subtraction is correct modulo 2^32
- * regardless of wrap period, same reasoning already applied to the old millisecond timestamp's
- * ~49.7-day wrap). */
+ * cycle-counter timebase, replacing HAL_GetTick() (1ms) for raw_angle_tick_cycles -- see that
+ * field's doc comment in as5600.h for why. DWT (Data Watchpoint and Trace) is a standard Cortex-M4
+ * debug/profiling block present on every STM32G431, enabled purely in software
+ * (CoreDebug->DEMCR / DWT->CTRL registers) -- no CubeMX, pin, or peripheral configuration
+ * involved. Kept local to this file (its only consumer of the ENABLE step) rather than exposed as
+ * a general MotorHAL API, to avoid a motor_hal.c <-> as5600.c circular dependency (motor_hal.c
+ * already calls into as5600.c) -- motor_hal.c's own MotorHAL_getCycleCount() reads the same
+ * hardware register independently (safe: DWT is already enabled by the time anything could call
+ * it, since AS5600_init() runs early in MotorHAL_init()). Enabled once, lazily, on the first
+ * AS5600_init() call -- this driver's own init entry point, called once at boot from
+ * MotorHAL_init().
+ *
+ * *** FIX (2026-09-12, independent verification finding B/SW-017, see docs/decisions.md) ***: the
+ * PRIOR version of this file divided DWT->CYCCNT by (SystemCoreClock/1000000) BEFORE storing the
+ * result, to get a "microsecond" timestamp. This was a real regression: DWT->CYCCNT itself wraps
+ * cleanly at exactly 2^32 (the hardware counter's own width), but the PRE-DIVIDED value does NOT
+ * wrap at 2^32 -- at 160MHz, floor(2^32 / 160) = 26,843,545, so the stored "microsecond" value
+ * wrapped back to 0 every ~26.8s at a value far short of UINT32_MAX. Two independently-computed
+ * pre-divided timestamps subtracted with ordinary unsigned arithmetic (`sample_us - prev_us`)
+ * assume wraparound at exactly 2^32 -- when the TRUE wrap (at ~26.8M, not ~4.29B) fell between two
+ * samples, the unsigned subtraction produced an enormous false delta (many minutes) instead of the
+ * true few-hundred-microsecond gap, corrupting the position-loop's velocity estimate once every
+ * ~26.8 seconds of runtime. Fixed by storing the RAW, undivided cycle count instead -- see
+ * as5600.h's field doc comment and MotorHAL_getCycleCount()'s doc comment in motor_hal.h for the
+ * corrected subtract-then-convert pattern this requires of every caller. */
 static uint8_t s_dwt_started = 0U;
 
 static void startDwtCycleCounter(void) {
@@ -34,14 +47,6 @@ static void startDwtCycleCounter(void) {
   s_dwt_started = 1U;
 }
 
-static uint32_t getMicros(void) {
-  /* SystemCoreClock is in Hz; this driver only ever needs the DIVISOR for a Hz->MHz conversion,
-   * and SystemCoreClock is always a whole multiple of 1,000,000 on this MCU's supported clock
-   * configurations (160MHz per main.c's SystemClock_Config()), so integer division here is exact,
-   * not a truncating approximation. */
-  return DWT->CYCCNT / (SystemCoreClock / 1000000U);
-}
-
 HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c) {
   startDwtCycleCounter();
 
@@ -49,7 +54,7 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
   dev->raw_angle = 0;
   dev->status = 0;
   dev->fault = 1;   /* fault until the first successful AS5600_update() */
-  dev->raw_angle_tick_us = 0;
+  dev->raw_angle_tick_cycles = 0;
 
   /* Quick address-only transaction -- confirms the device ACKs on the bus before relying on it.
    * Not a substitute for AS5600_update()'s magnet-detected (MD) check. */
@@ -72,8 +77,9 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
    * returns -- the STATUS read below adds ~400-500us before that would happen, during which the
    * angle is already fresh but a return-time-only timestamp would still read stale. Now stored in
    * a local, not written to `dev` yet -- see the atomic-commit block at the end of this function
-   * (independent verification finding SW-004). */
-  uint32_t raw_angle_tick_us = getMicros();
+   * (independent verification finding SW-004). Raw cycle count, not a pre-divided time unit -- see
+   * this file's SW-017 fix comment above DWT init. */
+  uint32_t raw_angle_tick_cycles = DWT->CYCCNT;
 
   /* See this function's doc comment in as5600.h for the HAL_OK return contract this depends on --
    * a STATUS-read failure below does NOT make this function return non-HAL_OK (angle already
@@ -98,7 +104,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
   dev->raw_angle = raw_angle;
-  dev->raw_angle_tick_us = raw_angle_tick_us;
+  dev->raw_angle_tick_cycles = raw_angle_tick_cycles;
   dev->status = status_byte;
   dev->fault = fault;
   __set_PRIMASK(primask);

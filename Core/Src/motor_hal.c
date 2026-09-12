@@ -18,7 +18,7 @@ static CurrentSense s_current_sense;
 /* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
  * qualified `volatile` -- written from the main loop (MotorHAL_pollEncoder()) and read every 10kHz
  * tick from the TIM1 ISR (MotorHAL_getFeedback()'s theta_e computation via AS5600_getAngleRad(),
- * and MotorHAL_getEncoderSampleTimestampUs()'s direct field read below). This was flagged as a
+ * and MotorHAL_getEncoderSnapshot()'s direct field reads below). This was flagged as a
  * known remaining gap when s_pole_pairs/s_flux_offset_rad were fixed the same way just below
  * (D-FW-2026-09-11-12 finding 13) specifically because closing it requires updating every
  * AS5600_*() function signature to accept a `volatile`-qualified pointer too (done in
@@ -119,6 +119,18 @@ HAL_StatusTypeDef MotorHAL_disablePWM(void) {
   return status;
 }
 
+void MotorHAL_emergencyDisableOutputs(void) {
+  if (!s_htim1) {
+    return;
+  }
+  /* *** NEW (2026-09-12, independent verification finding D/SW-019, see docs/decisions.md) ***: a
+   * single, unconditional BDTR.MOE clear -- see this function's doc comment in motor_hal.h. Does
+   * not depend on CCx/CCxN channel-enable-state bookkeeping the way __HAL_TIM_MOE_DISABLE() (the
+   * conditional variant) or HAL_TIM_PWM_Stop() do, so it remains effective even if
+   * MotorHAL_disablePWM() just reported a failure. */
+  __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(s_htim1);
+}
+
 static float clamp01(float x) {
   if (x < 0.f) return 0.f;
   if (x > 1.f) return 1.f;
@@ -144,11 +156,18 @@ void MotorHAL_setPhaseDuty(float duty_a, float duty_b, float duty_c) {
   __HAL_TIM_SET_COMPARE(s_htim1, TIM_CHANNEL_3, (uint32_t)(duty_c * (float)arr));
 }
 
-void MotorHAL_calibrateCurrentOffsets(void) {
-  CurrentSense_calibrateOffset(&s_current_sense);
-  /* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: see
-   * MotorHAL_areCurrentOffsetsValid()'s doc comment in motor_hal.h. */
-  s_current_offsets_valid = 1U;
+uint8_t MotorHAL_calibrateCurrentOffsets(void) {
+  /* *** NEW (2026-09-12, independent verification finding F/SW-021, see docs/decisions.md) ***:
+   * cleared BEFORE attempting -- a failed re-calibration must not retain an earlier successful
+   * attempt's readiness. */
+  s_current_offsets_valid = 0U;
+  uint8_t ok = CurrentSense_calibrateOffset(&s_current_sense);
+  if (ok) {
+    /* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: see
+     * MotorHAL_areCurrentOffsetsValid()'s doc comment in motor_hal.h. */
+    s_current_offsets_valid = 1U;
+  }
+  return ok;
 }
 
 uint8_t MotorHAL_areCurrentOffsetsValid(void) {
@@ -204,13 +223,13 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
 
 void MotorHAL_pollEncoder(void) {
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: no longer stamps its own
-   * timestamp here after AS5600_update() returns -- as5600.c now captures dev->raw_angle_tick_us
+   * timestamp here after AS5600_update() returns -- as5600.c now captures dev->raw_angle_tick_cycles
    * itself, immediately after raw_angle is written (right after the RAW_ANGLE I2C read succeeds),
    * closing a window where this function's old post-return timestamp lagged behind the angle
-   * actually becoming fresh (see as5600.h's raw_angle_tick_us doc comment for the full rationale).
-   * MotorHAL_getEncoderSampleTimestampUs() now reads that field directly. The previous HAL_OK-gating
-   * done here is also now redundant, not just moved: as5600.c only ever writes raw_angle_tick_us on
-   * the same success path that writes raw_angle itself, so "no new timestamp" and "no new angle"
+   * actually becoming fresh (see as5600.h's raw_angle_tick_cycles doc comment for the full
+   * rationale). MotorHAL_getEncoderSnapshot() reads that field directly. The previous HAL_OK-gating
+   * done here is also now redundant, not just moved: as5600.c only ever writes raw_angle_tick_cycles
+   * on the same success path that writes raw_angle itself, so "no new timestamp" and "no new angle"
    * are already the same condition at the source. */
   AS5600_update(&s_encoder);
 
@@ -236,15 +255,7 @@ uint8_t MotorHAL_isEncoderHealthy(void) {
   return s_encoder.fault ? 0U : 1U;
 }
 
-uint32_t MotorHAL_getEncoderSampleTimestampUs(void) {
-  /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md; renamed ms->us 2026-09-12,
-   * independent verification finding SW-005) ***: reads s_encoder.raw_angle_tick_us directly
-   * (captured inside as5600.c at the moment raw_angle itself was written) instead of a
-   * separately-stamped local copy -- see MotorHAL_pollEncoder(). */
-  return s_encoder.raw_angle_tick_us;
-}
-
-void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_us) {
+void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_cycles) {
   /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
    * all three fields from `s_encoder` together, inside one short PRIMASK critical section, so a
    * caller needing more than one of them never mixes fields from two different
@@ -254,7 +265,7 @@ void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32
   __disable_irq();
   uint16_t raw_angle = s_encoder.raw_angle;
   uint8_t fault = s_encoder.fault;
-  uint32_t tick = s_encoder.raw_angle_tick_us;
+  uint32_t tick = s_encoder.raw_angle_tick_cycles;
   __set_PRIMASK(primask);
 
   if (mech_angle_rad) {
@@ -263,11 +274,46 @@ void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32
   if (healthy) {
     *healthy = fault ? 0U : 1U;
   }
-  if (tick_us) {
-    *tick_us = tick;
+  if (tick_cycles) {
+    *tick_cycles = tick;
   }
 }
 
-void MotorHAL_serviceBusVoltage(void) {
-  BusVoltage_service();
+uint32_t MotorHAL_getCycleCount(void) {
+  /* *** NEW (2026-09-12, independent verification finding B/SW-017, see docs/decisions.md) ***:
+   * reads the same DWT->CYCCNT register as5600.c enables (via AS5600_init(), called early in
+   * MotorHAL_init()) and stamps encoder samples with. Duplicated here as a trivial one-line
+   * register read (not a call into as5600.c) to avoid a motor_hal.c <-> as5600.c circular
+   * dependency -- motor_hal.c already calls into as5600.c's functions. */
+  return DWT->CYCCNT;
+}
+
+uint8_t MotorHAL_isSampleFresh(uint32_t sample_cycles, uint32_t now_cycles, uint32_t max_age_cycles) {
+  /* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
+   * wrap-safe unsigned subtraction -- correct modulo 2^32 regardless of wrap period, as long as
+   * the true age never approaches that wrap period (~26.8s at this MCU's 160MHz core clock), which
+   * holds for any sane max_age_cycles (the default, ENCODER_MAX_SAMPLE_AGE_MS = 10ms, is many
+   * orders of magnitude smaller). Pure function -- no globals -- for host-side testability. */
+  uint32_t age_cycles = now_cycles - sample_cycles;
+  return (age_cycles <= max_age_cycles) ? 1U : 0U;
+}
+
+uint32_t MotorHAL_getEncoderMaxSampleAgeCycles(void) {
+  return (SystemCoreClock / 1000U) * ENCODER_MAX_SAMPLE_AGE_MS;
+}
+
+uint8_t MotorHAL_serviceBusVoltage(void) {
+  BusVoltage_Result result = BusVoltage_service();
+  if (result != BUSVOLTAGE_RESULT_OK) {
+    /* *** NEW (2026-09-12, independent verification finding A/SW-015, see docs/decisions.md) ***:
+     * passively report via the existing ERROR_GENERAL bit -- matches the same "report-only,
+     * caller decides what to do" convention as MotorHAL_pollEncoder()'s ERROR_ENCODER_FAULT report
+     * just below. No new CAN-exposed error bit invented for this: no existing bit semantically
+     * means "ADC acquisition fault" (ERROR_I2C_FAULT is unused but named for a different
+     * subsystem, and repurposing it would mislead a host debugging via PARAM_ERROR), and adding
+     * one is a bigger, reversible-only-one-way decision left for the Owner if a dedicated bit is
+     * ever wanted. */
+    ModeStateMachine_setErrorBits(ERROR_GENERAL);
+  }
+  return (result == BUSVOLTAGE_RESULT_OK) ? 1U : 0U;
 }

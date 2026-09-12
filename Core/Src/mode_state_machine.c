@@ -287,10 +287,11 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * invented threshold, per finding #4's "do not invent arbitrary thresholds"):
        * ConfigStore_isCalibrationValid() (true only once runCalibrationSequence() has completed
        * successfully and persisted a flux_offset/pole_pairs pair -- see config_store.h/.c and
-       * foc_controller.c), MotorHAL_isEncoderHealthy() (mirrors s5600.c's own fault flag: last
-       * I2C transaction failed OR magnet not detected), and MotorHAL_areCurrentOffsetsValid() (true
-       * only once MotorHAL_calibrateCurrentOffsets() has run THIS boot -- see motor_hal.h).
-       * MODE_CALIBRATION itself is NOT gated here
+       * foc_controller.c), the encoder's health-AND-freshness snapshot (mirrors as5600.c's own
+       * fault flag PLUS a sample-age check -- independent verification finding C/SW-018, see
+       * MotorHAL_isEncoderHealthy()'s doc comment for why these are checked separately), and
+       * MotorHAL_areCurrentOffsetsValid() (true only once MotorHAL_calibrateCurrentOffsets() has
+       * run THIS boot -- see motor_hal.h). MODE_CALIBRATION itself is NOT gated here
        * (see its own case above) -- calibration is how calibration_valid is ESTABLISHED in the
        * first place, so gating entry into it on itself would make it impossible to ever calibrate;
        * runCalibrationSequence() has its own internal encoder-health checks instead (see
@@ -315,7 +316,19 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * -- CurrentController_update() would then act on a corrupted current measurement from its
        * very first tick. Not a new threshold: reuses the existing MotorHAL_calibrateCurrentOffsets()
        * completion signal (see MotorHAL_areCurrentOffsetsValid()'s doc comment, motor_hal.h). */
-      if (!ConfigStore_isCalibrationValid() || !MotorHAL_isEncoderHealthy()
+      /* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
+       * encoder readiness now also requires the last sample to be FRESH, not just healthy (last
+       * I2C transaction succeeded / magnet detected) -- a stale-but-technically-healthy sample
+       * (e.g. if MotorHAL_pollEncoder() stopped being called for some other reason) must not
+       * authorize entry into a closed-loop mode. Health and freshness are deliberately separate,
+       * independently testable checks -- see MotorHAL_isEncoderHealthy()'s doc comment. */
+      float unused_mech_angle;
+      uint8_t encoder_healthy;
+      uint32_t encoder_tick_cycles;
+      MotorHAL_getEncoderSnapshot(&unused_mech_angle, &encoder_healthy, &encoder_tick_cycles);
+      uint8_t encoder_fresh = MotorHAL_isSampleFresh(encoder_tick_cycles, MotorHAL_getCycleCount(),
+                                                      MotorHAL_getEncoderMaxSampleAgeCycles());
+      if (!ConfigStore_isCalibrationValid() || !encoder_healthy || !encoder_fresh
           || !MotorHAL_areCurrentOffsetsValid()) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);

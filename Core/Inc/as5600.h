@@ -66,10 +66,25 @@ typedef struct {
    * HAL_GetTick() (1ms resolution) -- this board's real achievable poll interval (~800-900us,
    * I2C1-transaction-bound, see motor_hal.h) is close enough to that resolution that consecutive
    * samples routinely land on the same millisecond tick, producing a spurious dt=0 on the
-   * position/velocity loop more often than the sample rate alone would suggest. Now a DWT
-   * cycle-counter-derived microsecond count (MotorHAL_getMicros(), motor_hal.c) -- a standard,
-   * always-present Cortex-M4 debug-block counter, no CubeMX/pin/peripheral change. */
-  uint32_t raw_angle_tick_us;
+   * position/velocity loop more often than the sample rate alone would suggest. Now the RAW DWT
+   * cycle count (DWT->CYCCNT at the moment raw_angle was read) -- a standard, always-present
+   * Cortex-M4 debug-block counter, no CubeMX/pin/peripheral change.
+   *
+   * *** FIX (2026-09-12, independent verification finding B/SW-017, see docs/decisions.md) ***:
+   * this field previously stored a PRE-DIVIDED microsecond value (DWT->CYCCNT /
+   * (SystemCoreClock/1000000)). That was a real regression: the raw hardware counter wraps cleanly
+   * at exactly 2^32, but the pre-divided value wrapped at ~26,843,545 (160MHz/1MHz truncated) --
+   * subtracting two such values with ordinary unsigned arithmetic assumes a 2^32 wrap and produced
+   * an enormous false delta every ~26.8 seconds of runtime when the true (undivided) wrap fell
+   * between two samples. Fixed by storing the RAW, undivided cycle count here instead. CALLERS
+   * MUST subtract two raw cycle-count samples FIRST (wrap-safe, unsigned, wraps at exactly 2^32)
+   * and only THEN convert the resulting delta to a time unit via `/ (float)SystemCoreClock` --
+   * never convert an absolute timestamp to a time unit before subtracting; see
+   * MotorHAL_getCycleCount()'s doc comment (motor_hal.h) and foc_controller.c's dt computation for
+   * the corrected pattern. No consumer needs an absolute time value (this field is never exposed
+   * via the CAN parameter table), only deltas -- so this is a pure internal representation change,
+   * not a new external contract. */
+  uint32_t raw_angle_tick_cycles;
   /* *** FIX (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: was
    * captured immediately after raw_angle was written, with status/fault written afterward by a
    * SEPARATE ~400-500us-later I2C transaction -- a reader (the 10kHz ISR, or the readiness gate)
@@ -119,7 +134,7 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
  * transaction instead of no transaction at all.
  *
  * *** FIX (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: on the
- * success path (RAW_ANGLE read OK), raw_angle/raw_angle_tick_us/status/fault are all computed into
+ * success path (RAW_ANGLE read OK), raw_angle/raw_angle_tick_cycles/status/fault are all computed into
  * local variables first and committed to `dev` together inside one short PRIMASK critical section,
  * so a preempting reader (the TIM1 ISR, or main-loop code) never observes a mix of this poll's
  * angle/timestamp with a PREVIOUS poll's status/fault (or vice versa). The RAW_ANGLE-read-fails

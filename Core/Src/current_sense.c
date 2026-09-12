@@ -59,22 +59,60 @@ void CurrentSense_init(CurrentSense *cs, ADC_HandleTypeDef *hadc1, ADC_HandleTyp
   cs->i_c_measured = 0.f;
 }
 
-void CurrentSense_calibrateOffset(CurrentSense *cs) {
+/* 12-bit ADC resolution rail values -- a structural fact about the ADC's own numeric range
+ * (ADC_RESOLUTION_12B, main.c's MX_ADC1_Init/MX_ADC2_Init), not an invented electrical threshold.
+ * A sample pinned at either rail indicates a stuck reading, an open/shorted input, or a
+ * saturated front end -- reject rather than average it in. */
+#define CURRENT_SENSE_ADC_RAIL_LOW    0
+#define CURRENT_SENSE_ADC_RAIL_HIGH   4095
+
+uint8_t CurrentSense_calibrateOffset(CurrentSense *cs) {
   int32_t sum0 = 0, sum1 = 0, sum2 = 0;
 
   /* 10 samples over ~100ms, matching BHL's PowerStage_calibratePhaseCurrentOffset structure
    * exactly (D-2026-09-07-19). Blocking -- call only during an explicit calibration sequence,
-   * never from an ISR or a timing-critical path. */
+   * never from an ISR or a timing-critical path.
+   *
+   * *** FIX (2026-09-12, independent verification finding F/SW-021, see docs/decisions.md) ***:
+   * each ADC's injected-sequence-complete flag (JEOS) is cleared immediately before the delay and
+   * checked immediately after, proving that ADC's injected pipeline demonstrably completed at
+   * least one fresh conversion sequence during this ~10ms window -- rather than inferring
+   * freshness from the sample VALUE (see CurrentSense_calibrateOffset()'s doc comment,
+   * current_sense.h, for why "all samples identical" is not used: a legitimately stable/
+   * noise-free ADC can read identical values, which would have been a false-positive rejection).
+   * hadc2 covers both VOPAMP2 (rank 1) and VOPAMP3 (rank 2) in one injected sequence, so one JEOS
+   * check per ADC instance per iteration covers all 3 channels. */
   for (uint16_t i = 0; i < 10; i++) {
-    sum0 += HAL_ADCEx_InjectedGetValue(cs->hadc1, ADC_INJECTED_RANK_1);   /* VOPAMP1 */
-    sum1 += HAL_ADCEx_InjectedGetValue(cs->hadc2, ADC_INJECTED_RANK_1);   /* VOPAMP2 */
-    sum2 += HAL_ADCEx_InjectedGetValue(cs->hadc2, ADC_INJECTED_RANK_2);   /* VOPAMP3 */
+    __HAL_ADC_CLEAR_FLAG(cs->hadc1, ADC_FLAG_JEOS);
+    __HAL_ADC_CLEAR_FLAG(cs->hadc2, ADC_FLAG_JEOS);
     HAL_Delay(10);
+    if (__HAL_ADC_GET_FLAG(cs->hadc1, ADC_FLAG_JEOS) == 0U
+        || __HAL_ADC_GET_FLAG(cs->hadc2, ADC_FLAG_JEOS) == 0U) {
+      return 0U;
+    }
+
+    int32_t s0 = HAL_ADCEx_InjectedGetValue(cs->hadc1, ADC_INJECTED_RANK_1);   /* VOPAMP1 */
+    int32_t s1 = HAL_ADCEx_InjectedGetValue(cs->hadc2, ADC_INJECTED_RANK_1);   /* VOPAMP2 */
+    int32_t s2 = HAL_ADCEx_InjectedGetValue(cs->hadc2, ADC_INJECTED_RANK_2);   /* VOPAMP3 */
+    if (s0 <= CURRENT_SENSE_ADC_RAIL_LOW || s0 >= CURRENT_SENSE_ADC_RAIL_HIGH
+        || s1 <= CURRENT_SENSE_ADC_RAIL_LOW || s1 >= CURRENT_SENSE_ADC_RAIL_HIGH
+        || s2 <= CURRENT_SENSE_ADC_RAIL_LOW || s2 >= CURRENT_SENSE_ADC_RAIL_HIGH) {
+      return 0U;
+    }
+    /* Accumulator overflow check: 10 iterations x a 12-bit sample (max 4095) sums to at most
+     * 40950, trivially within int32_t range -- no overflow is possible here, confirmed by
+     * inspection rather than adding a redundant runtime check for an unreachable condition. */
+    sum0 += s0;
+    sum1 += s1;
+    sum2 += s2;
   }
 
   cs->adc_reading_offset[0] = sum0 / 10;
   cs->adc_reading_offset[1] = sum1 / 10;
   cs->adc_reading_offset[2] = sum2 / 10;
+  /* Structurally guaranteed in range: each input sample is in (0,4095) exclusive (checked above)
+   * and averaging 10 such values cannot leave that range. */
+  return 1U;
 }
 
 void CurrentSense_update(CurrentSense *cs) {

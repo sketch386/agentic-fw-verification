@@ -77,11 +77,17 @@ static uint32_t s_position_decim_counter = 0U;
 static MSM_Mode s_prev_mode = MODE_DISABLED;
 static volatile uint8_t s_calibration_requested = 0U;
 
+/* *** NEW (2026-09-12, independent verification finding G, see docs/decisions.md) ***: explicit
+ * calibration-quality metrics from the most recent successful runCalibrationSequence() run -- see
+ * that function's own comment at the point these are computed. Diagnostic only, not gated on. */
+static float s_last_calibration_resultant_magnitude = 0.f;
+static float s_last_calibration_excursion_rad = 0.f;
+
 /* *** FIX (2026-09-11, code-review finding #3/5, see docs/decisions.md) *** -- real-elapsed-time
- * tracking for the decimated position/velocity loop below, replacing a fixed nominal dt. See
- * motor_hal.h's MotorHAL_getEncoderSampleTimestampUs() doc comment for the full rationale
- * (renamed ms->us 2026-09-12, independent verification finding SW-005). */
-static uint32_t s_position_loop_prev_sample_tick_us = 0U;
+ * tracking for the decimated position/velocity loop below, replacing a fixed nominal dt. Raw DWT
+ * cycle count, not a pre-divided time unit -- see motor_hal.h's MotorHAL_getCycleCount() doc
+ * comment (independent verification finding B/SW-017 fixed a wraparound regression here). */
+static uint32_t s_position_loop_prev_sample_tick_cycles = 0U;
 static uint8_t s_position_loop_time_initialized = 0U;
 
 /* Voltage-override targets for MODE_VQD_OVERRIDE / MODE_VALPHABETA_OVERRIDE / MODE_VABC_OVERRIDE.
@@ -173,6 +179,30 @@ static uint8_t calibrationAborted(void) {
   return ModeStateMachine_getMode() != MODE_CALIBRATION;
 }
 
+/* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
+ * polls the encoder and proves THIS poll produced a genuinely fresh sample, rather than checking
+ * MotorHAL_isEncoderHealthy() alone (which only reflects the last transaction/magnet-detect result
+ * -- it says nothing about whether THIS specific poll actually advanced the sample). A fixed
+ * age-based freshness budget (as used elsewhere -- FocController_tick(), the mode-entry readiness
+ * gate) is less meaningful during this function's own fast, tight per-sample cadence than directly
+ * demonstrating the poll just performed changed the timestamp. Captures the sample timestamp
+ * before and after MotorHAL_pollEncoder() and requires them to differ, in addition to the usual
+ * health check. */
+static uint8_t pollEncoderAndCheckFresh(void) {
+  float unused_angle;
+  uint8_t unused_healthy;
+  uint32_t tick_before;
+  MotorHAL_getEncoderSnapshot(&unused_angle, &unused_healthy, &tick_before);
+
+  MotorHAL_pollEncoder();
+
+  uint8_t healthy_after;
+  uint32_t tick_after;
+  MotorHAL_getEncoderSnapshot(&unused_angle, &healthy_after, &tick_after);
+
+  return healthy_after && (tick_after != tick_before);
+}
+
 static void runCalibrationSequence(void) {
   uint32_t pole_pairs = MotorHAL_getPolePairs();
   float prior_flux_offset = MotorHAL_getFluxOffsetRad();
@@ -217,9 +247,10 @@ static void runCalibrationSequence(void) {
    * flux_offset as if it were valid -- exactly the "does not persist invalid results" requirement
    * finding #5 asks for, applied to the encoder input the same way the existing bus-voltage check
    * above already applies to the power input. Uses the existing MotorHAL_pollEncoder()/as5600.c
-   * fault signal (see MotorHAL_isEncoderHealthy()'s doc comment) -- no new threshold invented. */
-  MotorHAL_pollEncoder();
-  if (!MotorHAL_isEncoderHealthy()) {
+   * fault signal (see MotorHAL_isEncoderHealthy()'s doc comment) -- no new threshold invented.
+   * Now also proves the poll produced a fresh sample (independent verification finding
+   * C/SW-018) -- see pollEncoderAndCheckFresh()'s own doc comment. */
+  if (!pollEncoderAndCheckFresh()) {
     ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
     ModeStateMachine_setMode(MODE_IDLE);
     return;
@@ -252,10 +283,18 @@ static void runCalibrationSequence(void) {
    * abort check is possible INSIDE MotorHAL_calibrateCurrentOffsets() itself without threading
    * mode-state-machine knowledge into current_sense.c's driver-layer code, which would break this
    * codebase's existing layering -- bracketing before/after is the appropriately-scoped fix here. */
+  uint8_t cal_failed = 0U;
   if (calibrationAborted()) {
     cal_aborted = 1U;
   } else {
-    MotorHAL_calibrateCurrentOffsets();
+    /* *** NEW (2026-09-12, independent verification finding F/SW-021, see docs/decisions.md) ***:
+     * check the result -- previously discarded. A structurally-detected bad current-offset
+     * calibration (ADC rail-pinned sample, or an injected sequence that never demonstrably
+     * completed -- see current_sense.c) must not silently proceed into the voltage-ramp/sweep
+     * stages below with zero-offsets that don't actually represent the true zero-current bias. */
+    if (!MotorHAL_calibrateCurrentOffsets()) {
+      cal_failed = 1U;
+    }
     if (calibrationAborted()) {
       cal_aborted = 1U;
     }
@@ -268,7 +307,6 @@ static void runCalibrationSequence(void) {
   }
 
   float phase_current = 0.f;
-  uint8_t cal_failed = 0U;
   /* *** NEW (2026-09-12, independent verification finding SW-012, see docs/decisions.md) ***:
    * min/max mechanical angle observed during the sweep below, used to detect a stuck/unresponsive
    * encoder (constant reading despite a changing commanded angle) -- an exact-equality liveness
@@ -348,14 +386,15 @@ static void runCalibrationSequence(void) {
       float angle = ((float)i / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
       openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
       HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
-      MotorHAL_pollEncoder();
       /* *** NEW (2026-09-12, independent verification finding #5, see docs/decisions.md) ***:
        * re-checked every sample, not just once before the sweep -- a magnet dropout mid-sweep
        * (connector wiggle, airgap fault) must not let the remaining samples silently blend garbage
        * angles into the circular-mean accumulators below. Treated as cal_failed (same handling as
        * the voltage-ceiling bailout), not cal_aborted -- this is this function's own detected
-       * failure, not an external mode change, so it must set ERROR_CALIBRATION_ERROR itself. */
-      if (!MotorHAL_isEncoderHealthy()) {
+       * failure, not an external mode change, so it must set ERROR_CALIBRATION_ERROR itself. Now
+       * also proves the poll produced a fresh sample (independent verification finding C/SW-018)
+       * -- see pollEncoderAndCheckFresh()'s own doc comment. */
+      if (!pollEncoderAndCheckFresh()) {
         cal_failed = 1U;
         break;
       }
@@ -383,9 +422,8 @@ static void runCalibrationSequence(void) {
         float angle = ((float)idx / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
         openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
         HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
-        MotorHAL_pollEncoder();
-        /* Same per-sample encoder-health re-check as the forward loop above. */
-        if (!MotorHAL_isEncoderHealthy()) {
+        /* Same per-sample encoder-health-and-freshness re-check as the forward loop above. */
+        if (!pollEncoderAndCheckFresh()) {
           cal_failed = 1U;
           break;
         }
@@ -431,6 +469,24 @@ static void runCalibrationSequence(void) {
           cal_failed = 1U;
         } else {
           flux_offset = candidate_flux_offset;
+          /* *** NEW (2026-09-12, independent verification finding G, see docs/decisions.md) ***:
+           * explicit calibration-quality metrics, retained (not just computed-and-discarded) for
+           * future diagnostic use -- NOT a new pass/fail gate and NOT a physical threshold. The
+           * exact-equality checks above (sum_cos==0&&sum_sin==0, theta_min==theta_max) only catch
+           * the fully-degenerate boundary cases; a NEARLY-degenerate result (e.g. a resultant
+           * vector magnitude close to zero, or a barely-noticeable excursion) can still pass them.
+           * Distinguishing "barely acceptable" from "clearly good" requires a numeric acceptance
+           * band that would need real bench noise/motion data to justify (see
+           * docs/hardware_validation_issues.md HW-003) -- not guessed at here. These two named
+           * values are what that future bench pass should threshold. */
+          s_last_calibration_resultant_magnitude =
+              sqrtf(sum_cos * sum_cos + sum_sin * sum_sin) / (2.f * (float)FOC_CAL_SWEEP_STEPS);
+          /* Observed raw-angle excursion (max-min across both sweep directions). Not
+           * wraparound-corrected: if pole_pairs > 1, the sweep spans multiple mechanical
+           * revolutions and theta_m (a [0, 2*pi) value) wraps each revolution, so this can
+           * under-report true total rotation -- acceptable for a diagnostic metric, not used as a
+           * gate. */
+          s_last_calibration_excursion_rad = sweep_theta_max - sweep_theta_min;
         }
       }
     }
@@ -460,24 +516,48 @@ static void runCalibrationSequence(void) {
   MotorHAL_setFluxOffsetRad(flux_offset);
   ConfigStore_setPolePairs(pole_pairs);
   ConfigStore_setFluxOffsetRad(flux_offset);
-  /* *** NEW (2026-09-12, independent verification finding SW-006, see docs/decisions.md) ***:
-   * physically disable PWM (clears BDTR.MOE -- gate driver outputs forced off, per
-   * MotorHAL_disablePWM()'s own doc comment) BEFORE the ~22-24.5ms flash erase/program below.
+  /* *** FIX (2026-09-12, independent verification finding SW-006, see docs/decisions.md; hardened
+   * 2026-09-12, independent verification finding D/SW-019) ***: physically disable PWM (clears
+   * BDTR.MOE -- gate driver outputs forced off) BEFORE the ~22-24.5ms flash erase/program below.
    * Previously the motor was only held at neutral duty (0.5,0.5,0.5, set above) with PWM/MOE still
    * enabled from MODE_CALIBRATION's entry -- physically zero differential voltage in the
-   * fault-free case, but not the same guarantee as outputs actually being forced off, and PWM
-   * wasn't disabled until the ModeStateMachine_setMode(MODE_IDLE) call at the end of this function,
-   * which runs AFTER ConfigStore_save() below. Return value intentionally not treated as fatal to
-   * calibration persistence here: MotorHAL_disablePWM() reports failure only when a HAL Stop call
-   * itself fails (see motor_hal.h SW-009 fix), a condition ModeStateMachine_setMode(MODE_IDLE)'s
-   * own disablePWM() call below would hit identically -- not a new risk introduced by calling it
-   * here too, just earlier. */
-  MotorHAL_disablePWM();
+   * fault-free case, but not the same guarantee as outputs actually being forced off.
+   *
+   * The D/SW-019 hardening: MotorHAL_disablePWM()'s return is now checked. On failure, this
+   * function cannot prove PWM is actually off, so it must NOT proceed into the flash write with
+   * the power stage in an unconfirmed state -- skip persistence entirely, force a guaranteed
+   * output-off via MotorHAL_emergencyDisableOutputs() (a single unconditional BDTR.MOE clear,
+   * independent of whatever inconsistent channel-enable state the failed Stop calls left behind),
+   * report ERROR_POWERSTAGE_ERROR, and go to MODE_IDLE (not MODE_DAMPING -- MODE_DAMPING
+   * re-enables PWM, which is wrong immediately after failing to prove PWM can be disabled).
+   * Whether ERROR_POWERSTAGE_ERROR should latch out all energized modes until an explicit
+   * reset/acknowledgement is an Owner fault-response-philosophy decision, same category as
+   * SW-008 -- not decided or invented here. */
+  if (MotorHAL_disablePWM() != HAL_OK) {
+    MotorHAL_emergencyDisableOutputs();
+    ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+    ModeStateMachine_setMode(MODE_IDLE);
+    return;
+  }
   /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: marks
    * this persisted record as a real, complete calibration -- mode_state_machine.c's readiness gate
    * refuses closed-loop/override mode entry until this is set. Set only on this success path (not
    * on the cal_aborted/cal_failed early-returns above), matching finding #5's "does not mark
-   * calibration valid after an incomplete sequence." */
+   * calibration valid after an incomplete sequence."
+   *
+   * *** FIX (2026-09-12, independent verification finding E/SW-020, see docs/decisions.md;
+   * REVERSES this session's earlier "no change needed" disposition on this exact question, see
+   * docs/software_issues.md SW-020 for why) ***: calibration_valid's own documented contract
+   * (config_store.h) is "completed successfully AND PERSISTED" -- previously this flag was set
+   * true here unconditionally and left true even if the ConfigStore_save() below failed,
+   * contradicting that contract (the value WAS correct for continued use this session, but the
+   * flag itself no longer meant what its own name/doc claims once persistence demonstrably
+   * failed). Fixed: capture the prior value, set true before the save (so the byte actually
+   * written to flash is correct if the save succeeds), and restore the prior value if it fails --
+   * so a flash hiccup right after a good calibration correctly blocks closed-loop entry again
+   * until calibration succeeds (persistence is part of success), rather than silently keeping the
+   * gate open on an unpersisted result. */
+  uint8_t prior_calibration_valid = ConfigStore_isCalibrationValid();
   ConfigStore_setCalibrationValid(1U);
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: previously discarded
    * ConfigStore_save()'s HAL_StatusTypeDef return -- a flash erase/program failure (page-erase
@@ -485,12 +565,14 @@ static void runCalibrationSequence(void) {
    * an otherwise-successful calibration went completely unreported: no error bit, and
    * ModeStateMachine_setMode(MODE_IDLE) below ran exactly as if persistence had succeeded. The
    * live-applied flux_offset (MotorHAL_setFluxOffsetRad() above) is correct for THIS session
-   * regardless of whether the flash write succeeded -- deliberately not reverted here -- but a
+   * regardless of whether the flash write succeeded -- deliberately not reverted here (only
+   * calibration_valid's readiness-gate-visible flag is, per the E/SW-020 fix above) -- but a
    * host has no way to know the value won't survive a power cycle unless this is reported. Reuses
    * ERROR_CALIBRATION_ERROR (no dedicated "persistence failed" bit exists in this project's error
    * enum, and inventing a new CAN-exposed error bit is out of scope for this fix) -- semantically
    * defensible: the calibration sequence as a whole did not fully complete/persist. */
   if (ConfigStore_save() != HAL_OK) {
+    ConfigStore_setCalibrationValid(prior_calibration_valid);
     ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
   }
 
@@ -510,7 +592,7 @@ void FocController_init(void) {
   s_position_decim_counter = 0U;
   s_prev_mode = ModeStateMachine_getMode();
   s_calibration_requested = 0U;
-  s_position_loop_prev_sample_tick_us = 0U;
+  s_position_loop_prev_sample_tick_cycles = 0U;
   s_position_loop_time_initialized = 0U;
 
   /* Wire the current-loop limit to config_store.h's placeholder, per this session's task brief --
@@ -541,8 +623,17 @@ void FocController_tick(void) {
    * runCalibrationSequence(). */
   float mech_angle;
   uint8_t encoder_healthy;
-  uint32_t sample_tick_us;
-  MotorHAL_getEncoderSnapshot(&mech_angle, &encoder_healthy, &sample_tick_us);
+  uint32_t sample_tick_cycles;
+  MotorHAL_getEncoderSnapshot(&mech_angle, &encoder_healthy, &sample_tick_cycles);
+  /* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
+   * health (transaction/magnet-detect result) and freshness (sample age) are deliberately separate
+   * checks -- see MotorHAL_isEncoderHealthy()'s doc comment. A commutated mode must not act on a
+   * sample that is technically "healthy" (last I2C transaction succeeded) but old enough that the
+   * main loop has stopped refreshing it (e.g. stalled somewhere other than MotorHAL_pollEncoder()
+   * itself) -- MotorHAL_isEncoderHealthy() alone cannot detect that. */
+  uint8_t encoder_ready = encoder_healthy
+      && MotorHAL_isSampleFresh(sample_tick_cycles, MotorHAL_getCycleCount(),
+                                 MotorHAL_getEncoderMaxSampleAgeCycles());
 
   MSM_Mode mode = ModeStateMachine_getMode();
   if (mode != s_prev_mode) {
@@ -590,20 +681,18 @@ void FocController_tick(void) {
   /* Decimated position/velocity cascade -- see foc_controller.h for the real-achievable-rate
    * caveat vs. this nominal 2kHz label.
    *
-   * *** FIX (2026-09-11, code-review finding #3/5; resolution changed ms->us 2026-09-12,
-   * independent verification finding SW-005) ***: dt is the REAL elapsed time between the two
-   * encoder samples actually used (via the snapshot's sample_tick_us, captured in
-   * MotorHAL_pollEncoder(), which only runs at the main loop's real ~1-1.1kHz rate -- see
-   * motor_hal.h), not this decimation period's fixed nominal value. If MotorHAL_pollEncoder() has
-   * not produced a new sample since the last time this ran, sample_tick_us is unchanged, dt comes
-   * out to 0, and PositionController_update()'s own `dt_s > 1e-6f` guard holds the last velocity
-   * estimate rather than computing a spurious near-zero one. Now microsecond-resolution (was
-   * millisecond): this board's real sample interval (~800-900us, I2C-bound) is close enough to 1ms
-   * that consecutive samples routinely landed on the same millisecond tick, producing dt=0 more
-   * often than the underlying sample rate alone would suggest -- fixed at the timestamp source
-   * (as5600.c), not by widening this guard. Unsigned subtraction is deliberate -- correct under
-   * the DWT-cycle-counter timebase's ~26.8s wraparound (modulo-2^32 arithmetic), same reasoning
-   * previously applied to HAL_GetTick()'s ~49.7-day wraparound. */
+   * *** FIX (2026-09-11, code-review finding #3/5; corrected 2026-09-12, independent verification
+   * finding B/SW-017) ***: dt is the REAL elapsed time between the two encoder samples actually
+   * used (via the snapshot's sample_tick_cycles, captured in MotorHAL_pollEncoder(), which only
+   * runs at the main loop's real ~1-1.1kHz rate -- see motor_hal.h), not this decimation period's
+   * fixed nominal value. If MotorHAL_pollEncoder() has not produced a new sample since the last
+   * time this ran, sample_tick_cycles is unchanged, dt comes out to 0, and
+   * PositionController_update()'s own `dt_s > 1e-6f` guard holds the last velocity estimate rather
+   * than computing a spurious near-zero one. Subtraction happens in the RAW CYCLE domain (wraps
+   * cleanly at exactly 2^32, ~26.8s at this MCU's 160MHz core clock) and is converted to seconds
+   * only AFTER subtracting -- SW-017 fixed a real regression where the previous version divided a
+   * cycle count into microseconds BEFORE storing it, which wrapped at ~26,843,545 (not 2^32),
+   * breaking this exact wraparound-safe-subtraction assumption once every ~26.8s of runtime. */
   s_position_decim_counter++;
   if (s_position_decim_counter >= FOC_POSITION_LOOP_DECIM) {
     s_position_decim_counter = 0U;
@@ -613,9 +702,10 @@ void FocController_tick(void) {
       dt = 0.f;
       s_position_loop_time_initialized = 1U;
     } else {
-      dt = (float)(sample_tick_us - s_position_loop_prev_sample_tick_us) * 0.000001f;
+      uint32_t elapsed_cycles = sample_tick_cycles - s_position_loop_prev_sample_tick_cycles;
+      dt = (float)elapsed_cycles / (float)SystemCoreClock;
     }
-    s_position_loop_prev_sample_tick_us = sample_tick_us;
+    s_position_loop_prev_sample_tick_cycles = sample_tick_cycles;
 
     PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
 
@@ -643,19 +733,20 @@ void FocController_tick(void) {
     }
   }
 
-  /* *** NEW (2026-09-12, independent verification finding SW-002, see docs/decisions.md) ***: every
-   * mode below this point computes and applies a commutated phase voltage derived from fb.theta_e
-   * (itself derived from the encoder). If the encoder snapshot taken at the top of this tick is
-   * unhealthy, skip that computation entirely and command neutral duty instead -- the same
-   * zero-differential-voltage output already used during every mode TRANSITION
-   * (mode_state_machine.c) and during MODE_DAMPING's own case below, not a new output convention.
-   * This does not change `mode` itself or set any new error bit (MotorHAL_pollEncoder() already
-   * reports ERROR_ENCODER_FAULT via the existing passive-reporting convention) -- it only prevents
-   * this tick from acting on feedback it already knows is bad. */
+  /* *** NEW (2026-09-12, independent verification findings SW-002/C/SW-018, see
+   * docs/decisions.md) ***: every mode below this point computes and applies a commutated phase
+   * voltage derived from fb.theta_e (itself derived from the encoder). If the encoder snapshot
+   * taken at the top of this tick is unhealthy OR stale, skip that computation entirely and
+   * command neutral duty instead -- the same zero-differential-voltage output already used during
+   * every mode TRANSITION (mode_state_machine.c) and during MODE_DAMPING's own case below, not a
+   * new output convention. This does not change `mode` itself or set any new error bit
+   * (MotorHAL_pollEncoder() already reports ERROR_ENCODER_FAULT via the existing passive-reporting
+   * convention) -- it only prevents this tick from acting on feedback it already knows is bad or
+   * too old to trust. */
   uint8_t is_commutated_mode = (mode == MODE_CURRENT || mode == MODE_TORQUE
       || mode == MODE_VELOCITY || mode == MODE_POSITION || mode == MODE_VQD_OVERRIDE
       || mode == MODE_VALPHABETA_OVERRIDE || mode == MODE_VABC_OVERRIDE);
-  if (is_commutated_mode && !encoder_healthy) {
+  if (is_commutated_mode && !encoder_ready) {
     MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
     return;
   }
@@ -825,4 +916,16 @@ const float *FocController_getIqMeasuredPtr(void) {
 
 const float *FocController_getIdMeasuredPtr(void) {
   return &s_cc.i_d_measured;
+}
+
+/* *** NEW (2026-09-12, independent verification finding G, see docs/decisions.md) ***: see
+ * s_last_calibration_resultant_magnitude/s_last_calibration_excursion_rad's own comment. Not yet
+ * wired to any CAN parameter -- exposed here so a future pass can add one, or a debugger/unit test
+ * can read the most recent calibration's quality metrics, without needing new module-level state. */
+float FocController_getLastCalibrationResultantMagnitude(void) {
+  return s_last_calibration_resultant_magnitude;
+}
+
+float FocController_getLastCalibrationExcursionRad(void) {
+  return s_last_calibration_excursion_rad;
 }

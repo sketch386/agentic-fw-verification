@@ -297,6 +297,16 @@ history rather than duplicating entries in future passes.
 - **Status:** Rejected (as a required code change) — behavior is correct as-is; documented above
   for the record rather than silently dropped.
 
+> **REOPENED 2026-09-12 (second pass) as SW-020, disposition REVERSED.** A later independent
+> reviewer re-raised this exact question (finding E) and pushed back on the "no change" call above
+> by pointing at `calibration_valid`'s own documented contract — "completed successfully AND
+> **persisted**" (config_store.h). That contract argument was not weighted heavily enough in the
+> analysis above, which focused on "is it safe to keep using the values this session" (yes) rather
+> than "does the flag still mean what its own name/doc claims" (no, once persistence has
+> demonstrably failed). See **SW-020** below for the corrected disposition and the fix actually
+> implemented. This entry is left intact for history per this log's append-only convention — do not
+> re-read SW-007's disposition as current; SW-020 supersedes it.
+
 ---
 
 ## SW-008 — Blocking-fault precedence
@@ -505,6 +515,14 @@ history rather than duplicating entries in future passes.
 - **Verification:** Build clean.
 - **Status:** Fixed.
 
+> **EXTENDED 2026-09-12 (second pass) as SW-022.** A later independent reviewer (finding H) pointed
+> out that while `HAL_FDCAN_GetRxMessage()`'s return value IS checked here (as noted above), the
+> failure branch does not report any error bit — a real gap this entry didn't flag. Also
+> determined via direct HAL source trace that the re-arm call's "not bench-verified" status (noted
+> above) is now resolved: `FDCAN_IT_RX_FIFO0_NEW_MESSAGE` is confirmed NOT one-shot, so the re-arm
+> call was dead weight, not a latent requirement. See **SW-022** below for both fixes. This entry's
+> own disposition (the 3 header-format checks) is unaffected and still stands.
+
 ---
 
 ## SW-014 — Error-state concurrency
@@ -541,20 +559,392 @@ history rather than duplicating entries in future passes.
 
 ---
 
-## Build and static-verification results
+## Build and static-verification results (first pass, SW-001..SW-014)
 
 `cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug` — clean, zero
 warnings, zero errors, link succeeds. See `docs/decisions.md` D-FW-2026-09-12-03 for the exact
 memory-usage figures.
 
-## Remaining software limitations (not hardware-dependent, but out of this pass's scope)
+## Remaining software limitations (first pass, not hardware-dependent, but out of this pass's scope)
 
 - SW-008's blocking-fault precedence remains unimplemented, per the user's explicit deferral.
 - SW-013's `HAL_FDCAN_ActivateNotification()` re-arm return value (end of
   `HAL_FDCAN_RxFifo0Callback()`) is still unchecked — a pre-existing characteristic shared with
   the callback's other early-return path, not newly introduced, and out of this pass's named
-  findings.
+  findings. **Resolved in the second pass — see SW-022.**
 - `tests/test_pure_logic.c` (see repository root) covers the pure-logic rules touched by this
   pass as host-executable characterization tests, not full integration tests of the linked
   firmware object code (infeasible in this environment — no host gcc, and arm-none-eabi-gcc output
   cannot run natively on this Windows host without an emulator).
+
+---
+
+# Second independent verification pass (2026-09-12, findings A-I + HAL_ADC_Stop defect)
+
+Fourth overall review pass on this firmware, performed by an independent senior-reviewer persona
+re-examining the codebase after commit `dff2706`. Every finding independently re-verified against
+current source and, where relevant, the exact STM32G4 HAL implementation
+(`Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_adc.c`, `stm32g4xx_hal_fdcan.c`,
+`stm32g4xx_hal_tim.h`) before accepting anything — not assumed correct. See
+`docs/decisions.md` for the corresponding decision entry and full build/test results.
+
+## SW-015 — Bus-voltage servicing held PRIMASK across a HAL_GetTick()-based timeout
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 95%
+- **Files/lines:** `Core/Src/bus_voltage.c` (`BusVoltage_service()`), `Core/Inc/bus_voltage.h`.
+- **Trigger/execution path:** `BusVoltage_service()` wrapped its entire `HAL_ADC_Start()` /
+  `HAL_ADC_PollForConversion(..., 10)` / `HAL_ADC_GetValue()` transaction in a
+  `__get_PRIMASK()`/`__disable_irq()`/`__set_PRIMASK()` critical section. PRIMASK masks ALL
+  maskable exceptions, including SysTick — so `HAL_ADC_PollForConversion`'s internal
+  `HAL_GetTick()`-based 10ms timeout could not advance while this section was active.
+- **Impact:** if a regular-group ADC conversion ever failed to complete (fault-only, e.g. a
+  hardware/clock issue), the wait for it would never time out — the whole system (main loop and
+  every ISR, since PRIMASK is global) would hang indefinitely rather than recovering after 10ms.
+- **Independent solution considered:** narrow the critical section to only the register-level
+  race it was meant to prevent, vs. removing it entirely. Verified (by reading
+  `HAL_ADC_Start()`'s exact body and this project's own ADC1 config —
+  `AutoInjectedConv = DISABLE` on both ADC1/ADC2) that no other code touches ADC1's regular group
+  at all once this fix and SW-003 (prior pass) both land — the register race the section was
+  protecting against no longer exists. Chose full removal over narrowing, since there is nothing
+  left to protect.
+- **Comparison with supplied recommendation:** matches exactly ("remove the long global critical
+  section... do not add synchronization for hypothetical future consumers... add explicit
+  serialization at that time" if one is ever introduced).
+- **Selected implementation:** critical section removed entirely from `BusVoltage_service()`.
+- **Verification performed:** clean build. Reasoning verified against HAL source, not bench-tested
+  (no hardware in this environment) — logged as HW-007 residual risk (DWT/timing behavior under
+  real debug probe) is a separate item; this specific fix has no outstanding hardware-validation
+  need since it's a pure control-flow change with no timing sensitivity.
+- **Remaining limitations:** none identified.
+
+---
+
+## SW-016 — HAL_ADC_Stop() could abort the injected (phase-current) ADC group and disable ADC1 (new defect, found verifying SW-015's precondition)
+
+- **Status:** FIXED
+- **Severity:** Critical / **Confidence:** 99%
+- **Files/lines:** `Core/Src/bus_voltage.c` (`BusVoltage_service()`), `Core/Inc/bus_voltage.h`.
+- **Trigger/execution path:** `BusVoltage_service()`'s prior implementation called plain
+  `HAL_ADC_Stop(s_hadc1)` after every conversion (success and timeout paths alike).
+  `HAL_ADC_Stop()`'s actual body (`stm32g4xx_hal_adc.c`) calls
+  `ADC_ConversionStop(hadc, ADC_REGULAR_INJECTED_GROUP)` — despite pairing with the regular-only
+  `HAL_ADC_Start()`, this stops BOTH groups: it issues `LL_ADC_INJ_StopConversion()` (aborting the
+  injected group's conversion, i.e. `current_sense.c`'s VOPAMP1 phase-current channel on this same
+  ADC1 instance) if one happens to be in flight, then calls `ADC_Disable()`, which fully clears
+  `ADEN` if both groups read idle at that moment.
+- **Impact:** since ADC1's injected group is continuously TRGO-retriggered every PWM period
+  independent of `BusVoltage_service()` (called roughly once per ~800us-1ms main-loop iteration),
+  every past call carried a real risk of aborting an in-flight phase-current conversion, and a
+  nonzero chance of disabling ADC1 outright. Nothing anywhere in this codebase ever calls
+  `HAL_ADCEx_InjectedStart()` again after boot — a successful disable would have permanently
+  killed that phase's current sensing until the next power cycle. This predates the last two
+  review passes; the original `BusVoltage_read()` made the identical call before either pass
+  touched this file.
+- **Independent solution considered:** (1) do nothing on the success path, since ADC1's regular
+  group is configured single-conversion/software-triggered (`ContinuousConvMode = DISABLE`,
+  confirmed in `main.c`) — `ADSTART` self-clears in hardware once the conversion completes, the
+  same property `HAL_ADC_Start()`'s own start-guard already depends on; (2) on the failure path
+  (Start fails, or PollForConversion times out), use `ADC_ConversionStop(hadc, ADC_REGULAR_GROUP)`
+  — verified by reading its full body that this is public (declared with external linkage,
+  `stm32g4xx_hal_adc.h:2294`, despite the `ADC_`- not `HAL_ADC_`-prefixed naming convention
+  suggesting otherwise), touches only `ADSTART` (never `JADSTART`/`ADEN`), waits with its own
+  bounded `HAL_GetTick()` timeout, and safely no-ops if the regular group isn't actually active.
+- **Comparison with supplied recommendation:** the reviewer's own first message assumed
+  `ADC_ConversionStop()` was a private HAL function and sketched a hand-rolled LL-level recovery
+  sequence instead; independently verified this assumption was wrong (confirmed via the header
+  declaration) and used the HAL's own vetted function instead — smaller and more reliable than
+  reimplementing its bounds-checking/timeout logic locally. The reviewer concurred with this
+  correction once shown the evidence.
+- **Selected implementation:** success path calls no stop function at all; failure path calls
+  `ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP)` unconditionally (safe — it internally no-ops if
+  nothing is active). `BusVoltage_service()` now returns an explicit `BusVoltage_Result` (OK /
+  not-initialized / start-failed / timeout) instead of `void`; `BusVoltage_read()` is unchanged (a
+  trivial cached read, still ISR-safe). `MotorHAL_serviceBusVoltage()` reports failures via the
+  existing `ERROR_GENERAL` bit (see the open question below).
+- **Verification performed:** clean build. Confirmed by direct source read (not bench-tested) that
+  the new code path touches no injected-group or `ADEN` register bit. Cannot be verified as
+  actually preserving current sensing without real hardware — logged as HW-008 below.
+- **Remaining limitations / owner decision:** whether bus-voltage acquisition failures should use
+  a new dedicated `ERROR_ADC_FAULT` bit instead of reusing `ERROR_GENERAL` was raised with the
+  reviewer and got no response before implementation — defaulted to reusing `ERROR_GENERAL`
+  (smaller, reversible choice; a dedicated bit can be added later without breaking anything).
+  Revisit if desired. Similarly, whether bus-voltage acquisition should be rate-limited below
+  every main-loop iteration got no response — defaulted to no change (no correctness reason found
+  to throttle it).
+
+---
+
+## SW-017 — DWT microsecond timestamp wraparound regression (finding B)
+
+- **Status:** FIXED
+- **Severity:** Critical / **Confidence:** 99%
+- **Files/lines:** `Core/Src/as5600.c` (`AS5600_update()`, DWT init), `Core/Inc/as5600.h`
+  (`raw_angle_tick_cycles` field), `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c`
+  (`MotorHAL_getCycleCount()`, removed `MotorHAL_getEncoderSampleTimestampUs()`),
+  `Core/Src/foc_controller.c` (dt computation).
+- **Trigger/execution path:** the prior pass's DWT-based encoder timestamp computed
+  `DWT->CYCCNT / (SystemCoreClock / 1000000U)` and stored the RESULT (a "microsecond" value)
+  before any subtraction. `DWT->CYCCNT` itself is a native 32-bit hardware counter that wraps
+  cleanly at exactly 2^32. The pre-divided value does NOT: at 160MHz,
+  `floor(2^32 / 160) = 26,843,545` — not `2^32` — so the stored value wrapped back to 0 every
+  ~26.8 seconds of runtime, at a point far short of `UINT32_MAX`. Two such pre-divided timestamps
+  subtracted with ordinary unsigned arithmetic (`sample_us - prev_us`) assume wraparound at
+  exactly `2^32`; when the TRUE (undivided) wrap fell between two samples, the computed delta was
+  wrong by an enormous margin (many minutes) instead of the true few-hundred-microsecond gap.
+- **Impact:** the position/velocity loop's `dt` corrupted once every ~26.8 seconds of runtime,
+  independent of any fault condition — this would happen continuously during ordinary operation,
+  not just in a rare edge case.
+- **Independent solution considered:** matches the supplied recommendation's first option exactly
+  (store raw cycle counts, subtract first, convert the delta after) rather than a 64-bit extended
+  counter (the second option) — smaller change, and this codebase's real deltas are always tiny
+  (~1ms) relative to even the raw 32-bit counter's ~26.8s wrap, so no extended-width counter is
+  needed.
+- **Comparison with supplied recommendation:** implemented as specified. Also removed
+  `MotorHAL_getEncoderSampleTimestampUs()` entirely (confirmed by grep: no consumer needed an
+  absolute time value; not exposed via the CAN parameter table) rather than just renaming it,
+  since `MotorHAL_getEncoderSnapshot()` already supersedes it as the sole way this value is read.
+- **Selected implementation:** `raw_angle_tick_cycles` stores `DWT->CYCCNT` directly, no division.
+  `MotorHAL_getCycleCount()` (new) returns "now" for delta computation. Callers subtract two raw
+  cycle counts, then divide by `(float)SystemCoreClock` once.
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s `test_dt_wraparound()`
+  rewritten to model the CORRECT domain (wraps at exactly `2^32`) and extended with a case that
+  reproduces the OLD bug directly (divide-then-subtract on two pre-divided values), demonstrating
+  a multi-minute false delta — confirming the regression was real, not asserted. This is a
+  characterization test of the extracted arithmetic rule, not an execution of the actual firmware
+  object code.
+- **Remaining limitations:** DWT's behavior under this project's actual debug-probe configuration
+  (STLINK-V3SET) is not bench-verified — logged as HW-007.
+
+---
+
+## SW-018 — Encoder sample staleness not enforced (finding C)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 90%
+- **Files/lines:** `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c` (`MotorHAL_isSampleFresh()`,
+  `MotorHAL_getCycleCount()`, `MotorHAL_getEncoderMaxSampleAgeCycles()`,
+  `ENCODER_MAX_SAMPLE_AGE_MS`), `Core/Src/foc_controller.c` (`FocController_tick()`,
+  `pollEncoderAndCheckFresh()`), `Core/Src/mode_state_machine.c` (readiness gate).
+- **Trigger/execution path:** `MotorHAL_isEncoderHealthy()` reflects only the last I2C
+  transaction/magnet-detect result — it says nothing about how OLD that result is. If
+  `MotorHAL_pollEncoder()` stopped being called (main loop stalled somewhere else) while a
+  commutated mode was active, the TIM1 ISR would keep reading a "healthy" but arbitrarily stale
+  angle indefinitely.
+- **Impact:** a stale-but-technically-healthy sample could keep authorizing real commutated
+  output, or keep passing the mode-entry readiness gate, with no bound on how old the underlying
+  data actually is.
+- **Independent solution considered vs. supplied recommendation:** the reviewer's guidance
+  explicitly said to keep health and freshness as separate, independently testable concepts rather
+  than silently folding age into `MotorHAL_isEncoderHealthy()` — agreed and implemented that way:
+  `MotorHAL_isEncoderHealthy()` is unchanged; a new pure function `MotorHAL_isSampleFresh(sample,
+  now, max_age)` (no globals, directly host-testable) handles the age half. Applied at all three
+  sites the reviewer named: (1) `FocController_tick()`'s continuous commutated-mode check
+  (combines health AND freshness into a local `encoder_ready`), (2) the mode-entry readiness gate
+  in `mode_state_machine.c` (same combination), (3) `runCalibrationSequence()`'s per-sample checks
+  — here, rather than a fixed age budget (less meaningful at the sweep's own fast, ~5ms cadence),
+  a new `pollEncoderAndCheckFresh()` helper directly proves the poll just performed advanced the
+  timestamp (captured before/after `MotorHAL_pollEncoder()`, requires them to differ), per the
+  reviewer's explicit guidance to verify "an explicit encoder poll produced a new timestamp, not
+  merely that the retained sample is less than 10ms old."
+- **The 10ms default (`ENCODER_MAX_SAMPLE_AGE_MS`):** a provisional SOFTWARE liveness/scheduling
+  budget, not a physical sensor threshold — ~10-12x this codebase's own already-documented
+  ~800-900us real main-loop-bound poll interval. Verified against every current main-loop blocking
+  operation per the reviewer's explicit request: ordinary closed-loop per-iteration duration
+  (encoder poll + bus-voltage read) is far under 10ms; the one operation that can exceed it
+  (`ConfigStore_save()`'s ~22-24ms flash erase/program) is already refused by
+  `ModeStateMachine_isEnergized()`'s existing gate for any CAN-triggered request while energized,
+  and the internal calibration-sequence save runs only in `MODE_CALIBRATION`, which this readiness
+  check does not gate — so no legitimate fault-free path exceeds the budget. Deliberately NOT tied
+  to the watchdog timeout (different failure mode, different timescale, per reviewer guidance).
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_sample_freshness()` mirrors `MotorHAL_isSampleFresh()`'s wrap-safe boolean logic
+  (characterization test, not execution of production code).
+- **Remaining limitations:** the 10ms figure is provisional pending real main-loop jitter
+  measurement (CAN traffic bursts, flash-service latency) — logged as HW-009.
+
+---
+
+## SW-019 — PWM-disable failure not confirmed before flash write (finding D)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 95%
+- **Files/lines:** `Core/Src/foc_controller.c` (`runCalibrationSequence()`),
+  `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c` (`MotorHAL_emergencyDisableOutputs()`).
+- **Trigger/execution path:** `runCalibrationSequence()` called `MotorHAL_disablePWM()` before
+  `ConfigStore_save()`'s ~22-24ms blocking flash erase/program, but discarded its return value —
+  proceeding into the flash write regardless of whether PWM was actually confirmed off.
+- **Impact:** if `MotorHAL_disablePWM()`'s underlying HAL Stop calls ever failed, the function
+  would proceed into a ~22-24ms CPU stall (during which nothing can respond to a fault) with the
+  power stage in an unconfirmed, possibly-partially-enabled state.
+- **Independent solution considered vs. supplied recommendation:** the reviewer specifically
+  flagged that a second `ModeStateMachine_setMode(MODE_IDLE)`-triggered `MotorHAL_disablePWM()`
+  retry is "not sufficient evidence that outputs are actually disabled," and that `MODE_DAMPING`
+  is the wrong fallback target since it re-enables PWM. Agreed with both points. Verified
+  `__HAL_TIM_MOE_DISABLE_UNCONDITIONALLY()` exists (`stm32g4xx_hal_tim.h:1335`) — a single,
+  unconditional `BDTR &= ~MOE` register write independent of the channel-enable-state bookkeeping
+  a failed `HAL_TIM_PWM_Stop()` might have left inconsistent — and used it as the guaranteed
+  last-resort fallback, exactly matching "explicitly clear... BDTR.MOE through a narrowly scoped
+  emergency-output-disable operation."
+- **Selected implementation:** on `MotorHAL_disablePWM()` failure: call
+  `MotorHAL_emergencyDisableOutputs()` (the unconditional MOE clear), skip
+  `ConfigStore_setCalibrationValid()`/`ConfigStore_save()` entirely, set `ERROR_POWERSTAGE_ERROR`
+  (existing, previously-underused bit), and go to `MODE_IDLE` (not `MODE_DAMPING`).
+- **Verification performed:** clean build. The emergency-disable function's correctness (a direct
+  register write, no HAL call chain to fail) is verified by reading the macro definition; its
+  actual electrical effect is not bench-verifiable in this environment.
+- **Owner decision still required (not decided or invented here):** should
+  `ERROR_POWERSTAGE_ERROR` latch out all energized modes until an explicit reset/acknowledgement?
+  Same category as SW-008 (deferred fault-response-philosophy question) — flagged, not implemented.
+- **Remaining limitations:** none beyond the owner decision above.
+
+---
+
+## SW-020 — calibration_valid left true in RAM after a failed persistence (finding E, supersedes SW-007's "no change" disposition)
+
+- **Status:** FIXED (reverses SW-007's earlier disposition — see the note added to SW-007 above)
+- **Severity:** Medium / **Confidence:** 90%
+- **Files/lines:** `Core/Src/foc_controller.c` (`runCalibrationSequence()`).
+- **Trigger/execution path:** identical to SW-007's original finding:
+  `ConfigStore_setCalibrationValid(1U)` is called before `ConfigStore_save()`; if the save fails,
+  the flag was left true.
+- **Re-examination:** SW-007 concluded this was safe because the calibration values genuinely are
+  valid for continued use this session. Re-reading the field's own documented contract
+  (`config_store.h`: "true only once a full calibration sequence has completed successfully AND
+  PERSISTED") shows the flag's own stated meaning includes "persisted" — which was not true once
+  the save demonstrably failed, independent of whether the underlying values happen to still be
+  safe to use. This is the distinction the reviewer's finding E pushed on, and it holds: the prior
+  disposition weighted "is it safe" correctly but under-weighted "does the flag mean what it says."
+- **Independent solution considered vs. supplied recommendation:** the reviewer offered two
+  options — rollback (revert to the prior value on failure) or a two-flag design (separate
+  session-valid/persisted-valid state), defaulting to rollback unless continued operation after a
+  flash failure is an explicit product requirement. Considered whether rollback defeats session
+  usability (yes, in the narrow case of a flash hiccup right after an otherwise-good calibration —
+  the operator must recalibrate or wait for the next boot's CRC-validated load). Judged this an
+  acceptable, conservative tradeoff — treating "persistence failed" as "calibration is not yet
+  fully successful" is the safer default, and matches the reviewer's own stated default
+  recommendation.
+- **Selected implementation:** capture `ConfigStore_isCalibrationValid()`'s prior value before
+  calling `ConfigStore_setCalibrationValid(1U)` (needed regardless, so the byte actually written
+  to flash is correct if the save succeeds); if `ConfigStore_save()` fails, restore the prior
+  value. No two-flag design — not requested as a product requirement.
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_calibration_valid_rollback()` mirrors the rollback logic for all four
+  prior-value/save-outcome combinations (characterization test).
+- **Owner decision:** is closed-loop operation after a flash persistence failure ever required
+  (would justify the two-flag design), or is persistence correctly part of "success" (the default
+  implemented here)? Not decided — flagged for the Owner if the rollback's usability cost proves
+  unacceptable in practice.
+- **Remaining limitations:** none beyond the owner decision above.
+
+---
+
+## SW-021 — Current-offset calibration accepted any result unconditionally (finding F)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 92%
+- **Files/lines:** `Core/Inc/current_sense.h`/`Core/Src/current_sense.c`
+  (`CurrentSense_calibrateOffset()`), `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c`
+  (`MotorHAL_calibrateCurrentOffsets()`), `Core/Src/foc_controller.c` (call-site check).
+- **Trigger/execution path:** `CurrentSense_calibrateOffset()` averaged 10 raw ADC injected
+  samples per channel with no validity checking at all, and had no return value.
+  `MotorHAL_calibrateCurrentOffsets()` set `s_current_offsets_valid = 1U` unconditionally,
+  regardless of whether the underlying samples meant anything.
+- **Impact:** a stuck/frozen ADC, an open/shorted input, or a saturated front end could all
+  silently produce and persist (for the session) a bogus zero-current offset, which the current
+  control loop would then treat as valid from its very first tick.
+- **Independent solution considered vs. supplied recommendation:** the reviewer's own follow-up
+  message explicitly cautioned against my first draft's "reject if all 10 samples are identical"
+  check — a legitimately stable, low-noise ADC reading could produce identical values, making that
+  a false-positive risk. Agreed and replaced it: rather than inferring liveness from the sample
+  VALUE, the fix proves the injected pipeline actually ran by clearing each ADC's
+  injected-sequence-complete flag (`ADC_FLAG_JEOS`) immediately before each existing 10ms delay
+  and confirming it became set again afterward — a direct, structural liveness proof with zero
+  invented tolerance. Rail detection (0 or 4095, the ADC's own 12-bit numeric bounds) was kept
+  as-is, per the reviewer's explicit agreement that it's a reasonable structural check. No
+  cross-channel similarity check and no noise/variance/repeatability tolerance were added, per the
+  reviewer's explicit instruction not to invent them.
+- **Selected implementation:** `CurrentSense_calibrateOffset()` now returns `uint8_t` (1=success);
+  rejects any sample pinned at the ADC rails; rejects if either ADC's `JEOS` flag didn't set during
+  the sample's delay window. `MotorHAL_calibrateCurrentOffsets()` clears
+  `MotorHAL_areCurrentOffsetsValid()`'s backing flag BEFORE attempting (so a failed recalibration
+  cannot retain an earlier successful attempt's readiness) and only sets it true on confirmed
+  success; returns the result. `runCalibrationSequence()` checks this result and treats a failure
+  as `cal_failed` (existing handling path — restores prior flux offset, sets
+  `ERROR_CALIBRATION_ERROR`, returns to `MODE_IDLE`).
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_current_offset_rail_check()` mirrors the rail-rejection boundary logic (characterization
+  test; the `JEOS`-flag liveness proof is HAL-register-level and not mirrored in the host test
+  since it has no meaningful pure-logic equivalent).
+- **Remaining limitations:** a real noise/repeatability/practical-offset-window tolerance needs
+  bench data — logged as HW-010. Cross-channel similarity was explicitly NOT implemented, per the
+  reviewer's instruction that legitimate analog channels can differ.
+
+---
+
+## SW-022 — CAN RX failures unreported; redundant notification re-arm; no FIFO drain (finding H)
+
+- **Status:** FIXED
+- **Severity:** Medium / **Confidence:** 96%
+- **Files/lines:** `Core/Src/main.c` (`HAL_FDCAN_RxFifo0Callback()`).
+- **Trigger/execution path (3 sub-findings):**
+  1. `HAL_FDCAN_GetRxMessage()` failure returned silently with no error reported (the return value
+     WAS checked to decide whether to proceed — see SW-013's own entry — but the failure branch
+     didn't report anything).
+  2. The callback re-armed `FDCAN_IT_RX_FIFO0_NEW_MESSAGE` via `HAL_FDCAN_ActivateNotification()`
+     at the end of every invocation, with this project's own comment noting it was "NOT
+     bench-verified... flagged for verification."
+  3. No handling existed for multiple messages queuing in Rx FIFO 0 before one interrupt got
+     serviced.
+- **Independent verification (resolves sub-finding 2 conclusively):** traced
+  `Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_fdcan.c` directly.
+  `HAL_FDCAN_ActivateNotification()` sets the IE enable bit via `__HAL_FDCAN_ENABLE_IT()` (a
+  persistent enable, confirmed by reading its full body). `HAL_FDCAN_IRQHandler()` only clears the
+  IR status flag (`__HAL_FDCAN_CLEAR_FLAG`) before dispatching to this callback — it never touches
+  the IE enable bit. This conclusively confirms the notification is NOT one-shot; the re-arm call
+  was dead weight (re-setting an already-set bit), not a latent requirement.
+- **Independent solution considered vs. supplied recommendation:** the reviewer asked whether one
+  callback invocation can encounter multiple queued FIFO entries and whether the HAL reliably
+  retriggers until drained — this specific question (the FDCAN/M_CAN peripheral's exact `RF0N`
+  status-bit edge-vs-level semantics) could NOT be conclusively resolved from the HAL driver's C
+  source alone (that behavior lives in the peripheral's own hardware architecture, not the driver
+  code). Rather than guess, added a bounded drain loop using `HAL_FDCAN_GetRxFifoFillLevel()`
+  (confirmed present, `stm32g4xx_hal_fdcan.h:1224`) — correct and safe regardless of which
+  interpretation is true, bounded both by the FIFO's own physical depth (fill level strictly
+  decreases each iteration) and an explicit iteration cap as defense-in-depth.
+- **Selected implementation:** the whole per-message body now runs inside a bounded
+  `for (... drained < 8 && HAL_FDCAN_GetRxFifoFillLevel(...) > 0 ...)` loop.
+  `HAL_FDCAN_GetRxMessage()` failure now calls `CANDispatch_reportRxFormatFault()` (the existing
+  SW-013 setter) and `break`s (stops draining — a GetRxMessage failure may mean the FIFO's own
+  state is inconsistent, so continuing is not assumed safe). A format-fault frame (SW-013's
+  existing check) now `continue`s instead of `return`s, since that's a fault in one frame, not the
+  FIFO. The re-arm call is removed; the comment is corrected to record the verified fact.
+- **Verification performed:** clean build. The `RF0N` edge-vs-level question remains explicitly
+  unresolved from source — the drain loop is deliberately safe either way, not dependent on the
+  answer. Not bench-tested (no CAN traffic in this environment) — logged as HW-011.
+- **Remaining limitations:** the drain loop's behavior under real burst CAN traffic (does it ever
+  hit the 8-iteration cap in practice?) is not bench-verified.
+
+---
+
+## Build and static-verification results (second pass, findings A-I)
+
+`cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug --clean-first` —
+46/46 objects, zero warnings, zero errors, link succeeds. `tests/test_pure_logic.c` (MSVC `cl.exe`,
+`/W4`) — 39/39 characterization tests pass, zero warnings. See `docs/decisions.md` for the
+corresponding decision entry.
+
+## Remaining software limitations (second pass)
+
+- SW-016's new `BusVoltage_Result`/error-reporting choice (reuse `ERROR_GENERAL` vs. a new
+  dedicated bit) and whether to rate-limit bus-voltage acquisition are both open questions posed
+  to the reviewer with no response received before implementation — defaulted conservatively (see
+  SW-016's own entry).
+- SW-019's `ERROR_POWERSTAGE_ERROR` latching policy is an explicit, undecided Owner question.
+- SW-020's rollback-vs-two-flag tradeoff is an explicit, undecided Owner question.
+- SW-022's FDCAN `RF0N` status-bit edge-vs-level semantics could not be conclusively resolved from
+  the HAL driver source alone (the peripheral's own hardware architecture would need to be
+  consulted) — the drain loop is deliberately safe either way, so this does not block the fix, but
+  the underlying question remains open.
+- Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
+  this pass have been exercised on real hardware.

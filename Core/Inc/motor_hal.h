@@ -111,21 +111,6 @@ void MotorHAL_pollEncoder(void);
  * equals this same raw mechanical angle during the calibration sweep -- see foc_controller.c. */
 float MotorHAL_getMechanicalAngleRad(void);
 
-/* *** FIX (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: was
- * millisecond-resolution (HAL_GetTick()); now microsecond-resolution (DWT cycle counter, see
- * as5600.c) captured at the moment (inside AS5600_update()) the mechanical-angle sample now
- * returned by MotorHAL_getMechanicalAngleRad() was actually read off the bus. Needed by
- * foc_controller.c's decimated position/velocity loop to divide its finite-difference position
- * delta by the REAL elapsed time between encoder samples, instead of assuming a fixed nominal
- * decimation-period dt that does not match this board's actual ~1-1.1kHz main-loop-bound encoder
- * refresh rate (see FOC_POSITION_LOOP_DECIM's own caveat in foc_controller.h). Millisecond
- * resolution was found to be too coarse relative to that real ~800-900us-1ms sample interval:
- * consecutive samples routinely landed on the same millisecond tick, producing a spurious dt=0
- * more often than the underlying sample rate alone would suggest (the existing dt_s>1e-6f guard in
- * PositionController_update() tolerated this by holding the last velocity estimate, but the root
- * cause -- timestamp quantization coarser than the sample interval -- is now fixed directly). */
-uint32_t MotorHAL_getEncoderSampleTimestampUs(void);
-
 /* *** NEW (2026-09-12, independent verification finding #3/#4, see docs/decisions.md) ***: true
  * unless the most recent AS5600_update() either failed its I2C transaction or read the
  * magnet-detected (MD) status bit clear (as5600.c's dev->fault -- see that file's own doc
@@ -134,7 +119,13 @@ uint32_t MotorHAL_getEncoderSampleTimestampUs(void);
  * sequence to fail out early/mid-sweep instead of silently accepting a sweep run against a
  * missing/undetected magnet. Not a new threshold -- reuses the existing, already-computed fault
  * signal (see MotorHAL_pollEncoder(), which already reports the same condition via
- * ERROR_ENCODER_FAULT). */
+ * ERROR_ENCODER_FAULT).
+ *
+ * *** NOTE (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
+ * deliberately reflects ONLY the last transaction/magnet-detect result, not sample AGE -- kept
+ * this way on purpose rather than silently folding staleness in here, so "is the last read
+ * trustworthy" and "is the last read recent enough" stay two explicit, independently testable
+ * questions. See MotorHAL_isSampleFresh() below for the age half of readiness. */
 uint8_t MotorHAL_isEncoderHealthy(void);
 
 /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
@@ -142,10 +133,49 @@ uint8_t MotorHAL_isEncoderHealthy(void);
  * encoder sample, inside one short critical section -- for any caller (FocController_tick(),
  * runCalibrationSequence()) that needs more than one of these fields and must not risk observing
  * them from two different polls if a fresh MotorHAL_pollEncoder() sample lands between two
- * separate accessor calls. Prefer this over calling MotorHAL_getMechanicalAngleRad()/
- * MotorHAL_isEncoderHealthy()/MotorHAL_getEncoderSampleTimestampUs() individually when more than
- * one of the three is needed together. */
-void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_us);
+ * separate accessor calls. `tick_cycles` is a RAW DWT cycle count (see MotorHAL_getCycleCount()'s
+ * doc comment for the required subtract-before-convert usage pattern -- independent verification
+ * finding B/SW-017). */
+void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_cycles);
+
+/* *** NEW (2026-09-12, independent verification finding B/SW-017, see docs/decisions.md) ***:
+ * current raw DWT cycle count ("now"), for comparing against a sample's own captured cycle count
+ * (e.g. MotorHAL_getEncoderSnapshot()'s tick_cycles) to compute an elapsed-time delta. Wraps at
+ * exactly 2^32 (the hardware counter's own width, ~26.8s at this MCU's 160MHz core clock) --
+ * ALWAYS subtract two raw cycle counts first (wrap-safe, unsigned) and convert only the resulting
+ * DELTA to a time unit via `/ (float)SystemCoreClock`; never convert an absolute cycle count to a
+ * time unit before subtracting (that was the exact SW-017 regression this finding fixed). DWT is
+ * enabled once by AS5600_init(), called early in MotorHAL_init() -- safe to call this from
+ * anywhere afterward, including the TIM1 ISR (a single register read, no side effects). */
+uint32_t MotorHAL_getCycleCount(void);
+
+/* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***: pure
+ * function (no globals touched) -- true if `now_cycles - sample_cycles` (wrap-safe unsigned
+ * subtraction) is within `max_age_cycles`. Deliberately takes explicit inputs rather than reading
+ * `s_encoder` internally, so it's independently host-testable (see tests/test_pure_logic.c) without
+ * needing to fake hardware state. See ENCODER_MAX_SAMPLE_AGE_MS's doc comment (motor_hal.c) for
+ * where the default age budget comes from and why it's a software liveness budget, not a physical
+ * sensor threshold. */
+uint8_t MotorHAL_isSampleFresh(uint32_t sample_cycles, uint32_t now_cycles, uint32_t max_age_cycles);
+
+/* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***: the
+ * default max-age budget for MotorHAL_isSampleFresh(), in cycles. 10ms is a PROVISIONAL SOFTWARE
+ * SCHEDULING/LIVENESS budget, not a validated physical sensor threshold -- chosen as ~10-12x this
+ * codebase's own already-documented ~800-900us real main-loop-bound encoder poll interval (see
+ * MotorHAL_pollEncoder()'s doc comment). Verified against every current main-loop blocking
+ * operation: ordinary closed-loop per-iteration duration (encoder poll + bus-voltage read) is far
+ * under this; the one operation that can exceed it (ConfigStore_save()'s ~22-24ms flash erase/
+ * program) is already refused by ModeStateMachine_isEnergized()'s existing gate for any
+ * CAN-triggered request while energized -- the internal calibration-sequence save runs only in
+ * MODE_CALIBRATION, which this readiness check does not gate. Deliberately NOT tied to the
+ * watchdog timeout (a different failure mode, different timescale, per Owner-reviewer guidance).
+ * Named, documented, and trivially revisable once real main-loop jitter (CAN traffic bursts,
+ * flash-service latency) is measured on hardware -- see docs/hardware_validation_issues.md. */
+#define ENCODER_MAX_SAMPLE_AGE_MS   10U
+
+/* Converts ENCODER_MAX_SAMPLE_AGE_MS to cycles at this MCU's actual running core clock -- a
+ * function (not a compile-time macro) since SystemCoreClock is a runtime variable. */
+uint32_t MotorHAL_getEncoderMaxSampleAgeCycles(void);
 
 /* *** NEW (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: true
  * only once MotorHAL_calibrateCurrentOffsets() has actually run THIS boot session -- distinct from
@@ -159,14 +189,22 @@ void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32
 uint8_t MotorHAL_areCurrentOffsetsValid(void);
 
 /* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: runs
- * the actual bus-voltage ADC Start/PollForConversion/GetValue/Stop transaction (bus_voltage.c's
- * BusVoltage_service()) and latches the result for MotorHAL_getFeedback()'s v_bus field to read.
- * Blocking, bounded by a single 12-bit regular-group conversion (a few ADC clock cycles, not
- * PollForConversion's 10ms timeout ceiling) -- call ONLY from the main loop or a main-loop-context
- * blocking routine (runCalibrationSequence()), matching MotorHAL_pollEncoder()'s own contract.
- * NEVER call from the TIM1 10kHz ISR -- see MotorHAL_getFeedback()'s doc comment for why
- * BusVoltage_read() itself no longer performs this transaction directly. */
-void MotorHAL_serviceBusVoltage(void);
+ * the actual bus-voltage ADC transaction (bus_voltage.c's BusVoltage_service()) and latches the
+ * result for MotorHAL_getFeedback()'s v_bus field to read. Blocking, bounded by a single 12-bit
+ * regular-group conversion (a few ADC clock cycles in the fault-free case) -- call ONLY from the
+ * main loop or a main-loop-context blocking routine (runCalibrationSequence()), matching
+ * MotorHAL_pollEncoder()'s own contract. NEVER call from the TIM1 10kHz ISR -- see
+ * MotorHAL_getFeedback()'s doc comment for why BusVoltage_read() itself no longer performs this
+ * transaction directly.
+ *
+ * *** FIX (2026-09-12, independent verification findings SW-015/SW-016, see docs/decisions.md)
+ * ***: now returns 1 on a fresh successful measurement, 0 otherwise (start failure or a polling
+ * timeout -- see bus_voltage.h's BusVoltage_Result for the specific reason, not surfaced at this
+ * layer to avoid leaking bus_voltage.h's type through motor_hal.h's public API). On 0,
+ * MotorHAL_getFeedback()'s v_bus continues to report the last successfully-latched value (a
+ * stale-but-real reading), not a fabricated one -- callers that need to distinguish "fresh" from
+ * "stale" should check this return value rather than assume every tick refreshes v_bus. */
+uint8_t MotorHAL_serviceBusVoltage(void);
 
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the
@@ -215,18 +253,37 @@ HAL_StatusTypeDef MotorHAL_enablePWM(void);
  *
  * *** FIX (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***: now
  * returns HAL_StatusTypeDef for the same reason as MotorHAL_enablePWM() above -- all 6 HAL Stop
- * calls' return values are checked. Unlike enablePWM(), a Stop failure has no further fallback
- * action to take here (this IS the fallback path); it is still surfaced to the caller so a stuck
- * channel isn't silently reported as successfully disabled. */
+ * calls' return values are checked, surfaced to the caller so a stuck channel isn't silently
+ * reported as successfully disabled. On failure, a caller that must not proceed without confirmed-
+ * off outputs (e.g. before a blocking flash write) should call MotorHAL_emergencyDisableOutputs()
+ * below rather than treat a second HAL_TIM_PWM_Stop() retry as sufficient proof -- independent
+ * verification finding D/SW-019. */
 HAL_StatusTypeDef MotorHAL_disablePWM(void);
+
+/* *** NEW (2026-09-12, independent verification finding D/SW-019, see docs/decisions.md) ***: a
+ * narrowly-scoped, unconditional emergency output disable -- directly clears TIM1's BDTR.MOE
+ * (Main Output Enable) via __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY() (stm32g4xx_hal_tim.h), a single
+ * register write independent of any HAL_TIM_PWM_Stop()/channel-enable-state bookkeeping that may
+ * already be inconsistent if MotorHAL_disablePWM() itself just reported failure. Per RM0440, MOE=0
+ * forces all TIM1 outputs to their inactive/idle state in hardware immediately, regardless of
+ * CCx/CCxN channel state. Intended ONLY as the last-resort fallback when MotorHAL_disablePWM()
+ * fails and the caller cannot proceed without confirmed-off outputs (e.g. before a blocking flash
+ * write) -- NOT a replacement for MotorHAL_disablePWM() in the ordinary case, since it does not
+ * stop the channels themselves (they could still be internally "started" from the timer's
+ * perspective, just not reaching the gate driver while MOE=0). No return value: this is an
+ * unconditional register write that cannot itself fail in the HAL-status sense. */
+void MotorHAL_emergencyDisableOutputs(void);
 
 /* Runs CurrentSense_calibrateOffset() (blocking, ~100ms). Caller MUST ensure the motor is
  * de-energized (PWM disabled or duty held at the zero-current point) before calling -- not
  * enforced here, matches current_sense.h's own documented precondition.
  *
- * *** FIX (2026-09-12, independent verification finding SW-001, see docs/decisions.md) ***: also
- * marks MotorHAL_areCurrentOffsetsValid() true on completion -- see that function's doc comment. */
-void MotorHAL_calibrateCurrentOffsets(void);
+ * *** FIX (2026-09-12, independent verification finding SW-001, see docs/decisions.md; hardened
+ * 2026-09-12, independent verification finding F/SW-021) ***: returns 1 on success, 0 on failure
+ * (propagated from CurrentSense_calibrateOffset() -- see current_sense.h). Clears
+ * MotorHAL_areCurrentOffsetsValid() to false BEFORE attempting, so a failed re-calibration cannot
+ * retain an earlier successful attempt's readiness; only sets it true on confirmed success. */
+uint8_t MotorHAL_calibrateCurrentOffsets(void);
 
 /* Motor-profile / calibration inputs the Motor Controls Engineer's code should set once known --
  * see MotorHAL_getFeedback()'s doc comment above for exactly how these feed into theta_e. Default

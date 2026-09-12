@@ -1,11 +1,11 @@
 # Hardware-validation issue log
 
-Items that a formal software verification pass identified as requiring real hardware to resolve
+Items that formal software verification passes identified as requiring real hardware to resolve
 safely — static analysis alone cannot determine a correct numeric threshold or physical behavior
 for these, and this project's standing rule is not to invent safety-critical thresholds without
 Owner/bench input. Do not implement a software change for an item here unless a separate,
 independently confirmed software defect is found (see `docs/software_issues.md`) — see that log's
-SW-001 through SW-014 for everything that WAS resolvable statically this pass.
+SW-001 through SW-022 for everything that WAS resolvable statically across both passes.
 
 ---
 
@@ -102,6 +102,18 @@ SW-001 through SW-014 for everything that WAS resolvable statically this pass.
   (exactly-degenerate or fully-stuck) cases.
 - **Status:** Not tested.
 
+> **UPDATED (second pass, finding G, see docs/software_issues.md):** re-examined; confirmed no
+> further no-threshold-invented structural improvement exists beyond what SW-012 already added.
+> Two explicit, named quality metrics were added instead (not new pass/fail gates — diagnostic
+> only): `FocController_getLastCalibrationResultantMagnitude()` (normalized `[0,1]`, the same
+> resultant-vector-magnitude fraction this entry already asks bench testing to characterize) and
+> `FocController_getLastCalibrationExcursionRad()` (observed raw-angle excursion — also flagged by
+> the second pass as relevant to "one-count/noise-only movement," a marginal case where the
+> encoder technically changes reading but not by enough to represent real motion). Bench
+> characterization should determine acceptance bands for BOTH of these named values, not just the
+> resultant magnitude alone. The excursion metric is NOT wraparound-corrected for `pole_pairs > 1`
+> (diagnostic only, documented caveat in source).
+
 ---
 
 ## HW-004 — Phase order / encoder mechanical-direction sign convention
@@ -185,19 +197,162 @@ SW-001 through SW-014 for everything that WAS resolvable statically this pass.
 - **Why static analysis cannot resolve it:** whether DWT free-runs correctly through this board's
   actual debug/power configuration can only be confirmed by running on real hardware.
 - **Relevant schematic nets/components:** STLINK-V3SET debug probe connection (SWD).
-- **Relevant firmware constants/functions:** `Core/Src/as5600.c`'s `startDwtCycleCounter()`/
-  `getMicros()`.
+- **Relevant firmware constants/functions:** `Core/Src/as5600.c`'s `startDwtCycleCounter()`;
+  `Core/Src/motor_hal.c`'s `MotorHAL_getCycleCount()` (renamed/reworked, second pass, SW-017 --
+  see the update note below).
 - **Required equipment:** the assembled board + STLINK-V3SET, a debugger or a simple UART/CAN
   telemetry read of the encoder timestamp field over time.
 - **Safe test prerequisites:** none beyond normal bring-up.
-- **Proposed measurement procedure:** log `raw_angle_tick_us` deltas between consecutive
-  `MotorHAL_pollEncoder()` calls over an extended run; confirm deltas stay in the expected
-  ~800-900us-1ms range with no unexpected freezes, resets, or discontinuities (beyond the expected
-  ~26.8s wraparound, which the unsigned-subtraction dt math already handles).
+- **Proposed measurement procedure:** log `raw_angle_tick_cycles` deltas (converted to seconds via
+  `/ SystemCoreClock`) between consecutive `MotorHAL_pollEncoder()` calls over an extended run;
+  confirm deltas stay in the expected ~800-900us-1ms range with no unexpected freezes, resets, or
+  discontinuities (beyond the expected ~26.8s raw-cycle wraparound, which the unsigned-subtraction
+  dt math already handles correctly as of the SW-017 fix).
 - **Expected result / acceptance criterion:** monotonic (modulo wraparound), consistent deltas
   matching the real I2C polling cadence.
 - **Risk if left unresolved:** if DWT ever stalls, the symptom would be `dt` values that stop
   advancing (same as the OLD `HAL_GetTick()`-quantization symptom this fix was meant to resolve,
   not a new failure mode) — `PositionController_update()`'s existing `dt_s > 1e-6f` guard already
   tolerates a stuck/zero dt gracefully.
+- **Status:** Not tested.
+
+> **UPDATED (second pass, findings B/C, see docs/software_issues.md SW-017/SW-018):** the field
+> this entry references was renamed `raw_angle_tick_us` -> `raw_angle_tick_cycles` and no longer
+> pre-divides into microseconds (SW-017 fixed a real wraparound regression in the pre-divided
+> value — see that entry). This item's underlying hardware question (does DWT free-run correctly
+> under the real debug probe) is unchanged by that fix and remains open. Additionally, `dt`
+> corruption is no longer the only consumer of this timestamp: `MotorHAL_isSampleFresh()`
+> (SW-018) also depends on DWT advancing correctly to detect stale encoder samples — if DWT ever
+> stalls, an encoder sample would incorrectly continue to read as "fresh" forever (age computed
+> against a frozen "now") rather than correctly going stale. Bench verification of DWT's real
+> behavior is now higher-priority than before this second pass.
+
+---
+
+## HW-008 — Bus-voltage/current-sense ADC interaction after the HAL_ADC_Stop fix (SW-016 residual)
+
+- **Description:** SW-016 (see `docs/software_issues.md`) fixed a defect where
+  `BusVoltage_service()`'s use of `HAL_ADC_Stop()` could abort ADC1's injected (phase-current)
+  group and potentially disable ADC1 entirely. The fix was derived entirely from reading the HAL
+  source and this project's own ADC init parameters — it has not been observed running against
+  real ADC1/ADC2 hardware.
+- **Why static analysis cannot resolve it:** confirming that phase-current sensing (VOPAMP1 on
+  ADC1's injected rank 1) continues to update correctly, indefinitely, while `BusVoltage_service()`
+  runs on every main-loop iteration requires the real ADC peripheral and real PWM/TRGO activity —
+  this cannot be proven from source alone, only shown to be consistent with the documented HAL
+  behavior.
+- **Relevant schematic nets/components:** ADC1 (shared regular group = bus-voltage/PA0, injected
+  group = VOPAMP1 phase current), STDRIVE101TR current-sense amplifier output feeding VOPAMP1.
+- **Relevant firmware constants/functions:** `Core/Src/bus_voltage.c`'s `BusVoltage_service()`;
+  `Core/Src/current_sense.c`'s `CurrentSense_update()`.
+- **Required equipment:** assembled board, oscilloscope or logic analyzer on ADC1's analog input,
+  or simply long-duration CAN/UART telemetry of `PARAM_CURRENT_CONTROLLER_I_A_MEASURED`.
+- **Safe test prerequisites:** motor connected, current limit at a safe placeholder, PWM running
+  (even at neutral duty is sufficient to exercise the injected trigger).
+- **Proposed measurement procedure:** run the firmware for an extended period (minutes, to exercise
+  many thousands of `BusVoltage_service()` calls) while continuously monitoring phase-current
+  telemetry; confirm it never freezes at a stale value and ADC1 never needs
+  `HAL_ADCEx_InjectedStart()` called again to recover.
+- **Expected result / acceptance criterion:** phase-current telemetry continues updating
+  indefinitely with no freeze or dropout correlated with bus-voltage servicing.
+- **Risk if left unresolved:** low — the fix is a straightforward reading of documented HAL
+  behavior (removing a stop call that could touch the injected group, matching this project's own
+  ADC config), but current sensing is safety-relevant enough to warrant explicit bench
+  confirmation before trusting it in a closed-loop current mode.
+- **Related software issue:** SW-016.
+- **Status:** Not tested.
+
+---
+
+## HW-009 — Encoder max-sample-age budget tuning under real main-loop scheduling (SW-018 residual)
+
+- **Description:** `ENCODER_MAX_SAMPLE_AGE_MS` (10ms) is a provisional software liveness budget,
+  not a bench-measured value. It was derived from this codebase's own already-documented nominal
+  poll interval (~800-900us) with a ~10-12x margin, and checked against every currently-known
+  main-loop blocking operation, but real main-loop jitter (CAN traffic bursts triggering
+  `CANDispatch_handleRxFrame()` work, occasional `CANDispatch_serviceFlashRequest()` latency, etc.)
+  has not been measured on hardware.
+- **Why static analysis cannot resolve it:** the real worst-case (not just nominal) main-loop
+  iteration time depends on runtime CAN traffic patterns and cannot be fully bounded by reading
+  source alone.
+- **Relevant schematic nets/components:** none (pure software timing).
+- **Relevant firmware constants/functions:** `Core/Inc/motor_hal.h`'s `ENCODER_MAX_SAMPLE_AGE_MS`;
+  `Core/Src/motor_hal.c`'s `MotorHAL_getEncoderMaxSampleAgeCycles()`/`MotorHAL_isSampleFresh()`.
+- **Required equipment:** assembled board, oscilloscope or logic analyzer (a GPIO toggle at the
+  top/bottom of the main loop is sufficient), a CAN traffic generator to simulate realistic host
+  traffic bursts.
+- **Safe test prerequisites:** none beyond normal bring-up.
+- **Proposed measurement procedure:** instrument the main loop to measure real
+  iteration-to-iteration time under representative CAN traffic load; confirm the worst observed
+  interval stays comfortably under 10ms, or revise the constant if not.
+- **Expected result / acceptance criterion:** the 10ms budget should have a real, measured margin
+  over the worst-case observed main-loop iteration time, not just the nominal one.
+- **Risk if left unresolved:** if real jitter occasionally exceeds 10ms under load, a commutated
+  mode could spuriously see the encoder as "stale" and drop to neutral duty during otherwise-normal
+  operation — a false trip, not a safety hazard, but a functional regression worth tuning away.
+- **Related software issue:** SW-018.
+- **Status:** Not tested.
+
+---
+
+## HW-010 — Current-offset calibration noise, repeatability, and practical acceptance window (SW-021 residual)
+
+- **Description:** SW-021 added structural checks (ADC-rail rejection, injected-sequence-liveness
+  proof) to current-offset calibration, but does not validate the RESULT's plausibility against
+  the gain chain's own documented nominal zero-current bias, nor check sample-to-sample
+  repeatability/noise.
+- **Why static analysis cannot resolve it:** a defensible noise tolerance, repeatability
+  requirement, or acceptable offset window around the documented nominal bias depends on this
+  board's real analog noise floor and shunt/op-amp gain-chain behavior — inventing one would be an
+  arbitrary threshold with no bench data behind it (the same rule this pass followed for HW-003).
+- **Relevant schematic nets/components:** 3x 0.003 ohm shunts, STDRIVE101TR integrated sense
+  amps, OPAMP1/2/3 (gain=16, IO0_BIAS mode).
+- **Relevant firmware constants/functions:** `Core/Src/current_sense.c`'s
+  `CurrentSense_calibrateOffset()`; the coefficient-derivation comment there documenting the
+  ~2.0576V (theoretical) pre-gain-chain zero-current bias.
+- **Required equipment:** assembled board, current-limited bench supply, oscilloscope (optional,
+  for noise characterization on the OPAMP outputs).
+- **Safe test prerequisites:** motor confirmed de-energized (no current flowing) during
+  calibration, matching this function's existing documented precondition.
+- **Proposed measurement procedure:** run current-offset calibration repeatedly under known
+  zero-current conditions; record the offset values and their run-to-run variance; compare against
+  the documented theoretical bias to establish a defensible acceptance window.
+- **Expected result / acceptance criterion:** a repeatable offset value within a bench-derived
+  tolerance of the documented theoretical bias, with acceptable run-to-run variance.
+- **Risk if left unresolved:** a structurally-valid-but-numerically-implausible offset (e.g. wildly
+  off from the expected bias due to a wiring or gain-chain fault not caught by the rail/liveness
+  checks) could still be accepted and used.
+- **Related software issue:** SW-021.
+- **Status:** Not tested.
+
+---
+
+## HW-011 — CAN Rx FIFO drain behavior and RF0N semantics under real burst traffic (SW-022 residual)
+
+- **Description:** SW-022 added a bounded drain loop to `HAL_FDCAN_RxFifo0Callback()` to
+  defensively handle multiple queued Rx FIFO 0 messages, but the exact hardware semantics of the
+  `RF0N` (Rx FIFO 0 New Message) status bit under real back-to-back message arrival (does it
+  re-fire per message, or only on the FIFO's empty-to-nonempty transition?) could not be
+  conclusively resolved from the STM32G4 HAL driver's C source alone.
+- **Why static analysis cannot resolve it:** this behavior lives in the FDCAN/Bosch M_CAN
+  peripheral's own hardware architecture (documented in RM0440's FDCAN chapter / the Bosch M_CAN
+  IP specification), not in the HAL driver code available for static review in this environment.
+- **Relevant schematic nets/components:** FDCAN1 transceiver, CAN bus (host: NVIDIA Jetson Orin
+  Nano Super over SocketCAN).
+- **Relevant firmware constants/functions:** `Core/Src/main.c`'s `HAL_FDCAN_RxFifo0Callback()`
+  (the bounded drain loop, `HAL_FDCAN_GetRxFifoFillLevel()`).
+- **Required equipment:** the real CAN host (or a CAN traffic generator), a CAN bus analyzer
+  (optional, for traffic timing correlation).
+- **Safe test prerequisites:** normal CAN bus wiring/termination in place.
+- **Proposed measurement procedure:** send bursts of back-to-back CAN frames (faster than one
+  main-loop iteration apart) addressed to this device; confirm every frame is eventually processed
+  (e.g. via distinct SDO responses or a counter) with no message silently dropped, and observe
+  whether the drain loop's 8-iteration cap is ever actually exercised.
+- **Expected result / acceptance criterion:** no frame loss under realistic host traffic patterns;
+  the drain loop's iteration cap is never hit in practice (or, if it is, that the cap itself needs
+  raising).
+- **Risk if left unresolved:** low -- the drain loop is safe (bounded, no worse than the prior
+  behavior) regardless of the true `RF0N` semantics; this is a completeness/robustness question,
+  not a safety one.
+- **Related software issue:** SW-022.
 - **Status:** Not tested.

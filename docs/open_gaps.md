@@ -1093,3 +1093,39 @@ confined to pre-existing `USER CODE` markers in `main.c`. No `.ioc`/CubeMX-gener
 Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --preset Debug`)
 verified: zero warnings, zero errors. New host-executable characterization tests
 (`tests/test_pure_logic.c`, MSVC `cl.exe`): 26/26 pass.
+
+## NEW (2026-09-12): Fourth independent verification pass (findings A-I + a new HAL_ADC_Stop defect) -- see decisions.md D-FW-2026-09-12-04 / docs/software_issues.md SW-015..SW-022
+
+Independent senior-reviewer re-examination of the previous two passes' own work (bus-voltage
+servicing, the DWT timestamp, calibration persistence, CAN RX handling) rather than new ground --
+found and fixed a real regression from the immediately-prior pass (SW-017, DWT microsecond
+wraparound) and a more severe pre-existing defect uncovered while verifying finding A's own stated
+precondition (SW-016, `HAL_ADC_Stop()` could abort phase-current sensing / disable ADC1 --
+predates both prior passes). Full details in `docs/software_issues.md`'s SW-015 through SW-022 and
+`docs/hardware_validation_issues.md`'s HW-008 through HW-011 (plus updates to HW-003/HW-007) --
+future passes should keep updating those two logs by ID rather than this file.
+
+**RESOLVED this pass:** SW-015 (bus-voltage PRIMASK removed), SW-016 (HAL_ADC_Stop
+injected-group/ADC1-disable defect), SW-017 (DWT wraparound regression from the prior pass),
+SW-018 (encoder sample staleness, health/freshness kept separate), SW-019 (PWM-disable-failure
+before flash write), SW-020 (calibration_valid rollback on save failure -- **reverses the prior
+pass's SW-007 "no change" disposition**, see that entry's note), SW-021 (current-offset validity,
+ADC-rail + injected-liveness proof), SW-022 (CAN RX failure reporting, redundant re-arm removed,
+bounded FIFO drain added).
+
+**STILL OPEN:** SW-008 (blocking-fault precedence, unchanged, still deferred), two Owner
+decisions (SW-019's `ERROR_POWERSTAGE_ERROR` latching policy, SW-020's rollback-vs-two-flag
+tradeoff), two reviewer questions with no response yet (SW-016's error-bit choice and
+bus-voltage rate-limiting, both defaulted conservatively), HW-001 through HW-011 in the
+hardware-validation log.
+
+**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-04's own
+summary) -- all pure software logic (register-level HAL/LL calls, critical-section removal,
+return-value checks, state-flag corrections) in hand-written `Core/Src`/`Core/Inc` files, plus
+`main.c` edits confined to pre-existing `USER CODE` markers. No `.ioc`/CubeMX-generated file
+touched.
+
+Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --preset Debug
+--clean-first`) verified: 46/46 objects, zero warnings, zero errors. Host-executable
+characterization tests (`tests/test_pure_logic.c`, MSVC `cl.exe`): 39/39 pass, including a new
+case that reproduces the SW-017 bug directly to demonstrate the regression was real.

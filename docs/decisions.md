@@ -4171,3 +4171,122 @@ debug-block feature (no pin/peripheral dimension). All other fixes are pure soft
 (state flags, critical sections, return-value checks, validation bounds) confined to
 hand-written `Core/Src`/`Core/Inc` files, edited only inside pre-existing `USER CODE` markers in
 `main.c`.
+
+## D-FW-2026-09-12-04 — Fourth independent verification pass (findings A-I + a new HAL_ADC_Stop defect found mid-pass), fixing 10 confirmed defects, reversing one prior "no change" disposition, and correcting a real regression from the previous pass
+
+**Scope:** an independent senior-reviewer persona re-examined the firmware after commit `dff2706`,
+specifically re-checking work from the previous two passes (bus-voltage servicing, the DWT
+microsecond timestamp, calibration persistence ordering, CAN RX handling) rather than covering new
+ground. Every finding independently re-verified against current source and, where a claim
+depended on exact peripheral behavior, against the real STM32G4 HAL implementation
+(`Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_adc.c`, `stm32g4xx_hal_fdcan.c`,
+`stm32g4xx_hal_tim.h`) rather than assumed correct. Full evidence, disposition, severity,
+confidence, and verification notes per finding: `docs/software_issues.md` (new entries
+SW-015..SW-022). New hardware-validation items: `docs/hardware_validation_issues.md` (HW-008
+through HW-011, plus updates to HW-003 and HW-007).
+
+**Two findings (B, and by extension C) identified a real regression introduced in the previous
+pass** (D-FW-2026-09-12-03's SW-005 fix): the DWT-based microsecond encoder timestamp divided
+`DWT->CYCCNT` into microseconds BEFORE storing it, which wraps at ~26,843,545 (not 2^32) at this
+MCU's 160MHz core clock — breaking the wraparound-safe unsigned-subtraction pattern this codebase
+depends on elsewhere, and corrupting the position-loop's `dt` by an enormous margin every ~26.8
+seconds of runtime, continuously, not as a rare fault case. Fixed by storing the raw, undivided
+cycle count and converting only the resulting delta to seconds after subtracting (SW-017).
+
+**Verifying finding A's own stated precondition surfaced a second, more severe, pre-existing
+defect** unrelated to the original PRIMASK question and predating both prior passes:
+`BusVoltage_service()`'s use of plain `HAL_ADC_Stop()` — read directly from the HAL source — stops
+BOTH the ADC's regular AND injected conversion groups and can disable the ADC peripheral entirely,
+despite pairing with the regular-only `HAL_ADC_Start()`. Since ADC1's injected group is
+`current_sense.c`'s own phase-current channel, every past call carried a real risk of aborting an
+in-flight current conversion and a nonzero chance of permanently disabling that phase's current
+sensing (nothing in this codebase ever re-arms it). Fixed (SW-016) by removing the stop call from
+the success path entirely (this ADC's regular group is single-conversion/software-triggered, so
+`ADSTART` self-clears in hardware) and using the HAL's own public `ADC_ConversionStop(hadc,
+ADC_REGULAR_GROUP)` — verified to touch only the regular group — on the failure path.
+
+**Fixed this pass** (see `docs/software_issues.md` for full evidence per item):
+1. **SW-015** — bus-voltage PRIMASK removed (no remaining concurrent accessor of ADC1's regular
+   group).
+2. **SW-016** — the `HAL_ADC_Stop()` injected-group defect described above.
+3. **SW-017** — the DWT wraparound regression described above.
+4. **SW-018** — encoder sample staleness: a new `MotorHAL_isSampleFresh()` (pure, host-testable),
+   kept deliberately separate from `MotorHAL_isEncoderHealthy()` (health and freshness are
+   independent questions), applied at the continuous per-tick check, the mode-entry readiness
+   gate, and (as a demonstrated-poll-advanced-the-timestamp proof, not an age check)
+   `runCalibrationSequence()`'s per-sample checks. Default max-age budget (10ms) is an explicit
+   software liveness/scheduling constant, not a hardware threshold, checked against every current
+   main-loop blocking operation.
+5. **SW-019** — `runCalibrationSequence()` now checks `MotorHAL_disablePWM()`'s return before
+   proceeding into the ~22-24ms flash write; on failure, calls a new
+   `MotorHAL_emergencyDisableOutputs()` (an unconditional `BDTR.MOE` clear,
+   `__HAL_TIM_MOE_DISABLE_UNCONDITIONALLY()`), skips persistence, sets `ERROR_POWERSTAGE_ERROR`,
+   and goes to `MODE_IDLE` (not `MODE_DAMPING`, which re-enables PWM).
+6. **SW-020** — `calibration_valid`'s in-RAM flag is now rolled back to its prior value if
+   `ConfigStore_save()` fails, matching the field's own documented "persisted" contract. **This
+   reverses D-FW-2026-09-12-03's SW-007 disposition** ("no change needed") after re-weighing the
+   field's documented meaning more heavily than the "is it safe to keep using this session"
+   argument that drove the original call — both considerations were valid, the balance was wrong.
+7. **SW-021** — `CurrentSense_calibrateOffset()` now returns success/failure: rejects any sample
+   pinned at the ADC's 0/4095 rails, and proves each ADC's injected sequence demonstrably
+   completed (via the `JEOS` flag) during each sample's delay window, rather than inferring
+   liveness from "are all samples identical" (rejected as a false-positive risk against a
+   legitimately stable, low-noise ADC — corrected mid-pass after review feedback).
+   `MotorHAL_calibrateCurrentOffsets()` clears readiness before attempting and only sets it on
+   confirmed success.
+8. **SW-022** — `HAL_FDCAN_RxFifo0Callback()`: `HAL_FDCAN_GetRxMessage()` failure now reports
+   `CAN_ERROR_RX_FAULT`; the notification re-arm call is removed (verified via direct HAL trace
+   that `FDCAN_IT_RX_FIFO0_NEW_MESSAGE` is a persistent, not one-shot, interrupt enable); a bounded
+   drain loop (`HAL_FDCAN_GetRxFifoFillLevel()`) now defensively handles multiple queued messages.
+
+**Confirmed but no code change:**
+- **G** (calibration coherence checks) — the existing exact-degeneracy checks already cover what's
+  staticaly detectable without inventing a threshold; added two named, explicit quality metrics
+  (resultant-vector magnitude, observed excursion) for a future bench pass to threshold, not new
+  gates.
+- **I** (watchdog not latched) — re-confirmed the behavior exists exactly as described, matches
+  `reference/BHL_Recoil/motor_controller.c`'s own identical behavior (not a regression). This is
+  the same gap already tracked as **SW-008**, already deferred at the user's explicit direction in
+  the previous pass — no duplicate entry, no new decision.
+
+**Two open questions posed to the reviewer got no response before implementation; defaulted
+conservatively, both reversible:** whether bus-voltage acquisition failures (SW-016) should get a
+new dedicated `ERROR_ADC_FAULT` bit instead of reusing `ERROR_GENERAL` (defaulted to reuse); and
+whether bus-voltage acquisition should be rate-limited below every main-loop iteration (defaulted
+to no change).
+
+**Owner decisions still required (not decided or invented here), consistent with this project's
+standing fault-philosophy rule:**
+- Should `ERROR_POWERSTAGE_ERROR` (SW-019) latch out all energized modes until an explicit
+  reset/acknowledgement? Same category as SW-008.
+- Is closed-loop operation ever required after a flash persistence failure (SW-020), which would
+  justify a two-flag session-valid/persisted-valid design instead of the rollback implemented?
+
+**Testing:** `tests/test_pure_logic.c` extended with `test_sample_freshness()`,
+`test_current_offset_rail_check()`, `test_calibration_valid_rollback()`,
+`test_calibration_quality_metrics()`, and a rewritten `test_dt_wraparound()` that both models the
+corrected raw-cycle domain AND reproduces the SW-017 bug directly (the old divide-then-subtract
+approach, shown to produce a multi-minute false delta from a true ~199us gap) — demonstrating the
+regression was real, not merely asserted fixed. 39/39 tests pass, zero MSVC `/W4` warnings.
+Characterization tests of extracted algorithmic rules, not integration tests of the linked firmware
+object code (no host gcc available, and arm-none-eabi-gcc output cannot run natively on this
+Windows host without an emulator) — not claimed as more than that.
+
+**Build:** `cmake --preset Debug` (fresh reconfigure) then `cmake --build --preset Debug
+--clean-first` — 46/46 objects, zero warnings, zero errors, link succeeds.
+
+**Confidence:** Very High (99%) on SW-016 (the HAL_ADC_Stop defect, directly confirmed by reading
+the exact HAL source and this project's own ADC init parameters) and SW-017 (the DWT wraparound
+regression, directly confirmed by arithmetic and reproduced in a test). High on SW-015/019/022
+(direct evidence, mechanical fixes). Moderate-High on SW-018/021 (correct given stated design
+intent; SW-018's 10ms budget is explicitly provisional). Moderate on SW-020 (a considered reversal
+of a prior judgment call, reasoned through explicitly in `docs/software_issues.md` rather than
+asserted). No hardware validation is claimed for any item in this entry — a clean build and
+passing host tests are not evidence of correct behavior on real hardware.
+
+**PIN REMAPPING SUMMARY (per the Owner's explicit ALL-CAPS instruction): NONE OF THE FIXES IN THIS
+ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY, AND NO CubeMX-GENERATED
+FILE OR .ioc SETTING WAS TOUCHED.** All fixes are pure software logic (register-level HAL/LL calls
+already available through existing includes, critical-section removal, return-value checks,
+state-flag corrections) confined to hand-written `Core/Src`/`Core/Inc` files, with `main.c` edits
+confined to pre-existing `USER CODE` markers.
