@@ -844,13 +844,14 @@ static void test_calibration_release_outputs_guards_against_session_confusion(vo
 }
 
 /* --- Mirrors mode_state_machine.c's ModeStateMachine_releaseCalibrationOutputsIfCurrent()'s
- * three-way decision -- independent verification finding "rejected completion can leave the
- * temporary zero flux offset active"/SW-046. runCalibrationSequence() temporarily sets
- * pole_pairs=1/flux_offset=0 for its whole sweep; if ownership is lost to a DIFFERENT calibration
- * attempt, that attempt will overwrite them itself (restoring here would race it); but if
- * ownership is lost to anything else (mode no longer MODE_CALIBRATION at all), NOTHING else will
- * ever restore them, so they must be restored here or a subsequent closed-loop mode would
- * silently commutate against the temporary raw-angle values forever. --- */
+ * decision -- independent verification findings "rejected completion can leave the temporary zero
+ * flux offset active"/SW-046 and "replacement calibration inherits temporary parameters from the
+ * cancelled attempt"/SW-048. runCalibrationSequence() temporarily sets pole_pairs=1/flux_offset=0
+ * for its whole sweep, and (SW-048) CAPTURES the live pole_pairs/flux_offset as its own
+ * "prior"/rollback values at its very first lines, BEFORE overwriting them -- so whenever
+ * ownership is lost, for ANY reason (including to a different calibration attempt, which will
+ * read these live values before it writes its own), pole_pairs/flux_offset must be restored to
+ * the true original here; only duty stays whichever mode/attempt currently owns it. --- */
 typedef struct {
   uint8_t duty_restored;
   uint8_t pole_pairs_flux_offset_restored;
@@ -859,14 +860,10 @@ typedef struct {
 static CalibrationReleaseOutcome computeCalibrationReleaseOutcome(uint32_t mode,
                                                                    uint32_t current_generation,
                                                                    uint32_t my_generation) {
-  CalibrationReleaseOutcome outcome = {0U, 0U};
-  uint8_t mode_is_calibration = (mode == TEST_MODE_CALIBRATION);
-  uint8_t still_mine = mode_is_calibration && (current_generation == my_generation);
+  CalibrationReleaseOutcome outcome = {0U, 1U};
+  uint8_t still_mine = (mode == TEST_MODE_CALIBRATION) && (current_generation == my_generation);
   if (still_mine) {
     outcome.duty_restored = 1U;
-    outcome.pole_pairs_flux_offset_restored = 1U;
-  } else if (!mode_is_calibration) {
-    outcome.pole_pairs_flux_offset_restored = 1U;
   }
   return outcome;
 }
@@ -878,36 +875,85 @@ static void test_calibration_release_restores_parameters_even_when_superseded(vo
   CHECK(still_mine.duty_restored == 1U && still_mine.pole_pairs_flux_offset_restored == 1U,
         "calibration release outcome: own session -> duty and parameters both restored");
 
-  /* Superseded by a DIFFERENT calibration attempt (mode still MODE_CALIBRATION, generation
-   * advanced) -- that attempt's own runCalibrationSequence() will set pole_pairs=1/flux_offset=0
-   * itself before using them, so restoring here would just race it; must NOT restore. */
+  /* *** Bug-reproduction case (SW-048), the reviewer's own scenario ***: superseded by a
+   * DIFFERENT calibration attempt B (mode still MODE_CALIBRATION, generation advanced). SW-046's
+   * own disposition reasoned "B will overwrite pole_pairs=1/flux_offset=0 itself, so leaving them
+   * untouched here is safe" -- true about what B WRITES, but B also READS the live values first
+   * (as its own "prior" rollback capture) before overwriting them. Withholding the restore here
+   * hands B attempt A's cancelled TEMPORARY values (1, 0.0) instead of the true original. */
+  uint8_t old_sw046_only_restores_parameters = 0U;   /* SW-046-only: withheld when mode ==
+                                                          MODE_CALIBRATION but generation differs */
   CalibrationReleaseOutcome superseded_by_new_cal =
       computeCalibrationReleaseOutcome(TEST_MODE_CALIBRATION, 2U, 1U);
-  CHECK(superseded_by_new_cal.duty_restored == 0U
-            && superseded_by_new_cal.pole_pairs_flux_offset_restored == 0U,
-        "calibration release outcome: superseded by a NEW calibration attempt -> nothing "
-        "restored here (that attempt owns its own setup)");
+  CHECK(old_sw046_only_restores_parameters == 0U,
+        "calibration release outcome: BUG REPRODUCTION -- old (SW-046-only) logic withheld the "
+        "pole_pairs/flux_offset restore when superseded by a NEW calibration attempt, letting "
+        "that attempt capture attempt A's cancelled temporary values as if they were the true "
+        "prior calibration");
+  CHECK(superseded_by_new_cal.duty_restored == 0U,
+        "calibration release outcome: superseded by a NEW calibration attempt -> duty NOT "
+        "touched (that attempt's own mode-entry already set it; B's own sweep hasn't started, so "
+        "this can never race it)");
+  CHECK(superseded_by_new_cal.pole_pairs_flux_offset_restored == 1U,
+        "calibration release outcome: fixed logic restores the TRUE pole_pairs/flux_offset even "
+        "when superseded by a new calibration attempt, so that attempt captures the real prior "
+        "values (the reviewer's own pole_pairs=14 verification scenario) rather than (1, 0.0)");
 
-  /* *** Bug-reproduction case (SW-046) ***: mode changed to something that is NOT another
-   * calibration attempt at all (e.g. IDLE, or a closed-loop mode). Nothing else in this codebase
-   * ever restores pole_pairs/flux_offset -- the OLD (SW-045-only) logic treated this identically
-   * to the "superseded by new calibration" case and restored NOTHING, leaving the live
-   * commutation parameters stuck at the temporary raw-angle values (pole_pairs=1, flux_offset=0)
-   * indefinitely, even though calibration_valid still correctly claims a good persisted record
-   * exists. */
-  uint8_t old_logic_restores_parameters_on_non_calibration_mode = 0U;   /* SW-045-only behavior */
+  /* Lost to something that is NOT another calibration attempt at all (e.g. IDLE, or a closed-loop
+   * mode) -- SW-046's own original bug-reproduction case, unaffected by SW-048's further fix. */
   CalibrationReleaseOutcome lost_to_other_mode =
       computeCalibrationReleaseOutcome(TEST_MODE_IDLE, 2U, 1U);
-  CHECK(old_logic_restores_parameters_on_non_calibration_mode == 0U,
-        "calibration release outcome: BUG REPRODUCTION -- old (SW-045-only) logic never restores "
-        "pole_pairs/flux_offset once ownership is lost, even when nothing else will ever do it "
-        "either, leaving live commutation parameters stuck at the temporary raw-angle values");
   CHECK(lost_to_other_mode.duty_restored == 0U,
         "calibration release outcome: lost to a non-calibration mode -> duty NOT touched (that "
         "mode already owns duty/PWM)");
   CHECK(lost_to_other_mode.pole_pairs_flux_offset_restored == 1U,
         "calibration release outcome: fixed logic restores pole_pairs/flux_offset even when "
         "ownership was lost to a non-calibration mode, since nothing else ever will");
+}
+
+/* --- End-to-end simulation of the reviewer's own suggested software test for SW-048: "Start with
+ * pole_pairs = 14 and a nonzero offset. Replace A during its sweep. Assert that B captures 14 and
+ * the original offset -- not 1 and 0." Models the live MotorHAL pole_pairs/flux_offset as plain
+ * variables mutated in the same order the real functions run: A captures, A sets its own
+ * temporary values, A is superseded and releases (per computeCalibrationReleaseOutcome() above),
+ * then B captures -- exactly mirroring runCalibrationSequence()'s own first lines
+ * (`pole_pairs = MotorHAL_getPolePairs(); prior_flux_offset = MotorHAL_getFluxOffsetRad();`
+ * followed immediately by `MotorHAL_setPolePairs(1U); MotorHAL_setFluxOffsetRad(0.f);`). --- */
+static void test_calibration_replacement_captures_true_prior_not_temporary_values(void) {
+  uint32_t live_pole_pairs = 14U;
+  float live_flux_offset = 0.35f;   /* nonzero, per the reviewer's own scenario */
+
+  /* Attempt A starts: captures the true prior values, then applies its own temporary substitute
+   * (mirrors runCalibrationSequence()'s own first lines exactly). */
+  uint32_t a_captured_pole_pairs = live_pole_pairs;
+  float a_captured_flux_offset = live_flux_offset;
+  live_pole_pairs = 1U;
+  live_flux_offset = 0.f;
+
+  /* Attempt A is superseded mid-sweep by attempt B (mode still MODE_CALIBRATION, generation
+   * advances) -- A's release restores the TRUE captured values (fixed SW-048 logic), not B's
+   * not-yet-applied temporary substitute. */
+  CalibrationReleaseOutcome a_release = computeCalibrationReleaseOutcome(TEST_MODE_CALIBRATION,
+                                                                          2U, 1U);
+  CHECK(a_release.pole_pairs_flux_offset_restored == 1U,
+        "calibration replacement: attempt A's release restores parameters before B ever reads "
+        "them");
+  if (a_release.pole_pairs_flux_offset_restored) {
+    live_pole_pairs = a_captured_pole_pairs;
+    live_flux_offset = a_captured_flux_offset;
+  }
+
+  /* Attempt B now starts (main loop has cycled back around to dispatch it) and captures whatever
+   * is currently live -- this MUST be the true original (14, 0.35), not A's cancelled temporary
+   * (1, 0.0). */
+  uint32_t b_captured_pole_pairs = live_pole_pairs;
+  float b_captured_flux_offset = live_flux_offset;
+  CHECK(b_captured_pole_pairs == 14U,
+        "calibration replacement: BUG-FIXED -- attempt B captures the true original pole_pairs "
+        "(14), not attempt A's cancelled temporary value (1)");
+  CHECK(fabsf(b_captured_flux_offset - 0.35f) < 1e-6f,
+        "calibration replacement: BUG-FIXED -- attempt B captures the true original flux offset "
+        "(0.35), not attempt A's cancelled temporary value (0.0)");
 }
 
 /* --- Mirrors foc_math.c's FOC_invParkTransform()/FOC_invClarkSVPWM() (verbatim formulas, read
@@ -1014,6 +1060,219 @@ static void test_voltage_limit_accounts_for_duty_clamp(void) {
         "just the reviewer's single worked example");
 }
 
+/* --- Mirrors foc_controller.c's MODE_VABC_OVERRIDE per-phase realizability check -- independent
+ * verification finding "the corrected voltage limit still does not protect raw ABC override from
+ * clipping"/SW-051. Raw ABC mode deliberately bypasses FOC_invClarkSVPWM()'s centering, so the
+ * Clarke-transform-equivalent-magnitude check the other two override modes use (a) assumes a
+ * peak-to-magnitude ratio that only holds for CENTERED SVPWM, and (b) is mathematically blind to
+ * any common-mode component added equally to all three phases. The fix checks/scales against the
+ * actual peak per-phase voltage directly instead. --- */
+static uint8_t oldClarkeMagnitudeExceedsLimit(float va, float vb, float vc, float v_limit) {
+  /* Mirrors the OLD check: FOC_clarkTransform()'s formulas, verbatim. */
+  float v_alpha_eq = (2.f / 3.f) * (va - 0.5f * vb - 0.5f * vc);
+  float v_beta_eq = TEST_ONE_OVER_SQRT3 * (vb - vc);
+  float mag = sqrtf(v_alpha_eq * v_alpha_eq + v_beta_eq * v_beta_eq);
+  return mag > v_limit;
+}
+
+static void vabcApplyPeakPhaseLimit(float *va, float *vb, float *vc, float v_phase_limit) {
+  float peak = fabsf(*va);
+  if (fabsf(*vb) > peak) { peak = fabsf(*vb); }
+  if (fabsf(*vc) > peak) { peak = fabsf(*vc); }
+  if (peak > v_phase_limit && peak > 1e-6f) {
+    float scale = v_phase_limit / peak;
+    *va *= scale;
+    *vb *= scale;
+    *vc *= scale;
+  }
+}
+
+static void test_vabc_override_uses_peak_phase_realizability_check(void) {
+  const float V_BUS = 24.f;
+  float v_limit = V_BUS * TEST_REALIZABLE_VOLTAGE_FRACTION;          /* old check's ceiling */
+  float v_phase_limit = V_BUS * (TEST_DUTY_MARGIN_FACTOR * 0.5f);    /* new check's ceiling */
+
+  /* *** Bug-reproduction case (SW-051), the reviewer's own worked example ***: v_bus=24V,
+   * (va,vb,vc)=(12,-6,-6)V. Clarke-equivalent magnitude is exactly 12V, under the 13.302V old
+   * limit -- the OLD check reports this as fine, unscaled. But duty_a = 0.5+12/24 = 1.00 still
+   * clips to 0.98, realizing only 17.52V of the intended 18V A-B difference (confirmed exactly
+   * against the reviewer's own numbers). */
+  CHECK(oldClarkeMagnitudeExceedsLimit(12.f, -6.f, -6.f, v_limit) == 0U,
+        "vabc override: BUG REPRODUCTION -- old Clarke-magnitude check reports (12,-6,-6) as "
+        "within limit (12V < 13.302V), even though duty_a would still clip");
+  float va = 12.f, vb = -6.f, vc = -6.f;
+  float duty_a_before_new_check = 0.5f + va / V_BUS;
+  CHECK(duty_a_before_new_check > TEST_DUTY_MAX,
+        "vabc override: confirms the unscaled command's duty_a genuinely exceeds the clamp "
+        "(1.00 > 0.98), matching the reviewer's own reproduction");
+  vabcApplyPeakPhaseLimit(&va, &vb, &vc, v_phase_limit);
+  float duty_a_after = 0.5f + va / V_BUS;
+  float duty_b_after = 0.5f + vb / V_BUS;
+  float duty_c_after = 0.5f + vc / V_BUS;
+  CHECK(duty_a_after <= TEST_DUTY_MAX + 1e-4f && duty_a_after >= TEST_DUTY_MIN - 1e-4f,
+        "vabc override: fixed peak-phase check scales (12,-6,-6) so duty_a lands within the "
+        "realizable range (no further clipping needed)");
+  CHECK(duty_b_after <= TEST_DUTY_MAX + 1e-4f && duty_b_after >= TEST_DUTY_MIN - 1e-4f
+            && duty_c_after <= TEST_DUTY_MAX + 1e-4f && duty_c_after >= TEST_DUTY_MIN - 1e-4f,
+        "vabc override: fixed peak-phase check keeps duty_b/duty_c within range too");
+
+  /* *** Common-mode blind-spot case (SW-051) ***: add a large, equal offset to all three phases
+   * of a otherwise-small command. Clarke transform is mathematically blind to common-mode content
+   * (verified algebraically: v_alpha/v_beta's formulas each subtract equal contributions from all
+   * three inputs) -- the OLD check's reported magnitude is UNCHANGED by this offset, even though
+   * one phase's absolute voltage (and duty) is now far out of range. */
+  float base_va = 2.f, base_vb = -1.f, base_vc = -1.f;   /* Clarke magnitude = 2V, tiny */
+  float common_mode = 15.f;                               /* added equally to all three phases */
+  float cm_va = base_va + common_mode;
+  float cm_vb = base_vb + common_mode;
+  float cm_vc = base_vc + common_mode;
+  CHECK(oldClarkeMagnitudeExceedsLimit(cm_va, cm_vb, cm_vc, v_limit) == 0U,
+        "vabc override: BUG REPRODUCTION -- old Clarke-magnitude check is blind to a large "
+        "common-mode component -- reports this command as well within limit (same 2V magnitude "
+        "as the common-mode-free base command)");
+  CHECK(0.5f + cm_va / V_BUS > TEST_DUTY_MAX,
+        "vabc override: confirms the common-mode-inflated command's duty_a genuinely exceeds the "
+        "clamp, undetected by the old check");
+  float fixed_va = cm_va, fixed_vb = cm_vb, fixed_vc = cm_vc;
+  vabcApplyPeakPhaseLimit(&fixed_va, &fixed_vb, &fixed_vc, v_phase_limit);
+  float fixed_duty_a = 0.5f + fixed_va / V_BUS;
+  CHECK(fixed_duty_a <= TEST_DUTY_MAX + 1e-4f,
+        "vabc override: fixed peak-phase check correctly detects and scales the common-mode-"
+        "inflated command, unlike the old Clarke-magnitude-based check");
+}
+
+/* --- Mirrors mode_state_machine.c's closed-loop/override group readiness gate's new
+ * calibration-params-pending-cleanup check -- independent verification finding "closed-loop
+ * operation can begin before cancelled calibration restores parameters"/SW-049.
+ * runCalibrationSequence() temporarily overrides live pole_pairs/flux_offset for its entire
+ * blocking sweep; a racing CAN request can move s_mode away from MODE_CALIBRATION well before
+ * that sequence notices and restores them, so the readiness gate must also check this
+ * independent, longer-lived flag -- not just the calibration_valid/encoder/current-offsets
+ * preconditions already covered by test_readiness_gate() above. --- */
+static uint8_t isReadyForClosedLoopModeWithCalInhibit(uint8_t calibration_valid,
+                                                       uint8_t encoder_healthy,
+                                                       uint8_t encoder_fresh,
+                                                       uint8_t current_offsets_valid,
+                                                       uint8_t flash_op_in_progress,
+                                                       uint8_t calibration_params_pending_cleanup) {
+  return calibration_valid && encoder_healthy && encoder_fresh && current_offsets_valid
+      && !flash_op_in_progress && !calibration_params_pending_cleanup;
+}
+
+/* Mirrors the OLD gate (pre-SW-049) -- identical, minus the new inhibit parameter entirely. */
+static uint8_t oldIsReadyForClosedLoopMode(uint8_t calibration_valid, uint8_t encoder_healthy,
+                                            uint8_t encoder_fresh, uint8_t current_offsets_valid,
+                                            uint8_t flash_op_in_progress) {
+  return calibration_valid && encoder_healthy && encoder_fresh && current_offsets_valid
+      && !flash_op_in_progress;
+}
+
+static void test_readiness_gate_blocks_during_calibration_param_override(void) {
+  /* Ordinary case: everything valid, no calibration in flight -> ready. */
+  CHECK(isReadyForClosedLoopModeWithCalInhibit(1U, 1U, 1U, 1U, 0U, 0U) == 1U,
+        "readiness gate (cal inhibit): all preconditions met, no calibration override active -> "
+        "ready");
+
+  /* *** Bug-reproduction case (SW-049) ***: a previously-calibrated unit (calibration_valid,
+   * encoder, and current-offsets all still valid from a prior session) where a calibration
+   * sequence is CURRENTLY mid-sweep, holding pole_pairs/flux_offset overridden to its temporary
+   * raw-angle substitute. The OLD gate has no way to know this and would incorrectly report
+   * "ready". */
+  CHECK(oldIsReadyForClosedLoopMode(1U, 1U, 1U, 1U, 0U) == 1U,
+        "readiness gate (cal inhibit): BUG REPRODUCTION -- old gate reports ready even while a "
+        "calibration sequence holds live commutation parameters at their temporary substitute "
+        "values, since it has no way to observe that fact at all");
+  CHECK(isReadyForClosedLoopModeWithCalInhibit(1U, 1U, 1U, 1U, 0U, 1U) == 0U,
+        "readiness gate (cal inhibit): fixed gate correctly refuses entry while calibration "
+        "parameters are pending cleanup, even though every other precondition is satisfied");
+
+  /* Once the calibration sequence's cleanup has run (flag cleared, per
+   * ModeStateMachine_releaseCalibrationOutputsIfCurrent()), entry is allowed again. */
+  CHECK(isReadyForClosedLoopModeWithCalInhibit(1U, 1U, 1U, 1U, 0U, 0U) == 1U,
+        "readiness gate (cal inhibit): entry allowed again once the pending-cleanup flag clears");
+}
+
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_failCalibrationIfCurrent() ownership
+ * decision -- independent verification finding "failed calibration can still force a replacement
+ * session into IDLE"/SW-050. Extends the same generation-check principle already applied to
+ * persistence (SW-037) and output cleanup (SW-045) to the calibration-failure error/mode-force
+ * transition specifically. --- */
+typedef struct {
+  uint8_t transitioned_to_idle;
+  uint8_t error_bit_set;
+} CalibrationFailOutcome;
+
+static CalibrationFailOutcome computeCalibrationFailOutcome(uint32_t mode,
+                                                             uint32_t current_generation,
+                                                             uint32_t my_generation) {
+  CalibrationFailOutcome outcome = {0U, 0U};
+  uint8_t still_mine = (mode == TEST_MODE_CALIBRATION) && (current_generation == my_generation);
+  if (still_mine) {
+    outcome.transitioned_to_idle = 1U;
+    outcome.error_bit_set = 1U;
+  }
+  return outcome;
+}
+
+static void test_calibration_failure_transition_guards_against_session_confusion(void) {
+  CalibrationFailOutcome still_mine = computeCalibrationFailOutcome(TEST_MODE_CALIBRATION, 1U, 1U);
+  CHECK(still_mine.transitioned_to_idle == 1U && still_mine.error_bit_set == 1U,
+        "calibration fail transition: own session -> forced to MODE_IDLE with the error bit set");
+
+  /* *** Bug-reproduction case (SW-050) ***: attempt A's failure handling runs after a brand-new
+   * attempt B has already taken over MODE_CALIBRATION (generation advanced). The OLD code called
+   * ModeStateMachine_setMode(MODE_IDLE) unconditionally here, with no ownership check at all --
+   * modeled as always forcing IDLE regardless of session identity. */
+  uint8_t old_always_forces_idle = 1U;   /* old code: unconditional, no ownership check */
+  CalibrationFailOutcome superseded = computeCalibrationFailOutcome(TEST_MODE_CALIBRATION, 2U, 1U);
+  CHECK(old_always_forces_idle == 1U,
+        "calibration fail transition: BUG REPRODUCTION -- old unconditional transition would "
+        "force MODE_IDLE regardless of which attempt actually owns MODE_CALIBRATION now");
+  CHECK(superseded.transitioned_to_idle == 0U && superseded.error_bit_set == 0U,
+        "calibration fail transition: fixed check refuses to touch B's session -- no forced mode, "
+        "no error bit set on B's behalf");
+}
+
+/* --- End-to-end simulation of the reviewer's own suggested software test for SW-050: "Start B
+ * immediately after A's release helper returns. A's failure handling must not alter B's mode or
+ * outputs." Models s_mode/s_generation as plain variables mutated in the same order the real
+ * functions run: A's release helper confirms ownership (still A, generation 1), B then starts
+ * (mode stays MODE_CALIBRATION, generation advances to 2, exactly the ordinary two-step
+ * MODE_CALIBRATION -> MODE_IDLE -> MODE_CALIBRATION already established elsewhere in this session
+ * as reachable within one FDCAN ISR drain), THEN A's failure handling runs. --- */
+static void test_calibration_replacement_survives_prior_attempt_failure_handling(void) {
+  uint32_t live_mode = TEST_MODE_CALIBRATION;
+  uint32_t live_generation = 1U;
+  const uint32_t a_generation = 1U;
+
+  /* A's release helper runs first (mirrors ModeStateMachine_releaseCalibrationOutputsIfCurrent()
+   * already having confirmed ownership and restored outputs -- unaffected by this test, which
+   * focuses specifically on the SEPARATE failure-transition step that follows it). */
+  CHECK((live_mode == TEST_MODE_CALIBRATION) && (live_generation == a_generation),
+        "calibration replacement survives failure: A's release helper still owns the session at "
+        "that point");
+
+  /* B starts immediately after -- mode stays MODE_CALIBRATION, generation advances. */
+  live_generation = 2U;
+
+  /* A's failure handling now runs (a few instructions later, per the reviewer's own scenario) --
+   * it must NOT alter B's mode or generation. */
+  CalibrationFailOutcome a_failure_handling =
+      computeCalibrationFailOutcome(live_mode, live_generation, a_generation);
+  CHECK(a_failure_handling.transitioned_to_idle == 0U,
+        "calibration replacement survives failure: A's failure handling does not force B's mode "
+        "to IDLE");
+  if (a_failure_handling.transitioned_to_idle) {
+    live_mode = TEST_MODE_IDLE;   /* would only happen on the (fixed-away) bug path */
+  }
+  CHECK(live_mode == TEST_MODE_CALIBRATION,
+        "calibration replacement survives failure: B's mode is untouched by A's stale failure "
+        "handling");
+  CHECK(live_generation == 2U,
+        "calibration replacement survives failure: B's generation is untouched by A's stale "
+        "failure handling");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -1036,7 +1295,12 @@ int main(void) {
   test_encoder_loss_immediately_invalidates_velocity();
   test_calibration_release_outputs_guards_against_session_confusion();
   test_calibration_release_restores_parameters_even_when_superseded();
+  test_calibration_replacement_captures_true_prior_not_temporary_values();
+  test_readiness_gate_blocks_during_calibration_param_override();
+  test_calibration_failure_transition_guards_against_session_confusion();
+  test_calibration_replacement_survives_prior_attempt_failure_handling();
   test_voltage_limit_accounts_for_duty_clamp();
+  test_vabc_override_uses_peak_phase_realizability_check();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

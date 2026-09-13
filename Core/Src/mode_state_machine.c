@@ -27,6 +27,19 @@ static uint32_t s_watchdog_timeout_ms = 1000U;   /* BHL app.c's own default */
  * ModeStateMachine_beginFlashOp()'s doc comment in mode_state_machine.h. */
 static volatile uint8_t s_flash_op_in_progress = 0U;
 
+/* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
+ * cancelled calibration restores parameters"/SW-049, see docs/decisions.md and
+ * ModeStateMachine_beginCalibrationParamOverride()'s doc comment in mode_state_machine.h) ***: true
+ * for the entire window `runCalibrationSequence()` (foc_controller.c) holds the LIVE
+ * pole_pairs/flux_offset overridden to its temporary raw-angle substitute (1, 0.0) -- set right
+ * before that override is applied, cleared atomically inside
+ * ModeStateMachine_releaseCalibrationOutputsIfCurrent() (together with the actual restore, so
+ * there is no gap between "values restored" and "flag says so"). Independent of `s_mode`/
+ * `s_calibration_generation`: a racing CAN request can already force `s_mode` away from
+ * MODE_CALIBRATION well before this blocking, main-loop-context sequence ever notices and cleans
+ * up. */
+static volatile uint8_t s_calibration_params_pending_cleanup = 0U;
+
 /* *** NEW (2026-09-12, independent verification finding "calibration can reserve flash after a
  * different calibration session re-enables PWM"/SW-037, see docs/decisions.md and
  * ModeStateMachine_getCalibrationGeneration()'s doc comment in mode_state_machine.h) ***:
@@ -241,40 +254,123 @@ uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_ge
                                                              float restore_flux_offset_rad) {
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
-  uint8_t mode_is_calibration = (s_mode == MODE_CALIBRATION);
-  uint8_t ok = mode_is_calibration && (s_calibration_generation == expected_generation);
+  uint8_t ok = (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation);
   if (ok) {
     MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
-    MotorHAL_setPolePairs(restore_pole_pairs);
-    MotorHAL_setFluxOffsetRad(restore_flux_offset_rad);
-  } else if (!mode_is_calibration) {
-    /* *** FIX (2026-09-13, independent verification finding "rejected completion can leave the
-     * temporary zero flux offset active"/SW-046, see docs/decisions.md) ***: `runCalibrationSequence()`
-     * temporarily sets pole_pairs=1/flux_offset=0 (a raw-mechanical-angle substitute) for the
-     * ENTIRE duration of its sweep, long before this function is ever called. If ownership was
-     * lost to a DIFFERENT calibration attempt (the `ok` branch's false case, mode STILL
-     * MODE_CALIBRATION but generation mismatched), that attempt's own `runCalibrationSequence()`
-     * call has not run yet (it cannot start until this main-loop-blocking call returns, per
-     * FocController_service()'s dispatch model) but WILL, unconditionally, set its own
-     * pole_pairs=1/flux_offset=0 at its own very first lines before doing anything else -- so
-     * leaving these untouched here is safe; that attempt will overwrite them regardless.
-     *
-     * But if ownership was lost to something that is NOT another calibration attempt at all
-     * (mode is IDLE, DAMPING, or a closed-loop mode) -- NOTHING else in this codebase ever writes
-     * pole_pairs/flux_offset (confirmed: no other ModeStateMachine_setMode() case touches either).
-     * Skipping the restore in that case, as the `ok`-only version of this function originally did,
-     * left the LIVE commutation parameters stuck at the temporary raw-angle values indefinitely --
-     * `calibration_valid` stays true (untouched, still correctly reflecting the LAST GOOD
-     * persisted record), so a subsequently-entered closed-loop mode would pass
-     * mode_state_machine.c's readiness gate and commutate using pole_pairs=1/flux_offset=0
-     * instead of the actual calibrated values, with nothing detecting the mismatch. Restoring here
-     * (pole_pairs/flux_offset only -- NOT duty, which stays this now-different mode's own
-     * responsibility, exactly like the `ok` branch already respects for duty) closes that gap
-     * without reintroducing the race this function exists to prevent: this is still one atomic
-     * step with the ownership determination, so no separate, unprotected check-then-write window
-     * reopens for a still-hypothetical interleaving. */
-    MotorHAL_setPolePairs(restore_pole_pairs);
-    MotorHAL_setFluxOffsetRad(restore_flux_offset_rad);
+  }
+  /* *** FIX (2026-09-13, independent verification finding "replacement calibration inherits
+   * temporary parameters from the cancelled attempt"/SW-048, see docs/decisions.md) ***:
+   * pole_pairs/flux_offset are now restored UNCONDITIONALLY whenever ownership has been lost, not
+   * only when the new owner is something other than another calibration attempt (SW-046's
+   * `mode_is_calibration` special case, REMOVED here). That special case's reasoning -- "a
+   * different calibration attempt B will overwrite pole_pairs=1/flux_offset=0 itself before using
+   * them, so leaving them untouched here is safe" -- addressed only what B WRITES, not what B
+   * READS first: `runCalibrationSequence()`'s own very first lines capture the CURRENT live
+   * pole_pairs/flux_offset as `pole_pairs`/`prior_flux_offset` (the values B will use for its own
+   * sweep math and, if B itself later fails, restore on ITS OWN rollback) BEFORE overwriting them
+   * to the temporary (1, 0.0) raw-angle substitute. If attempt A's cleanup leaves the live values
+   * at A's OWN temporary (1, 0.0) instead of restoring the true original, B captures THOSE
+   * temporary values as if they were the real prior calibration -- B's sweep then runs (and, if
+   * its own checks pass, PERSISTS) using the wrong pole-pair count, and even a subsequently-failed
+   * B would roll back to (1, 0.0) rather than the true original. Since B's own
+   * `runCalibrationSequence()` call provably cannot be executing concurrently with A's (both are
+   * dispatched serially from the same single-threaded `FocController_service()` call site -- B
+   * cannot start until A's blocking call returns), restoring the true values here, atomically,
+   * before A returns, is always safe: it happens strictly before B's own capture ever runs, and
+   * duty/PWM (B's own mode-entry already set duty to neutral and enabled PWM, untouched by this)
+   * is deliberately still excluded from this unconditional restore -- exactly the same reasoning
+   * SW-045/046 already established for why duty specifically must stay whichever mode currently
+   * owns it. */
+  MotorHAL_setPolePairs(restore_pole_pairs);
+  MotorHAL_setFluxOffsetRad(restore_flux_offset_rad);
+  /* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
+   * cancelled calibration restores parameters"/SW-049, see docs/decisions.md) ***: clears the
+   * pending-cleanup inhibit atomically together with the actual restore above -- by the time this
+   * critical section ends, pole_pairs/flux_offset are ALREADY back to a safe (either the true
+   * original, or -- on the success path, via the caller's subsequent
+   * ModeStateMachine_completeCalibrationAndReserveFlash() call -- soon to be the newly-computed)
+   * value, so it is safe for a closed-loop/override mode entry to proceed the instant this flag
+   * clears. Cleared unconditionally (every exit path -- cal_aborted, cal_failed, and success all
+   * reach this same restore before this point), matching that the dangerous window (pole_pairs/
+   * flux_offset genuinely holding the temporary raw-angle substitute) is fully closed by here
+   * regardless of outcome. */
+  s_calibration_params_pending_cleanup = 0U;
+  __set_PRIMASK(primask);
+  return ok;
+}
+
+/* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
+ * cancelled calibration restores parameters"/SW-049, see docs/decisions.md) ***:
+ * `runCalibrationSequence()` (foc_controller.c) must call this immediately BEFORE it overrides the
+ * live pole_pairs/flux_offset to its temporary raw-angle substitute (1, 0.0) for the sweep. Sets
+ * `s_calibration_params_pending_cleanup`, which `ModeStateMachine_setMode()`'s closed-loop/override
+ * group readiness gate now checks (refusing entry with the existing `ERROR_NOT_READY` bit,
+ * matching the `s_flash_op_in_progress` precedent) until
+ * `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` clears it again, atomically together with
+ * the actual restore.
+ *
+ * Why a plain volatile write, no critical section: this only needs to be set BEFORE the temporary
+ * substitute values are ever written -- ordinary sequential C statement ordering already
+ * guarantees that (no interleaving is possible between "set this flag" and "the very next two
+ * statements" from this SAME thread of execution; the flag being visible to another context
+ * slightly before the substitute values are actually written only makes that other context refuse
+ * entry a few instructions EARLIER than strictly necessary -- safe, not a race, since commutating
+ * against the still-true, not-yet-overridden values would have been correct anyway). This is a
+ * single aligned byte write, atomic on this Cortex-M4 target by construction (same "no critical
+ * section needed for THIS variable specifically" precedent as this file's other volatile-scalar
+ * flags). Caller MUST ensure `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` runs on EVERY
+ * subsequent exit path -- it already must, per that function's own existing contract -- since that
+ * is the only place this flag is ever cleared. */
+void ModeStateMachine_beginCalibrationParamOverride(void) {
+  s_calibration_params_pending_cleanup = 1U;
+}
+
+/* *** NEW (2026-09-13, independent verification finding "failed calibration can still force a
+ * replacement session into IDLE"/SW-050, see docs/decisions.md) ***: SW-045's own "Remaining
+ * limitations" already flagged this exact residual, narrowed but not closed: every calibration
+ * failure exit in `runCalibrationSequence()` (foc_controller.c) reported the error and forced
+ * MODE_IDLE via two SEPARATE steps -- `ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR)`
+ * then `ModeStateMachine_setMode(MODE_IDLE)` -- with no ownership check immediately covering the
+ * gap between them (or, for the site right after
+ * ModeStateMachine_releaseCalibrationOutputsIfCurrent() confirms ownership, between THAT
+ * confirmation and this later, separate transition). A brand-new calibration attempt B can take
+ * over MODE_CALIBRATION in that gap (the ordinary MODE_CALIBRATION -> MODE_IDLE -> MODE_CALIBRATION
+ * two-step, generation advances), and the stale attempt A's own unprotected
+ * `ModeStateMachine_setMode(MODE_IDLE)` call would then force B's brand-new, legitimate session
+ * back to MODE_IDLE too -- terminating it. A short window reduces how often this can be hit; it
+ * does not make the transition correct, per the reviewer's own framing.
+ *
+ * This function combines ownership verification, output shutdown, failure reporting, and the
+ * transition to MODE_IDLE into ONE atomic step, matching
+ * ModeStateMachine_completeCalibrationAndReserveFlash()'s own established shape: verifies
+ * `s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation` and, ONLY if
+ * true, disables PWM (falling back to MotorHAL_emergencyDisableOutputs() +
+ * ERROR_POWERSTAGE_ERROR on failure, matching this file's existing disablePWM-failure precedent),
+ * sets ERROR_CALIBRATION_ERROR, and forces `s_mode = MODE_IDLE` directly (not by calling the full
+ * ModeStateMachine_setMode(), which would redundantly attempt to disable PWM a second time and
+ * re-run switch-case logic this call site does not need) -- all inside the SAME critical section
+ * as the ownership check. Returns 1 if it was still the caller's attempt (transition applied), or
+ * 0 if a different attempt now owns MODE_CALIBRATION (nothing touched at all -- that attempt's own
+ * state is left completely alone). The caller does not need to branch on the return value: either
+ * way, the correct action is simply to return, exactly like `calibrationAborted()` returning true.
+ *
+ * Used at every calibration-failure exit in `runCalibrationSequence()` -- not just the one the
+ * reviewer specifically cited -- per the reviewer's own "audit the earlier calibration failure
+ * exits for the same pattern" request: the bus-voltage-wait-timeout and encoder-freshness-check
+ * failure exits (both BEFORE the temporary pole_pairs/flux_offset override is ever applied, so
+ * this function does not need to touch those) had the identical unprotected
+ * setErrorBits()-then-setMode() shape. */
+uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t ok = (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation);
+  if (ok) {
+    if (MotorHAL_disablePWM() != HAL_OK) {
+      MotorHAL_emergencyDisableOutputs();
+      ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+    }
+    s_mode = MODE_IDLE;
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
   }
   __set_PRIMASK(primask);
   return ok;
@@ -578,9 +674,31 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
                                                       MotorHAL_getEncoderMaxSampleAgeCycles());
       /* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***:
        * added `s_flash_op_in_progress` to this gate -- same reasoning as the matching check added
-       * to the MODE_CALIBRATION case above. */
+       * to the MODE_CALIBRATION case above.
+       *
+       * *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin
+       * before cancelled calibration restores parameters"/SW-049, see docs/decisions.md) ***: added
+       * `s_calibration_params_pending_cleanup`. `runCalibrationSequence()` (foc_controller.c)
+       * temporarily overrides the LIVE pole_pairs/flux_offset to a raw-angle substitute (1, 0.0)
+       * for its entire blocking sweep -- a completely separate fact from `s_mode`, which a racing
+       * CAN request can already change away from MODE_CALIBRATION (forcing MODE_IDLE via the
+       * illegal-transition path just above, immediately followed by a second, now-legal request
+       * into this very group) well before that blocking main-loop sequence ever notices the abort
+       * and reaches its own cleanup to restore the true values. Without this check, entry here
+       * could succeed on a previously-calibrated unit (calibration_valid/encoder/current-offsets
+       * all still valid from a PRIOR session) while pole_pairs/flux_offset are STILL the temporary
+       * substitute -- the very next 10kHz tick would then commutate using the wrong values for
+       * real, physically-applied current, for however long it takes the abandoned calibration
+       * sequence to notice and clean up (bounded, but nonzero and not attributable to any
+       * fixed-duration budget). Restoring the correct values eventually (SW-045/046/048) does not
+       * undo whatever incorrect control action already happened during that window -- this check
+       * exists specifically to prevent entry from ever happening in the first place while that
+       * window is open, matching the SAME `ERROR_NOT_READY`/refuse-entry pattern already used for
+       * `s_flash_op_in_progress`. See `ModeStateMachine_beginCalibrationParamOverride()`'s doc
+       * comment (mode_state_machine.h) for where this flag is set/cleared. */
       if (!ConfigStore_isCalibrationValid() || !encoder_healthy || !encoder_fresh
-          || !MotorHAL_areCurrentOffsetsValid() || s_flash_op_in_progress) {
+          || !MotorHAL_areCurrentOffsetsValid() || s_flash_op_in_progress
+          || s_calibration_params_pending_cleanup) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);
         goto critical_section_exit;

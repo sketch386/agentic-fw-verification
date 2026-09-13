@@ -331,8 +331,13 @@ static void runCalibrationSequence(uint32_t my_generation) {
     MotorHAL_getFeedback(&fb);
   }
   if (!bus_voltage_ok || fb.v_bus < FOC_CAL_MIN_BUS_V) {
-    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
-    ModeStateMachine_setMode(MODE_IDLE);
+    /* *** FIX (2026-09-13, independent verification finding "failed calibration can still force a
+     * replacement session into IDLE"/SW-050, see docs/decisions.md) ***: was a separate
+     * ModeStateMachine_setErrorBits()/ModeStateMachine_setMode(MODE_IDLE) pair with no ownership
+     * check covering the gap between them -- see ModeStateMachine_failCalibrationIfCurrent()'s own
+     * doc comment (mode_state_machine.h) for the full race. Return value not branched on: whether
+     * this was still our attempt or not, the correct action here is simply to return. */
+    (void)ModeStateMachine_failCalibrationIfCurrent(my_generation);
     return;
   }
   if (calibrationAborted(my_generation)) {
@@ -351,10 +356,20 @@ static void runCalibrationSequence(uint32_t my_generation) {
    * Now also proves the poll produced a fresh sample (independent verification finding
    * C/SW-018) -- see pollEncoderAndCheckFresh()'s own doc comment. */
   if (!pollEncoderAndCheckFresh()) {
-    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
-    ModeStateMachine_setMode(MODE_IDLE);
+    /* *** FIX (2026-09-13, independent verification finding "failed calibration can still force a
+     * replacement session into IDLE"/SW-050, see docs/decisions.md) ***: see the matching fix on
+     * the bus-voltage-wait-timeout exit just above. */
+    (void)ModeStateMachine_failCalibrationIfCurrent(my_generation);
     return;
   }
+
+  /* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
+   * cancelled calibration restores parameters"/SW-049, see docs/decisions.md) ***: must be called
+   * BEFORE the temporary pole_pairs/flux_offset override just below -- see its own doc comment
+   * (mode_state_machine.h) for the full race this closes. Every subsequent exit path from this
+   * function reaches ModeStateMachine_releaseCalibrationOutputsIfCurrent() (already required by
+   * SW-045/046/048), which is the only place this flag is ever cleared. */
+  ModeStateMachine_beginCalibrationParamOverride();
 
   /* Raw-mechanical-angle mode for the duration of the sweep: with pole_pairs=1 and
    * flux_offset=0, motor_hal.c's theta_e = wrapTo2Pi(1*theta_m - 0) = theta_m exactly, per its own
@@ -709,11 +724,16 @@ static void runCalibrationSequence(uint32_t my_generation) {
      * enforced uniformly for every exit path instead of only the ones that happened to already
      * check it.
      *
-     * *** NOTE (2026-09-13, independent verification finding "rejected completion can leave the
-     * temporary zero flux offset active"/SW-046, see docs/decisions.md) ***: pole_pairs/
-     * flux_offset MAY still have just been restored by the call above, INSIDE its own atomic
-     * step, even though it returned 0 here -- see its own doc comment (mode_state_machine.c) for
-     * exactly when. Nothing further is needed from this function either way. */
+     * *** NOTE (2026-09-13, independent verification findings "rejected completion can leave the
+     * temporary zero flux offset active"/SW-046 and "replacement calibration inherits temporary
+     * parameters from the cancelled attempt"/SW-048, see docs/decisions.md) ***: pole_pairs/
+     * flux_offset have ALREADY been restored to `prior_flux_offset`/the original pole_pairs by the
+     * call above, INSIDE its own atomic step, even though it returned 0 here (unconditionally on
+     * any ownership loss, per SW-048 -- see that function's own doc comment in
+     * mode_state_machine.c) -- this is what lets a DIFFERENT calibration attempt that has taken
+     * over MODE_CALIBRATION capture the TRUE prior values at its own upcoming startup, rather than
+     * this cancelled attempt's temporary (1, 0.0) raw-angle substitute. Nothing further is needed
+     * from this function either way. */
     return;
   }
 
@@ -728,8 +748,16 @@ static void runCalibrationSequence(uint32_t my_generation) {
   }
 
   if (cal_failed) {
-    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
-    ModeStateMachine_setMode(MODE_IDLE);
+    /* *** FIX (2026-09-13, independent verification finding "failed calibration can still force a
+     * replacement session into IDLE"/SW-050, see docs/decisions.md) ***: was a separate
+     * ModeStateMachine_setErrorBits()/ModeStateMachine_setMode(MODE_IDLE) pair -- ownership was
+     * last confirmed by ModeStateMachine_releaseCalibrationOutputsIfCurrent() above, but a
+     * brand-new calibration attempt could take over MODE_CALIBRATION in the instructions between
+     * that confirmation and this separate, unprotected setMode() call, which would then terminate
+     * that new attempt's session. ModeStateMachine_failCalibrationIfCurrent() re-verifies ownership
+     * FRESH and applies the failure transition atomically -- see its own doc comment
+     * (mode_state_machine.h) for the full race this closes. */
+    (void)ModeStateMachine_failCalibrationIfCurrent(my_generation);
     return;
   }
 
@@ -1258,34 +1286,52 @@ void FocController_tick(void) {
        * independent per-phase clamp, but the equivalent Clarke-transformed magnitude works out to
        * (4/3)*v_limit, ~33% over the linear-SVPWM ceiling the other two override modes strictly
        * enforce, causing waveform clipping/overmodulation for a combination that looks
-       * individually safe. Fixed by computing the equivalent (v_alpha, v_beta) via
-       * FOC_clarkTransform() (reused here for voltages -- the transform is unit-agnostic, same
-       * linear math as for currents) and, if ITS magnitude exceeds v_limit, scaling all three
-       * phases down by the same factor. Uniform 3-phase scaling (rather than routing through
-       * FOC_invClarkSVPWM(), like the other two modes) deliberately preserves this mode's "raw ABC
-       * voltages, no space-vector reshaping" semantics -- invClarkSVPWM's third-harmonic injection
-       * would change the actual commanded waveform shape, defeating the point of a raw-phase-
-       * voltage debug mode. See FOC_REALIZABLE_VOLTAGE_FRACTION_F's doc comment (foc_math.h,
-       * SW-047) for why this uses the duty-clamp-corrected fraction, not raw v_bus/sqrt(3). */
-      float v_limit = fb.v_bus * FOC_REALIZABLE_VOLTAGE_FRACTION_F;
+       * individually safe.
+       *
+       * *** FIX (2026-09-13, independent verification finding "the corrected voltage limit still
+       * does not protect raw ABC override from clipping"/SW-051, see docs/decisions.md) ***: the
+       * Clarke-transform-equivalent-magnitude approach adopted for the finding above (and later
+       * re-scaled by FOC_REALIZABLE_VOLTAGE_FRACTION_F for SW-047) does not actually bound this
+       * mode's realized per-phase duty, for two compounding reasons the reviewer identified: (1)
+       * FOC_REALIZABLE_VOLTAGE_FRACTION_F's 0.96 margin was derived against CENTERED SVPWM's own
+       * worst-case magnitude-to-peak-phase ratio (FOC_invClarkSVPWM()'s min-max centering injection
+       * REDUCES peak phase deviation below what the same alpha-beta vector would have raw) --
+       * MODE_VABC_OVERRIDE deliberately does NOT route through that centering (by design, to
+       * preserve raw phase semantics), so the SAME nominal magnitude has a WORSE (uncentered) peak-
+       * to-magnitude ratio here, and can still exceed the duty clamp even while reading as
+       * "within v_limit". Confirmed via the reviewer's own reproduction: v_bus=24V,
+       * (va,vb,vc)=(12,-6,-6)V has Clarke-equivalent magnitude exactly 12V (under the 13.302V
+       * limit, unscaled) yet duty_a=0.5+12/24=1.00 clips to 0.98, realizing 17.52V of the intended
+       * 18V A-B difference. (2) more fundamentally, the Clarke transform is MATHEMATICALLY BLIND
+       * to any common-mode/zero-sequence component added equally to all three phases (verified
+       * algebraically: v_alpha's and v_beta's formulas each subtract equal contributions from all
+       * three inputs, canceling any shared offset exactly) -- a caller could add an arbitrary
+       * common-mode value to (va,vb,vc) that drives one phase's absolute voltage (and therefore
+       * duty) far out of range while the "magnitude" this check computes never moves at all. Per
+       * the recommendation ("give raw ABC mode its own realizability check against each phase's
+       * available voltage range... do not silently introduce centering"), this case now checks and
+       * scales against the actual PEAK PER-PHASE voltage directly -- the quantity that genuinely
+       * determines duty realizability -- instead of any alpha-beta-space proxy for it. This closes
+       * both points: it reacts to whatever the true worst phase is, common-mode included, and does
+       * not rely on any centering-specific ratio that does not apply to this uncentered mode. */
+      float v_phase_limit = fb.v_bus * (FOC_DUTY_MARGIN_FACTOR_F * 0.5f);
       float va = s_va_override, vb = s_vb_override, vc = s_vc_override;
       /* *** FIX (2026-09-11, code-review finding, "missing sign-guard on v_limit", see
        * docs/decisions.md and FOC_clampVectorMagnitude()'s matching fix in foc_math.h) ***: guard
-       * against v_limit <= 0 -- same rationale as that shared helper (defensive, not currently
-       * reachable given BusVoltage_read()'s implementation): without it, a negative v_limit would
-       * make `scale = v_limit / mag` negative too, flipping va/vb/vc's sign instead of safely
-       * zeroing them. This clamp can't reuse FOC_clampVectorMagnitude() directly (it scales 3
-       * phase variables, not 2), so the same guard is duplicated here rather than left unguarded. */
-      if (v_limit <= 0.f) {
+       * against v_phase_limit <= 0 -- same rationale as that shared helper (defensive, not
+       * currently reachable given BusVoltage_read()'s implementation): without it, a negative
+       * limit would make `scale = v_phase_limit / peak` negative too, flipping va/vb/vc's sign
+       * instead of safely zeroing them. */
+      if (v_phase_limit <= 0.f) {
         va = 0.f;
         vb = 0.f;
         vc = 0.f;
       } else {
-        float v_alpha_eq, v_beta_eq;
-        FOC_clarkTransform(&v_alpha_eq, &v_beta_eq, va, vb, vc);
-        float mag = sqrtf(v_alpha_eq * v_alpha_eq + v_beta_eq * v_beta_eq);
-        if (mag > v_limit && mag > 1e-6f) {
-          float scale = v_limit / mag;
+        float peak = fabsf(va);
+        if (fabsf(vb) > peak) { peak = fabsf(vb); }
+        if (fabsf(vc) > peak) { peak = fabsf(vc); }
+        if (peak > v_phase_limit && peak > 1e-6f) {
+          float scale = v_phase_limit / peak;
           va *= scale;
           vb *= scale;
           vc *= scale;

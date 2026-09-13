@@ -5015,3 +5015,140 @@ production math and confirmed the fix across a full angular sweep, not just the 
 
 **PIN REMAPPING SUMMARY: NONE.** `Core/Inc/foc_math.h`, `Core/Src/current_controller.c`,
 `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-03 — Fix: replacement calibration inherited temporary parameters from the cancelled attempt (previously reported, still open after SW-046)
+
+**Scope:** SW-046's `mode_is_calibration` special case withheld the pole_pairs/flux_offset restore
+whenever ownership was lost to ANOTHER calibration attempt B, reasoning B would overwrite these
+values itself before using them. A further reviewer finding caught that `runCalibrationSequence()`
+also READS the live values first (as B's own "prior" rollback capture) before overwriting them —
+withholding the restore hands B the cancelled attempt A's temporary (1, 0.0) values as if they were
+the true prior calibration, corrupting B's own sweep math and, if B's checks pass, its persisted
+result. Full evidence: `docs/software_issues.md` SW-048.
+
+**Fix:** removed the `mode_is_calibration` special case entirely — `pole_pairs`/`flux_offset` are
+now restored unconditionally whenever ownership is lost, for any reason. Verified this is always
+safe (not just safe-enough): two `runCalibrationSequence()` calls are provably serialized (both
+dispatched from the same single-threaded `FocController_service()` call site), so restoring the
+true values here can never race a different attempt's own capture, which provably has not run yet.
+Only the duty restore remains conditional on still owning the session.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). Updated the existing SW-046 test to assert the corrected outcome, and
+added a new test directly simulating the reviewer's own suggested software test (pole_pairs=14,
+nonzero offset, replace A mid-sweep, confirm B captures 14 and the original offset) — 99/99 tests
+pass.
+
+**Confidence:** Very High (99%) — directly re-derived SW-046's own reasoning from first principles
+and confirmed it was incomplete (addressed only what the new attempt writes, not what it reads
+first); not bench-verified against a real induced replacement-session interleave with a subsequent
+successful replacement attempt.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-04 — Fix: closed-loop operation could begin before cancelled calibration restored parameters
+
+**Scope:** SW-045/046/048 correctly close the race around RESTORING pole_pairs/flux_offset once a
+calibration attempt ends, but a further reviewer finding identified a deeper gap: the temporary
+substitution stays live for the sweep's entire blocking duration, and a racing CAN request can
+already move `s_mode` into a previously-calibrated, now-legally-reachable closed-loop mode well
+before this main-loop-blocking sequence ever notices the abort and restores. The very next 10kHz
+tick then commutates using the wrong (temporary) parameters, applying real, physically-wrong
+current — restoring the correct values eventually does not undo whatever incorrect control action
+already happened during that window. Full evidence: `docs/software_issues.md` SW-049.
+
+**Fix:** a new `s_calibration_params_pending_cleanup` flag (mode_state_machine.c), matching this
+codebase's own existing `s_flash_op_in_progress` pattern almost exactly: set by
+`ModeStateMachine_beginCalibrationParamOverride()` immediately before `runCalibrationSequence()`
+overrides the live parameters, and cleared atomically together with the actual restore inside the
+already-required `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`. The closed-loop/override
+group's readiness gate now also requires this flag clear, refusing entry with the existing
+`ERROR_NOT_READY` bit. Deliberately does not gate MODE_CALIBRATION's own entry (already correctly
+handled via the separate generation mechanism) or MODE_DAMPING (zero-duty, parameter-independent by
+design).
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). Traced every exit path in `runCalibrationSequence()` after the flag is
+set, confirming all reach the release function first. `tests/test_pure_logic.c`'s new
+`test_readiness_gate_blocks_during_calibration_param_override()` (including a bug-reproduction
+case) — 103/103 tests pass.
+
+**Confidence:** High (98%) — directly traced the exact race and confirmed the new inhibit's
+scoping decisions against every relevant mode-entry case; not bench-verified against a real induced
+IDLE-to-CURRENT transition injected during each blocking calibration stage.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-05 — Fix: failed calibration could still force a replacement session into IDLE (already acknowledged, now closed)
+
+**Scope:** SW-045's own "Remaining limitations" already named this exact residual and left it open
+as an accepted short window: every calibration-failure exit reported the error and forced
+`MODE_IDLE` via two separate, unprotected calls, with no ownership check covering the gap between
+them. A further reviewer finding pressed on this directly and requested an audit of every
+calibration-failure exit for the same pattern — which surfaced two ADDITIONAL vulnerable sites
+beyond the one already flagged (the bus-voltage-wait-timeout and encoder-freshness-check exits), plus
+confirmed a fourth candidate site (the persistence save-failure branch) is already safe as-is,
+structurally protected by the still-held flash-op reservation. Full evidence:
+`docs/software_issues.md` SW-050.
+
+**Fix:** a new `ModeStateMachine_failCalibrationIfCurrent()` combines ownership verification,
+output shutdown (PWM disable, with the same emergency-disable fallback used elsewhere), failure
+reporting, and the MODE_IDLE transition into one atomic operation, matching
+`ModeStateMachine_completeCalibrationAndReserveFlash()`'s own established shape. Applied at all
+three vulnerable exits in `runCalibrationSequence()`, replacing the separate
+`setErrorBits()`/`setMode()` pair at each.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s two new tests mirror the ownership decision
+(with a bug-reproduction case) and directly simulate the reviewer's own suggested software test
+("start B immediately after A's release helper returns; A's failure handling must not alter B's
+mode or outputs") — 109/109 tests pass.
+
+**Confidence:** Very High (99%) — directly audited every calibration-failure exit as the
+recommendation requested, confirming both the two newly-found vulnerable sites and the one
+already-safe site's own protecting mechanism; not bench-verified against a real induced
+replacement-session interleave landing in this specific gap.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-06 — Fix: the corrected voltage limit still did not protect raw ABC override from clipping
+
+**Scope:** SW-047's `FOC_REALIZABLE_VOLTAGE_FRACTION_F` correction was applied uniformly to all
+three voltage-override modes, but `MODE_VABC_OVERRIDE` deliberately bypasses the centered SVPWM
+technique that correction's 0.96 margin was actually derived against. A further reviewer finding
+identified two compounding reasons this doesn't protect that mode: an uncentered command has a
+worse peak-phase-to-magnitude ratio than a centered one (reproduced the reviewer's own
+`(12,-6,-6)V` example exactly: Clarke-equivalent magnitude 12V reads as safe under the 13.302V
+limit, yet duty_a still clips), and the Clarke transform is mathematically blind to any
+common-mode component added equally to all three phases. Full evidence: `docs/software_issues.md`
+SW-051.
+
+**Fix:** replaced `MODE_VABC_OVERRIDE`'s Clarke-transform-equivalent-magnitude check with a direct
+peak-per-phase-voltage check (`v_phase_limit = v_bus * (FOC_DUTY_MARGIN_FACTOR_F * 0.5f)`), scaling
+all three phases uniformly (preserving the existing shape-preserving philosophy) if the worst phase
+exceeds this limit. Deliberately did not introduce centering into this path, matching the
+recommendation's explicit instruction and this mode's own pre-existing rationale for staying
+uncentered.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_vabc_override_uses_peak_phase_realizability_check()` reproduces the reviewer's exact worked
+example plus a separate common-mode-component case — 116/116 tests pass.
+
+**Confidence:** Very High (99%) — directly reproduced both failure modes the reviewer identified
+(worse peak-to-magnitude ratio, and common-mode blindness) and confirmed the fix closes both; not
+bench-verified against real hardware (a pure control-math correction).
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no
+`.ioc`/CubeMX file touched.

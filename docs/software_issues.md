@@ -2203,15 +2203,25 @@ corresponding decision entry.
   flash-write-duration windows this fix closes. Not bench-verified against a real induced
   replacement-session transition at each completion-tail output operation, per the reviewer's own
   suggested verification method.
-- **PARTIALLY SUPERSEDED (2026-09-13, see SW-046 below):** `ModeStateMachine_
-  releaseCalibrationOutputsIfCurrent()` as introduced here skipped restoring `pole_pairs`/
-  `flux_offset` on ANY ownership-lost outcome, reasoning that "whoever now owns the transition is
-  responsible for its own state." A further reviewer finding caught that this reasoning only holds
-  when ownership was lost to ANOTHER calibration attempt (which does set up its own pole_pairs/
-  flux_offset before using them) — if ownership was lost to a mode that is NOT calibration at all
-  (IDLE, DAMPING, a closed-loop mode), nothing in this codebase ever restores those parameters,
-  leaving live commutation stuck at the temporary raw-angle values (pole_pairs=1, flux_offset=0)
-  indefinitely. SW-046 hardens this function to distinguish the two cases.
+- **PARTIALLY SUPERSEDED (2026-09-13, see SW-046 below):**
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` as introduced here skipped restoring
+  `pole_pairs`/`flux_offset` on ANY ownership-lost outcome, reasoning that "whoever now owns the
+  transition is responsible for its own state." A further reviewer finding caught that this
+  reasoning only holds when ownership was lost to ANOTHER calibration attempt (which does set up
+  its own pole_pairs/flux_offset before using them) — if ownership was lost to a mode that is NOT
+  calibration at all (IDLE, DAMPING, a closed-loop mode), nothing in this codebase ever restores
+  those parameters, leaving live commutation stuck at the temporary raw-angle values (pole_pairs=1,
+  flux_offset=0) indefinitely. SW-046 hardens this function to distinguish the two cases.
+- **PARTIALLY SUPERSEDED (2026-09-13, see SW-050 below):** this entry's own "Remaining
+  limitations" already named the exact residual a further reviewer finding then confirmed was not
+  acceptable as-is: the `cal_failed` path's `ModeStateMachine_setErrorBits()`/
+  `ModeStateMachine_setMode(MODE_IDLE)` pair ran as two separate, unprotected steps after this
+  entry's own atomic release confirmed ownership — a brand-new calibration attempt could take over
+  in the gap between them, and the stale attempt's own `setMode(MODE_IDLE)` call would then
+  terminate that new attempt. SW-050 closes this by combining ownership verification, output
+  shutdown, failure reporting, and the MODE_IDLE transition into one atomic operation, applied at
+  every calibration-failure exit in `runCalibrationSequence()` (not only the one already flagged
+  here).
 
 ---
 
@@ -2277,6 +2287,15 @@ corresponding decision entry.
   verification method ("assert consistency between live parameters, stored parameters, and
   validity"). SW-045's own already-logged residual (`cal_failed` path's few-instruction-scale
   window) is unaffected and remains open.
+- **PARTIALLY SUPERSEDED (2026-09-13, see SW-048 below):** this entry's `mode_is_calibration`
+  special case withheld the pole_pairs/flux_offset restore whenever ownership was lost to ANOTHER
+  calibration attempt, reasoning that attempt would overwrite these values itself before using
+  them. That reasoning addressed only what the new attempt WRITES — a further reviewer finding
+  caught that `runCalibrationSequence()` also READS the live values first (as its own "prior"
+  rollback capture) before overwriting them, so withholding the restore handed the new attempt the
+  CANCELLED attempt's temporary (1, 0.0) values as if they were the true prior calibration. SW-048
+  removes this special case entirely: the restore is now unconditional whenever ownership is lost,
+  for any reason.
 
 ---
 
@@ -2347,14 +2366,277 @@ corresponding decision entry.
   (the recommendation's alternative) is not implemented — logged as a possible future refinement,
   not a current defect. Not bench-verified against real hardware; this is a pure control-math
   correction, no hardware dependency either way.
+- **PARTIALLY SUPERSEDED (2026-09-13, see SW-051 below):** the corrected
+  `FOC_REALIZABLE_VOLTAGE_FRACTION_F` ceiling was applied uniformly to all three voltage-override
+  modes, including `MODE_VABC_OVERRIDE` — but that mode deliberately bypasses the CENTERED SVPWM
+  technique (`FOC_invClarkSVPWM()`) this ceiling's 0.96 margin was actually derived against. A
+  further reviewer finding caught that the SAME correction, applied through
+  `MODE_VABC_OVERRIDE`'s pre-existing Clarke-transform-equivalent-magnitude check, does not
+  actually bound this mode's realized per-phase duty — both because raw (uncentered) commands have
+  a worse peak-to-magnitude ratio than centered ones, and because the Clarke transform is
+  mathematically blind to any common-mode component. SW-051 replaces that mode's check with a
+  direct peak-per-phase-voltage check instead of reusing this entry's magnitude-based ceiling.
 
 ---
 
-## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-047 follow-ups)
+## SW-048 — Replacement calibration inherited temporary parameters from the cancelled attempt (previously reported, still open after SW-046)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c`
+  (`ModeStateMachine_releaseCalibrationOutputsIfCurrent()`).
+- **Trigger/execution path:** SW-046's `mode_is_calibration` special case withheld the
+  pole_pairs/flux_offset restore whenever ownership was lost to ANOTHER calibration attempt B,
+  reasoning "B's own `runCalibrationSequence()` will overwrite pole_pairs=1/flux_offset=0 itself
+  before using them, so leaving them untouched here is safe." That reasoning addressed only what B
+  WRITES — a further reviewer finding caught that `runCalibrationSequence()`'s own first lines
+  (`pole_pairs = MotorHAL_getPolePairs(); prior_flux_offset = MotorHAL_getFluxOffsetRad();`) READ
+  the live values FIRST, capturing them as B's own "prior"/rollback values, BEFORE overwriting them
+  to the temporary raw-angle substitute. Concrete sequence, matching the reviewer's own numbered
+  walkthrough exactly: (1) attempt A captures the real pole_pairs=14/nonzero flux offset locally,
+  then sets the live values to (1, 0.0) for its own sweep; (2) a racing CAN request hands
+  MODE_CALIBRATION to attempt B (generation advances); (3) A's cleanup sees the generation mismatch
+  and, per SW-046's `mode_is_calibration` special case, does NOT restore; (4) B starts and captures
+  `pole_pairs=1`/`prior_flux_offset=0` — A's cancelled TEMPORARY values, not the true originals; (5)
+  B's sweep math and, if its own checks pass, its PERSISTED result all use the wrong pole-pair
+  count, and even a failed B would roll back to (1, 0.0) rather than the true original 14/nonzero
+  offset. Confirmed by direct read of `runCalibrationSequence()`'s own first lines and
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`'s (SW-046) branch structure.
+- **Independent solution considered vs. supplied recommendation:** the recommendation offered two
+  options — "keep authoritative calibration parameters separate from temporary working values" (a
+  larger restructuring, same category already declined for the SAME reason in SW-046: it would
+  touch the sweep's own open-loop angle computation, not just this cleanup path) or "complete
+  restoration before dispatching the replacement session." The second option was already
+  substantially in place (SW-045/046's atomic function); this fix corrects it rather than adding a
+  new mechanism. Re-derived SW-046's own "B will overwrite them, so it's safe to skip" reasoning
+  from first principles and found it incomplete in exactly the way the reviewer describes: since
+  `runCalibrationSequence()` calls for two different calibration attempts are PROVABLY serialized
+  (both dispatched from the same single-threaded `FocController_service()` call site — B's own
+  sequence cannot begin executing until A's blocking call fully returns), restoring the TRUE
+  original values here, atomically, before A returns, can NEVER race B's own capture (which
+  provably has not run yet) — removing the special case is strictly safe, not just safe-enough.
+- **Selected implementation:** `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`'s
+  `mode_is_calibration`-gated branch is removed; `MotorHAL_setPolePairs(restore_pole_pairs)`/
+  `MotorHAL_setFluxOffsetRad(restore_flux_offset_rad)` now run unconditionally whenever ownership
+  has been lost (in addition to the existing unconditional restore when ownership is confirmed
+  still current) — only the DUTY restore remains conditional on still owning the session, since
+  duty is the one output actually contended with whatever mode/attempt is CURRENTLY driving it.
+  This simplifies the function (one fewer branch) rather than complicating it further.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds — FLASH usage decreased slightly, consistent with removing a branch). Updated
+  `tests/test_pure_logic.c`'s existing
+  `test_calibration_release_restores_parameters_even_when_superseded()` to assert the corrected
+  outcome (previously asserted the now-wrong SW-046-only behavior) with an explicit
+  bug-reproduction case, and added a new
+  `test_calibration_replacement_captures_true_prior_not_temporary_values()` that directly
+  simulates the reviewer's own suggested software test (`pole_pairs=14`, nonzero offset, A
+  superseded mid-sweep, confirms B captures 14 and the original offset, not 1 and 0) — 99/99 tests
+  pass.
+- **Remaining limitations:** not bench-verified against a real induced replacement-session
+  interleave with a subsequent successful (persisting) B attempt. SW-045's own already-logged
+  `cal_failed`-path residual (few-instruction-scale window) is unaffected and remains open.
+
+---
+
+## SW-049 — Closed-loop operation could begin before cancelled calibration restored parameters
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 98%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c` (new
+  `s_calibration_params_pending_cleanup`, `ModeStateMachine_beginCalibrationParamOverride()`,
+  the closed-loop/override group's readiness gate, and
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`'s flag clear), `Core/Src/foc_controller.c`
+  (`runCalibrationSequence()`, new call to `ModeStateMachine_beginCalibrationParamOverride()`).
+- **Trigger/execution path:** SW-045/046/048 correctly close the race around RESTORING
+  pole_pairs/flux_offset once a calibration attempt ends, but a further reviewer finding identified
+  a deeper, structural gap those fixes don't touch: `runCalibrationSequence()`'s temporary
+  pole_pairs=1/flux_offset=0 substitution stays LIVE in `MotorHAL` for the sweep's ENTIRE blocking
+  duration, and `s_mode` can be moved away from `MODE_CALIBRATION` by a racing CAN request (the
+  already-established two-step "illegal transition forces MODE_IDLE, a second queued request then
+  legally enters the target mode" pattern, SW-037) well BEFORE this main-loop-blocking sequence
+  ever notices the abort and reaches its own cleanup. Concrete sequence, matching the reviewer's own
+  numbered walkthrough: on a PREVIOUSLY-calibrated unit (`calibration_valid`/encoder/current-offsets
+  all still valid from a prior session, none of which know or care that a NEW calibration is
+  currently mid-flight), a CAN request into e.g. `MODE_CURRENT` can legally succeed while the
+  temporary substitute is still live — the very next 10kHz `FocController_tick()` then commutates
+  using the WRONG (temporary) pole_pairs/flux_offset, applying real, physically-wrong current, for
+  however long it takes the abandoned calibration sequence to notice and restore. Restoring
+  eventually (already correctly handled) does not undo whatever incorrect control action already
+  happened during that window.
+- **Independent solution considered vs. supplied recommendation:** the recommendation offered two
+  options — "introduce a calibration-active/cleanup-pending inhibit that remains asserted until
+  cleanup finishes" or "eliminate temporary changes to live commutation parameters." The second
+  option is the same larger sweep-math restructuring already declined twice for the same
+  proportionality reason (SW-046, SW-048); the first option matches this codebase's own existing,
+  proven pattern (`s_flash_op_in_progress`/`ModeStateMachine_beginFlashOp()`/`endFlashOp()`, SW-024)
+  almost exactly, so it was adopted directly rather than inventing a new mechanism shape. Explicitly
+  verified the new flag does NOT need to gate `MODE_CALIBRATION`'s own entry (a second attempt
+  legitimately superseding a first is already correctly handled via `s_calibration_generation`, an
+  intentionally different, already-working mechanism) or `MODE_DAMPING`'s entry (commands zero duty
+  unconditionally and does not depend on pole_pairs/flux_offset for correctness, matching that
+  mode's own pre-existing exemption from the encoder/current-offset/calibration-validity checks in
+  the same gate). Considered the recommendation's second sentence ("cancellation can also occur
+  between a calibration ownership check and its next unprotected duty write") as describing why
+  patching the sweep loop with MORE per-iteration ownership checks would not fully solve this
+  (the same TOCTOU class already established) rather than as a wholly separate defect — the
+  inhibit, not more checks, is the fix that actually closes the window.
+- **Selected implementation:** `s_calibration_params_pending_cleanup` (mode_state_machine.c), set
+  by the new `ModeStateMachine_beginCalibrationParamOverride()` (called by
+  `runCalibrationSequence()` immediately before it overrides `pole_pairs`/`flux_offset`) and
+  cleared atomically, together with the actual restore, inside the existing
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` (already required on every exit path by
+  SW-045/046/048 — no new call site needed for the clear). The closed-loop/override group's
+  readiness gate now additionally requires `!s_calibration_params_pending_cleanup`, refusing entry
+  with the existing `ERROR_NOT_READY` bit, exactly matching the `s_flash_op_in_progress` precedent
+  already present in the same gate.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). Traced every `return` path inside `runCalibrationSequence()` after the flag is
+  set, confirming all of them pass through `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`
+  first (so the flag is always cleared once set). `tests/test_pure_logic.c`'s new
+  `test_readiness_gate_blocks_during_calibration_param_override()` mirrors the gate decision with a
+  bug-reproduction case (the OLD gate reports "ready" on a previously-calibrated unit regardless of
+  whether a calibration is currently overriding live parameters, since it had no way to observe
+  that fact) and confirms the fixed gate correctly refuses, then re-allows entry once the flag
+  clears — 103/103 tests pass.
+- **Remaining limitations:** the residual, narrower risk the recommendation's second sentence
+  describes (a mid-sweep duty write from a superseded calibration attempt landing during a
+  DIFFERENT, currently-active calibration attempt's own sweep) is not separately solved here —
+  MODE_DAMPING/MODE_IDLE entries during this window are already safe by construction (PWM is
+  disabled on any mode transition, and MODE_DAMPING's own 10kHz duty=0 reassertion self-corrects
+  within one tick), and a calibration-vs-calibration mid-sweep duty collision is a narrower,
+  lower-consequence variant of the SAME class of race already tracked since SW-037/045, not
+  specific to closed-loop entry. Not bench-verified against a real induced IDLE-to-CURRENT
+  transition injected during each blocking calibration stage, per the reviewer's own suggested
+  verification method.
+
+---
+
+## SW-050 — Failed calibration could still force a replacement session into IDLE (already acknowledged, now closed)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c` (new
+  `ModeStateMachine_failCalibrationIfCurrent()`), `Core/Src/foc_controller.c`
+  (`runCalibrationSequence()`'s three calibration-failure exits).
+- **Trigger/execution path:** SW-045's own "Remaining limitations" already named this exact
+  residual and left it open, reasoning the window was short enough to accept: every
+  calibration-failure exit reported `ERROR_CALIBRATION_ERROR` and forced `MODE_IDLE` via two
+  SEPARATE, unprotected calls (`ModeStateMachine_setErrorBits()` then
+  `ModeStateMachine_setMode(MODE_IDLE)`), with no ownership check covering the gap between them (or,
+  for the site right after `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` confirms
+  ownership, between that confirmation and this later, separate transition). A further reviewer
+  finding pressed on this directly: a brand-new calibration attempt B can take over
+  `MODE_CALIBRATION` in that gap (the ordinary `MODE_CALIBRATION -> MODE_IDLE -> MODE_CALIBRATION`
+  two-step, generation advances, already established as reachable within one FDCAN ISR drain since
+  SW-037), and the stale attempt A's own unprotected `setMode(MODE_IDLE)` call would then force B's
+  brand-new, legitimate session back to `MODE_IDLE` too, terminating it. Auditing every calibration
+  failure exit (per the reviewer's own explicit request) found this same unprotected
+  `setErrorBits()`-then-`setMode()` shape at THREE sites, not just the one already flagged: the
+  bus-voltage-wait-timeout exit, the encoder-freshness-check exit (both before the temporary
+  pole_pairs/flux_offset override is ever applied), and the `cal_failed` tail exit (after the
+  atomic release call). A fourth site — the persistence save-failure branch — was confirmed safe
+  as-is: it runs while the flash-op reservation is still held, which already structurally refuses
+  any new `MODE_CALIBRATION` entry, so no new attempt can take over during that specific window.
+- **Independent solution considered vs. supplied recommendation:** the recommendation ("combine
+  ownership verification, failure reporting, output shutdown, and the transition to IDLE into one
+  generation-aware operation. Audit the earlier calibration failure exits for the same pattern") was
+  adopted directly — both the mechanical shape (matching
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`'s own established atomic pattern) and the
+  explicit audit request, which surfaced two additional vulnerable sites beyond the one originally
+  cited. Verified the "output shutdown" component specifically: the ORIGINAL code's
+  `ModeStateMachine_setMode(MODE_IDLE)` call already disabled PWM as an automatic side effect (that
+  function unconditionally calls `MotorHAL_disablePWM()` at the top of its own critical section for
+  every transition) — the new atomic function replicates this explicitly (with the same
+  emergency-disable/`ERROR_POWERSTAGE_ERROR` fallback already used elsewhere in this file) rather
+  than calling the full, heavier `ModeStateMachine_setMode()` function itself (which would
+  redundantly attempt to disable PWM a second time and re-run switch-case logic this call site does
+  not need) — a direct `s_mode = MODE_IDLE` write, matching the SAME pattern already used in
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`'s own disablePWM-failure branch.
+- **Selected implementation:** `ModeStateMachine_failCalibrationIfCurrent(expected_generation)`
+  atomically checks `s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation`
+  and, only if true, disables PWM, reports `ERROR_CALIBRATION_ERROR`, and forces `s_mode =
+  MODE_IDLE` — all inside one critical section. Replaces the separate
+  `ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR); ModeStateMachine_setMode(MODE_IDLE);`
+  pair at all three vulnerable exits in `runCalibrationSequence()`. The caller does not need to
+  branch on the return value (unlike `ModeStateMachine_completeCalibrationAndReserveFlash()`,
+  whose caller must apply/skip persistence based on the result) — either outcome, the correct
+  action is simply to return.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). `tests/test_pure_logic.c`'s new
+  `test_calibration_failure_transition_guards_against_session_confusion()` mirrors the ownership
+  decision with a bug-reproduction case, and
+  `test_calibration_replacement_survives_prior_attempt_failure_handling()` directly simulates the
+  reviewer's own suggested software test ("start B immediately after A's release helper returns; A's
+  failure handling must not alter B's mode or outputs") — 109/109 tests pass.
+- **Remaining limitations:** not bench-verified against a real induced replacement-session
+  interleave landing specifically between the release call and the failure-transition call. No new
+  fault-philosophy question raised — this is the same category of mechanical ownership-race fix as
+  SW-037/045/046/048/049, not a new threshold or response-policy decision.
+
+---
+
+## SW-051 — The corrected voltage limit still did not protect raw ABC override from clipping
+
+- **Status:** FIXED
+- **Severity:** Medium / **Confidence:** 99%
+- **Files/lines:** `Core/Src/foc_controller.c` (`MODE_VABC_OVERRIDE`'s limiting logic).
+- **Trigger/execution path:** SW-047 applied `FOC_REALIZABLE_VOLTAGE_FRACTION_F` (v_bus/sqrt(3)
+  scaled by the duty-clamp margin) uniformly to all three voltage-override modes' limiting checks.
+  For `MODE_VQD_OVERRIDE`/`MODE_VALPHABETA_OVERRIDE` (both route through `FOC_invClarkSVPWM()`'s
+  centering injection) this is correct — the 0.96 margin was specifically derived against
+  CENTERED SVPWM's own worst-case magnitude-to-peak-phase ratio. `MODE_VABC_OVERRIDE` deliberately
+  does NOT route through that centering (by design, to preserve raw phase semantics — its own
+  existing doc comment already explains why), yet its pre-existing limiting check reused the SAME
+  Clarke-transform-equivalent-magnitude approach and the SAME corrected ceiling. A further reviewer
+  finding identified two compounding reasons this doesn't work: (1) an uncentered command has a
+  WORSE (larger) peak-phase-to-magnitude ratio than a centered one for the same nominal magnitude —
+  confirmed via the reviewer's own reproduction: `v_bus=24V`, `(va,vb,vc)=(12,-6,-6)V` has
+  Clarke-equivalent magnitude exactly 12V (comfortably under the 13.302V limit, left unscaled), yet
+  `duty_a = 0.5+12/24 = 1.00` still clips to 0.98, realizing 17.52V of the intended 18V A-B
+  difference; (2) more fundamentally, the Clarke transform is mathematically BLIND to any
+  common-mode/zero-sequence component added equally to all three phases (verified algebraically:
+  both `v_alpha`'s and `v_beta`'s formulas subtract equal contributions from all three inputs,
+  canceling any shared offset exactly) — a command with a large common-mode component can drive one
+  phase's absolute voltage (and duty) far out of range while the computed "magnitude" never moves.
+- **Independent solution considered vs. supplied recommendation:** the recommendation ("give raw
+  ABC mode its own realizability check against each phase's available voltage range. Reject
+  out-of-range commands or scale all three consistently... do not silently introduce centering if
+  preserving raw ABC commands is intentional") was adopted directly, choosing the "scale
+  consistently" option over "reject" to preserve this mode's existing, established philosophy
+  (uniform 3-phase attenuation preserving relative shape, already the behavior for the
+  magnitude-exceeded case before this fix) rather than introducing a new, more disruptive
+  all-or-nothing behavior. Explicitly did NOT introduce centering (`FOC_invClarkSVPWM()`) into this
+  path, matching the recommendation's own closing instruction and this mode's own pre-existing,
+  documented rationale for staying uncentered.
+- **Selected implementation:** replaced the Clarke-transform-equivalent-magnitude check with a
+  direct peak-per-phase-voltage check: `v_phase_limit = v_bus * (FOC_DUTY_MARGIN_FACTOR_F * 0.5f)`
+  (the exact symmetric per-phase voltage range `applyPhaseVoltages()`'s duty clamp can realize,
+  derived directly from the SAME `FOC_DUTY_MARGIN_FACTOR_F` SW-047 introduced, applied to the
+  correct quantity for this mode instead of reusing the centered-SVPWM-specific combined fraction).
+  If `max(|va|,|vb|,|vc|)` exceeds this limit, all three phases are scaled down by the same factor
+  (unchanged uniform-scaling philosophy) — otherwise left untouched. This check is immune to both
+  failure modes above: it reacts directly to whatever the true worst phase voltage is (common-mode
+  included), and does not rely on any centering-specific ratio that never applied to this mode.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). `tests/test_pure_logic.c`'s new
+  `test_vabc_override_uses_peak_phase_realizability_check()` reproduces the reviewer's own
+  `(12,-6,-6)V` worked example exactly (confirms the OLD check reports it as safe while duty_a
+  genuinely exceeds the clamp, and the NEW check correctly scales it so no further clipping is
+  needed), plus a separate common-mode-component case (per the reviewer's own suggested test
+  scope) confirming the OLD check is blind to a large shared offset while the NEW check correctly
+  detects and scales it — 116/116 tests pass.
+- **Remaining limitations:** none beyond this codebase's existing, already-logged calibration/
+  control-math limitations; this is a self-contained, single-mode correctness fix. Not
+  bench-verified against real hardware — a pure control-math correction, no hardware dependency
+  either way.
+
+---
+
+## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-051 follow-ups)
 
 `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link succeeds.
-`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 96/96 characterization tests pass, zero
-warnings. See `docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-13-02`) for the
+`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 116/116 characterization tests pass, zero
+warnings. See `docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-13-06`) for the
 corresponding decision entries.
 
 ## Remaining software limitations (third pass)
@@ -2400,5 +2682,13 @@ corresponding decision entries.
 - SW-047's fix is intentionally conservative (worst-case-angle bound); an exact per-angle
   realizable-voltage limit, or feeding real modulation saturation back into anti-windup, are logged
   as possible future refinements, not implemented.
+- SW-048's fix is not bench-verified against a real induced replacement-session interleave with a
+  subsequent successful (persisting) replacement attempt.
+- SW-049's residual calibration-vs-calibration mid-sweep duty-write collision (see its own entry)
+  is a narrower, lower-consequence variant of an already-tracked race class, not separately solved.
+- SW-050's fix is not bench-verified against a real induced replacement-session interleave landing
+  specifically between the release call and the failure-transition call.
+- SW-051's fix is a self-contained control-math correction, not bench-verified against real
+  hardware.
 - Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
   this pass have been exercised on real hardware.

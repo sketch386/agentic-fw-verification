@@ -1403,3 +1403,64 @@ modulation saturation back into anti-windup -- logged as possible future refinem
 `foc_controller.c`, `tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 96/96 host
 characterization tests pass, including a 360-degree vector-angle sweep through the real production
 modulation formulas.
+
+## NEW (2026-09-13): Eighteenth follow-up fix -- replacement calibration inherited temporary parameters from the cancelled attempt (previously reported, still open after SW-046) -- see decisions.md D-FW-2026-09-13-03 / docs/software_issues.md SW-048
+
+SW-046's mode_is_calibration special case withheld the pole_pairs/flux_offset restore when
+ownership was lost to ANOTHER calibration attempt B, reasoning B would overwrite these values
+itself -- true about what B writes, but runCalibrationSequence() also READS the live values first
+(as B's own "prior" rollback capture) before overwriting them, so withholding the restore handed B
+attempt A's cancelled temporary (1, 0.0) values as if they were the true prior calibration,
+corrupting B's own sweep math and any persisted result. Fixed by removing the special case
+entirely -- pole_pairs/flux_offset are now restored unconditionally whenever ownership is lost, for
+any reason, since two calibration attempts' runCalibrationSequence() calls are provably serialized
+and can never race this restore. **RESOLVED:** SW-048. **PIN REMAPPING: NONE**
+(`mode_state_machine.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c` only). Clean full
+rebuild (46/46 objects); 99/99 host characterization tests pass, including a direct simulation of
+the reviewer's own suggested software test (pole_pairs=14, nonzero offset).
+
+## NEW (2026-09-13): Nineteenth follow-up fix -- closed-loop operation could begin before cancelled calibration restored parameters -- see decisions.md D-FW-2026-09-13-04 / docs/software_issues.md SW-049
+
+SW-045/046/048 correctly close the race around RESTORING pole_pairs/flux_offset once a calibration
+attempt ends, but the temporary substitution stays live for the sweep's entire blocking duration,
+and a racing CAN request can already move the mode into a previously-calibrated, now-legally-
+reachable closed-loop mode well before the blocking sequence ever notices and restores -- the very
+next 10kHz tick then commutates using the wrong parameters for real, physically-wrong current, with
+restoring eventually not undoing the incorrect control action that already happened. Fixed with a
+new s_calibration_params_pending_cleanup inhibit (matching the existing s_flash_op_in_progress
+pattern): set before the temporary override is applied, cleared atomically together with the
+actual restore, and checked by the closed-loop/override group's readiness gate alongside the
+existing flash-op check. **RESOLVED:** SW-049. **PIN REMAPPING: NONE**
+(`mode_state_machine.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c` only). Clean full
+rebuild (46/46 objects); 103/103 host characterization tests pass, including a bug-reproduction
+case.
+
+## NEW (2026-09-13): Twentieth follow-up fix -- failed calibration could still force a replacement session into IDLE (already acknowledged, now closed) -- see decisions.md D-FW-2026-09-13-05 / docs/software_issues.md SW-050
+
+SW-045's own "Remaining limitations" already named this exact residual and left it open as an
+accepted short window: every calibration-failure exit reported the error and forced MODE_IDLE via
+two separate, unprotected calls, with no ownership check covering the gap between them -- a
+brand-new calibration attempt could take over in that gap, and the stale attempt's own setMode()
+call would then terminate it. A further reviewer finding pressed on this and requested an audit of
+every calibration-failure exit, which surfaced two ADDITIONAL vulnerable sites beyond the one
+already flagged, plus confirmed a fourth candidate site is already safe (protected by the still-
+held flash-op reservation). Fixed with a new ModeStateMachine_failCalibrationIfCurrent() that
+combines ownership verification, output shutdown, failure reporting, and the MODE_IDLE transition
+into one atomic operation, applied at all three vulnerable exits. **RESOLVED:** SW-050. **PIN
+REMAPPING: NONE** (`mode_state_machine.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c`
+only). Clean full rebuild (46/46 objects); 109/109 host characterization tests pass, including a
+direct simulation of the reviewer's own suggested software test.
+
+## NEW (2026-09-13): Twenty-first follow-up fix -- the corrected voltage limit still did not protect raw ABC override from clipping -- see decisions.md D-FW-2026-09-13-06 / docs/software_issues.md SW-051
+
+SW-047's FOC_REALIZABLE_VOLTAGE_FRACTION_F correction was applied to all three voltage-override
+modes, but MODE_VABC_OVERRIDE deliberately bypasses the centered SVPWM technique that correction
+was derived against -- an uncentered command has a worse peak-phase-to-magnitude ratio, and the
+Clarke transform used for this mode's limiting check is mathematically blind to any common-mode
+component added equally to all three phases. Reproduced the reviewer's own (12,-6,-6)V example
+exactly: reported as safe under the old check, yet duty_a still clipped. Fixed by replacing the
+Clarke-magnitude check with a direct peak-per-phase-voltage check, scaling all three phases
+uniformly if the worst phase exceeds the realizable range -- no centering introduced.
+**RESOLVED:** SW-051. **PIN REMAPPING: NONE** (`foc_controller.c`, `tests/test_pure_logic.c`
+only). Clean full rebuild (46/46 objects); 116/116 host characterization tests pass, including a
+common-mode-component case per the reviewer's own suggested test scope.

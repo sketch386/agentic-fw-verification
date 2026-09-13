@@ -234,18 +234,62 @@ uint32_t ModeStateMachine_getCalibrationGeneration(void);
  * *** HARDENED (2026-09-13, independent verification finding "rejected completion can leave the
  * temporary zero flux offset active"/SW-046, see docs/decisions.md and this function's definition
  * in mode_state_machine.c) ***: on a 0 return, `restore_pole_pairs`/`restore_flux_offset_rad` are
- * STILL applied (duty is not) unless the mode is STILL MODE_CALIBRATION (i.e. a different
- * calibration attempt now owns it, and that attempt's own upcoming `runCalibrationSequence()` call
- * will overwrite these itself before using them) -- otherwise NOTHING else in this codebase ever
- * restores the temporary raw-angle pole_pairs=1/flux_offset=0 values `runCalibrationSequence()`
- * applies for its whole sweep, and a subsequently-entered closed-loop mode would silently
- * commutate against them forever, with `calibration_valid` still (correctly) claiming a good
- * persisted record exists. The caller's 0/1 return-value CONTRACT is unchanged by this hardening --
- * only whether pole_pairs/flux_offset get restored on the 0 path differs, based on why ownership
- * was lost. */
+ * STILL applied (duty is not) -- otherwise NOTHING else in this codebase ever restores the
+ * temporary raw-angle pole_pairs=1/flux_offset=0 values `runCalibrationSequence()` applies for its
+ * whole sweep, and a subsequently-entered closed-loop mode would silently commutate against them
+ * forever, with `calibration_valid` still (correctly) claiming a good persisted record exists.
+ *
+ * *** HARDENED FURTHER (2026-09-13, independent verification finding "replacement calibration
+ * inherits temporary parameters from the cancelled attempt"/SW-048, see docs/decisions.md and this
+ * function's definition in mode_state_machine.c) ***: the restore above is now UNCONDITIONAL on a
+ * 0 return, including when a DIFFERENT calibration attempt now owns MODE_CALIBRATION (SW-046's
+ * original "that attempt will overwrite these itself" reasoning addressed only what the new
+ * attempt WRITES, not that it also READS the live values first, at its own very first lines,
+ * before overwriting them -- an un-restored caller here would hand the new attempt the CANCELLED
+ * attempt's temporary values as if they were the true prior calibration). The caller's 0/1
+ * return-value CONTRACT is unchanged by either hardening -- only whether pole_pairs/flux_offset
+ * get restored on the 0 path differs, and after SW-048 they always do. */
 uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_generation,
                                                              uint32_t restore_pole_pairs,
                                                              float restore_flux_offset_rad);
+
+/* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
+ * cancelled calibration restores parameters"/SW-049, see docs/decisions.md and this function's
+ * definition in mode_state_machine.c) ***: `runCalibrationSequence()` must call this immediately
+ * BEFORE overriding the live pole_pairs/flux_offset to its temporary raw-angle substitute for the
+ * sweep -- SW-045/046/048 correctly close the race around RESTORING those values once a calibration
+ * attempt ends, but a racing CAN request can move `s_mode` away from MODE_CALIBRATION (and into a
+ * previously-calibrated, now-legally-reachable closed-loop mode) well before this blocking,
+ * main-loop-context sequence ever notices the abort and reaches that restore -- during that window
+ * the live parameters genuinely ARE the wrong (temporary) values, and restoring them later does not
+ * undo whatever commutation already happened on them in the meantime. This function sets a flag
+ * `ModeStateMachine_setMode()`'s closed-loop/override group readiness gate now checks (refusing
+ * entry with `ERROR_NOT_READY`, matching the existing `s_flash_op_in_progress` precedent) until
+ * `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` clears it again, atomically together with
+ * the actual restore -- so a new closed-loop/override mode can never be entered while the
+ * temporary substitute is live, regardless of what `s_mode` itself already reads. Does NOT gate
+ * MODE_CALIBRATION's own entry (a second calibration attempt legitimately superseding a first is
+ * already correctly handled via `s_calibration_generation`, a different mechanism) or MODE_DAMPING
+ * (which commands zero duty and does not depend on pole_pairs/flux_offset for correctness, per its
+ * own existing exemption from the encoder/current-offset/calibration-validity gate). */
+void ModeStateMachine_beginCalibrationParamOverride(void);
+
+/* *** NEW (2026-09-13, independent verification finding "failed calibration can still force a
+ * replacement session into IDLE"/SW-050, see docs/decisions.md and this function's definition in
+ * mode_state_machine.c for the full race trace) ***: every calibration-failure exit in
+ * `runCalibrationSequence()` (foc_controller.c) must call this INSTEAD OF the separate
+ * `ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR)` +
+ * `ModeStateMachine_setMode(MODE_IDLE)` pair it replaces -- that separate pair left a real (if
+ * short) window between "ownership last confirmed" and "MODE_IDLE actually forced" into which a
+ * brand-new calibration attempt could take over MODE_CALIBRATION, only to have the stale attempt's
+ * own unprotected `setMode(MODE_IDLE)` call terminate it moments later. This function atomically
+ * verifies `expected_generation` still owns MODE_CALIBRATION and, ONLY if so, disables PWM (with
+ * the same emergency-disable/`ERROR_POWERSTAGE_ERROR` fallback used elsewhere in this file if that
+ * fails), reports `ERROR_CALIBRATION_ERROR`, and forces the transition to MODE_IDLE, all inside
+ * ONE critical section. Returns 1 if it was still the caller's attempt (transition applied), or 0
+ * if a different attempt now owns MODE_CALIBRATION (nothing touched at all). The caller does not
+ * need to branch on the return value -- either way, the correct action is simply to return. */
+uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);
