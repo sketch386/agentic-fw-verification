@@ -23,6 +23,10 @@ static volatile MSM_Mode s_mode = MODE_DISABLED;
 static volatile uint32_t s_error = ERROR_NO_ERROR;
 static uint32_t s_watchdog_timeout_ms = 1000U;   /* BHL app.c's own default */
 
+/* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***: see
+ * ModeStateMachine_beginFlashOp()'s doc comment in mode_state_machine.h. */
+static volatile uint8_t s_flash_op_in_progress = 0U;
+
 /* Matches BHL's `autoreload = watchdog_timeout_ms * 10 - 1` formula (decisions.md
  * D-2026-09-10-01), i.e. a 10 ticks/ms = 10kHz TIM2 tick rate. */
 #define WATCHDOG_TICK_HZ   10000U
@@ -148,6 +152,29 @@ void ModeStateMachine_clearError(void) {
   s_error = ERROR_NO_ERROR;
 }
 
+/* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***: see
+ * this function's doc comment in mode_state_machine.h. Short, bounded, non-blocking critical
+ * section -- matches ModeStateMachine_setErrorBits()'s own nesting-safe PRIMASK-save/restore
+ * idiom. */
+uint8_t ModeStateMachine_beginFlashOp(void) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t ok = 0U;
+  if (!s_flash_op_in_progress && !ModeStateMachine_isEnergized()) {
+    s_flash_op_in_progress = 1U;
+    ok = 1U;
+  }
+  __set_PRIMASK(primask);
+  return ok;
+}
+
+void ModeStateMachine_endFlashOp(void) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  s_flash_op_in_progress = 0U;
+  __set_PRIMASK(primask);
+}
+
 /* Adapted from BHL's MotorController_setMode (reference/BHL_Recoil/motor_controller.c): no
  * PositionController/CurrentController reset calls (those modules don't exist in this codebase --
  * FOC state reset is the Motor Controls Engineer's responsibility). Phase-duty "reset" uses
@@ -214,6 +241,17 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * FocController_service(), polled from the main loop (see main.c) -- matching BHL's own
        * split between MotorController_setMode() (quick) and MotorController_updateService() /
        * runCalibrationSequence() (the actual blocking work, main-loop-driven). */
+      /* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***:
+       * refuse entry while a CAN-triggered flash store/load is in progress (config_store.c's
+       * ModeStateMachine_beginFlashOp() caller) -- closes the race from this direction: without
+       * this, a flash op that had already begun (and thus could no longer be refused by its own
+       * ModeStateMachine_isEnergized()/beginFlashOp() check) could still be followed moments later
+       * by this function energizing the controller mid-operation. */
+      if (s_flash_op_in_progress) {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_NOT_READY);
+        goto critical_section_exit;
+      }
       MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
       /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: s_mode is set HERE,
        * before MotorHAL_enablePWM(), not left to the common `s_mode = mode` write at the bottom of
@@ -328,8 +366,11 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
       MotorHAL_getEncoderSnapshot(&unused_mech_angle, &encoder_healthy, &encoder_tick_cycles);
       uint8_t encoder_fresh = MotorHAL_isSampleFresh(encoder_tick_cycles, MotorHAL_getCycleCount(),
                                                       MotorHAL_getEncoderMaxSampleAgeCycles());
+      /* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***:
+       * added `s_flash_op_in_progress` to this gate -- same reasoning as the matching check added
+       * to the MODE_CALIBRATION case above. */
       if (!ConfigStore_isCalibrationValid() || !encoder_healthy || !encoder_fresh
-          || !MotorHAL_areCurrentOffsetsValid()) {
+          || !MotorHAL_areCurrentOffsetsValid() || s_flash_op_in_progress) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);
         goto critical_section_exit;

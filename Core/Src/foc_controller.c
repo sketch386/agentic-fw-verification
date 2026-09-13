@@ -104,14 +104,30 @@ static float s_va_override = 0.f, s_vb_override = 0.f, s_vc_override = 0.f;
  * the Motor Controls Engineer's responsibility -- this function only owns the duty->CCR register
  * write", MotorHAL_setPhaseDuty()'s doc comment).
  * -------------------------------------------------------------------------------------------- */
+/* *** FIX (2026-09-12, independent verification finding #6/SW-028, see docs/decisions.md) ***: the
+ * duty formula below was `0.5f * ((v / v_bus) + 1.f)`, a byte-for-byte port of BHL's own
+ * PowerStage_setOutputVoltage (reference/BHL_Recoil/powerstage.c:79-81, verified directly). For a
+ * half-bridge pole voltage v_pole = duty * v_bus, with v (this function's argument) defined as the
+ * deviation from the midpoint (v_pole = v_bus/2 + v), solving for duty gives
+ * `duty = 0.5 + v/v_bus` -- the OLD formula instead computes `0.5 + 0.5*v/v_bus`, exactly HALF the
+ * intended deviation from the 0.5 (zero-differential) midpoint. Confirmed algebraically and by
+ * derivation: with the old formula, v_bus*(duty_a-duty_b) == 0.5*(v_a-v_b), not (v_a-v_b) --
+ * verified against this codebase's OWN foc_math.c FOC_invClarkSVPWM() (a unity-gain inverse Clarke,
+ * no extra scale factor) and CurrentController's v_limit = v_bus/sqrt(3) linear-SVPWM ceiling
+ * (which assumes unity gain end-to-end) -- so regardless of whatever convention BHL's own
+ * unavailable-in-this-repo invClarkSVPWM body used, THIS codebase's chain is internally consistent
+ * only with the corrected formula below. Net effect of the old formula: every voltage command
+ * (closed-loop current control, open-loop calibration ramp/sweep, all three override modes)
+ * produced only half its intended terminal voltage, halving available voltage headroom/ceiling and
+ * silently doubling the effective loop gain relationship assumed elsewhere. */
 static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
   if (v_bus < 1.0f) {
     v_bus = 1.0f;   /* avoid divide-by-near-zero / absurd duty swing if bus is unpowered */
   }
 
-  float duty_a = 0.5f * ((v_a / v_bus) + 1.f);
-  float duty_b = 0.5f * ((v_b / v_bus) + 1.f);
-  float duty_c = 0.5f * ((v_c / v_bus) + 1.f);
+  float duty_a = 0.5f + (v_a / v_bus);
+  float duty_b = 0.5f + (v_b / v_bus);
+  float duty_c = 0.5f + (v_c / v_bus);
 
   duty_a = FOC_clampf(duty_a, FOC_DUTY_MIN, FOC_DUTY_MAX);
   duty_b = FOC_clampf(duty_b, FOC_DUTY_MIN, FOC_DUTY_MAX);
@@ -300,8 +316,14 @@ static void runCalibrationSequence(void) {
     }
   }
 
+  /* *** FIX (2026-09-12, independent verification finding #1/SW-023, see docs/decisions.md) ***:
+   * both this guard and the voltage-ramp `while` below previously checked only `!cal_aborted`, not
+   * `!cal_failed` -- a current-offset-calibration failure detected just above (cal_failed=1U) did
+   * NOT stop this function from immediately applying a real open-loop voltage and running the
+   * entire ramp on top of a zero-offset it already knows is wrong. cal_failed was only actually
+   * consulted ~100 lines later, after all of this energizing had already happened. */
   float voltage = FOC_CAL_START_VOLTAGE_V;
-  if (!cal_aborted) {
+  if (!cal_aborted && !cal_failed) {
     openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
     HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
   }
@@ -328,7 +350,11 @@ static void runCalibrationSequence(void) {
    * iteration's own feedback isn't read until after that check) -- acceptable staleness, since bus
    * voltage sag is a much slower phenomenon than these ~ms-scale ramp steps; this only affects a
    * coarse safety ceiling, not the current measurement the loop's real exit condition depends on. */
-  while (!cal_aborted && phase_current < FOC_CAL_TARGET_CURRENT_A) {
+  /* *** FIX (2026-09-12, independent verification finding #1/SW-023, see docs/decisions.md) ***:
+   * added `&& !cal_failed` -- see the matching fix/comment on the initial-voltage-apply guard
+   * above. Without it, a current-offset-calibration failure detected before this loop started
+   * (phase_current==0 < target) let the ramp run to completion anyway. */
+  while (!cal_aborted && !cal_failed && phase_current < FOC_CAL_TARGET_CURRENT_A) {
     if (calibrationAborted()) {
       cal_aborted = 1U;
       break;
@@ -340,7 +366,15 @@ static void runCalibrationSequence(void) {
     }
     openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
     HAL_Delay(FOC_CAL_STEP_DELAY_MS);
-    MotorHAL_serviceBusVoltage();
+    /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
+     * check the result -- previously discarded. A failed bus-voltage acquisition mid-ramp must not
+     * let this loop silently keep computing phase_current/voltage-ceiling decisions from a stale
+     * `fb.v_bus` while pretending the reading is current; same "don't proceed on data you know is
+     * bad" convention already applied to the encoder/current-offset checks in this function. */
+    if (!MotorHAL_serviceBusVoltage()) {
+      cal_failed = 1U;
+      break;
+    }
     MotorHAL_getFeedback(&fb);
     phase_current = (1.f / 3.f) * (fabsf(fb.i_a) + fabsf(fb.i_b) + fabsf(fb.i_c));
   }
@@ -557,7 +591,6 @@ static void runCalibrationSequence(void) {
    * so a flash hiccup right after a good calibration correctly blocks closed-loop entry again
    * until calibration succeeds (persistence is part of success), rather than silently keeping the
    * gate open on an unpersisted result. */
-  uint8_t prior_calibration_valid = ConfigStore_isCalibrationValid();
   ConfigStore_setCalibrationValid(1U);
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: previously discarded
    * ConfigStore_save()'s HAL_StatusTypeDef return -- a flash erase/program failure (page-erase
@@ -566,13 +599,29 @@ static void runCalibrationSequence(void) {
    * ModeStateMachine_setMode(MODE_IDLE) below ran exactly as if persistence had succeeded. The
    * live-applied flux_offset (MotorHAL_setFluxOffsetRad() above) is correct for THIS session
    * regardless of whether the flash write succeeded -- deliberately not reverted here (only
-   * calibration_valid's readiness-gate-visible flag is, per the E/SW-020 fix above) -- but a
-   * host has no way to know the value won't survive a power cycle unless this is reported. Reuses
+   * calibration_valid's readiness-gate-visible flag is affected, see below) -- but a host has no
+   * way to know the value won't survive a power cycle unless this is reported. Reuses
    * ERROR_CALIBRATION_ERROR (no dedicated "persistence failed" bit exists in this project's error
    * enum, and inventing a new CAN-exposed error bit is out of scope for this fix) -- semantically
-   * defensible: the calibration sequence as a whole did not fully complete/persist. */
+   * defensible: the calibration sequence as a whole did not fully complete/persist.
+   *
+   * *** FIX (2026-09-12, independent verification finding #5/SW-027, see docs/decisions.md;
+   * SUPERSEDES this session's earlier SW-020 fix's "restore prior_calibration_valid" approach for
+   * the re-calibration case -- see docs/software_issues.md SW-027 for the full reasoning) ***: on
+   * save failure, calibration_valid is now set to 0 UNCONDITIONALLY -- never restored to whatever
+   * value it held before this attempt. SW-020's original "restore prior value" is correct for a
+   * FIRST calibration (prior value was already false, so restoring is a no-op), but wrong for a
+   * RE-calibration of an already-valid unit: MotorHAL_setFluxOffsetRad()/ConfigStore_setPolePairs()/
+   * setFluxOffsetRad() above already applied the NEW (unpersisted) values unconditionally, so
+   * restoring calibration_valid to its prior `true` would vouch for a persisted record that no
+   * longer matches what's actually live -- and if ConfigStore_save()'s erase already ran before the
+   * program loop failed, the OLD flash record may itself be gone, so "restore" cannot even honestly
+   * mean "fall back to the previous good record." Unconditionally invaliding is the safe
+   * simplification: it can never falsely claim a persisted calibration, at the cost of requiring a
+   * successful recalibration (or an explicit flash reload of a still-good record, if one exists)
+   * to re-establish readiness -- strictly tightens, never loosens, the previous disposition. */
   if (ConfigStore_save() != HAL_OK) {
-    ConfigStore_setCalibrationValid(prior_calibration_valid);
+    ConfigStore_setCalibrationValid(0U);
     ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
   }
 
@@ -630,10 +679,24 @@ void FocController_tick(void) {
    * checks -- see MotorHAL_isEncoderHealthy()'s doc comment. A commutated mode must not act on a
    * sample that is technically "healthy" (last I2C transaction succeeded) but old enough that the
    * main loop has stopped refreshing it (e.g. stalled somewhere other than MotorHAL_pollEncoder()
-   * itself) -- MotorHAL_isEncoderHealthy() alone cannot detect that. */
+   * itself) -- MotorHAL_isEncoderHealthy() alone cannot detect that.
+   *
+   * *** FIX (2026-09-12, independent verification finding #3/SW-025, see docs/decisions.md) ***:
+   * a plain `now - sample` age check over a fixed-width cycle counter is periodic by construction
+   * -- if the sample stops advancing entirely for longer than one full DWT wrap (~26.8s at this
+   * MCU's 160MHz core clock), the computed age wraps back into the "fresh" range even though the
+   * sample never actually changed. Replaced with a saturating, wrap-immune tracker
+   * (MotorHAL_checkFreshnessTracked(), motor_hal.c) that detects staleness via bit-exact equality
+   * on the sample timestamp (immune to wraparound -- same technique
+   * runCalibrationSequence()'s own pollEncoderAndCheckFresh() already uses) and latches "not fresh"
+   * with a saturating call counter (driven by this function's own reliable 10kHz TIM1-ISR cadence)
+   * until a genuinely new sample lands. Scoped to this call site only -- see
+   * docs/software_issues.md SW-025 for why mode_state_machine.c's one-shot mode-entry gate keeps
+   * the plain age check. */
+  static MotorHAL_FreshnessTracker s_encoder_freshness_tracker = {0U, 0U, 0U};
   uint8_t encoder_ready = encoder_healthy
-      && MotorHAL_isSampleFresh(sample_tick_cycles, MotorHAL_getCycleCount(),
-                                 MotorHAL_getEncoderMaxSampleAgeCycles());
+      && MotorHAL_checkFreshnessTracked(&s_encoder_freshness_tracker, sample_tick_cycles,
+                                         MOTOR_HAL_ENCODER_MAX_STALE_TICKS);
 
   MSM_Mode mode = ModeStateMachine_getMode();
   if (mode != s_prev_mode) {
@@ -697,39 +760,55 @@ void FocController_tick(void) {
   if (s_position_decim_counter >= FOC_POSITION_LOOP_DECIM) {
     s_position_decim_counter = 0U;
 
-    float dt;
-    if (!s_position_loop_time_initialized) {
-      dt = 0.f;
-      s_position_loop_time_initialized = 1U;
-    } else {
-      uint32_t elapsed_cycles = sample_tick_cycles - s_position_loop_prev_sample_tick_cycles;
-      dt = (float)elapsed_cycles / (float)SystemCoreClock;
-    }
-    s_position_loop_prev_sample_tick_cycles = sample_tick_cycles;
-
-    PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
-
-    /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: skip during
-     * MODE_CALIBRATION, same reasoning as the i_q_measured/i_d_measured freeze above --
-     * torque_instant is derived from i_q_measured, which is itself frozen (not garbage) during
-     * calibration now, but explicitly skipping this update too keeps the low-pass filter state
-     * from ever seeing even a single freeze-input tick and makes the "frozen during calibration"
-     * behavior unambiguous rather than relying on the upstream freeze alone. Position/velocity
-     * (PositionController_update() above) are NOT gated -- mech_angle_rad comes from
-     * MotorHAL_getMechanicalAngleRad(), the raw encoder angle, independent of the
-     * pole_pairs/flux_offset hijack, so position/velocity telemetry stays meaningful throughout
-     * calibration. */
-    if (mode != MODE_CALIBRATION) {
-      float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
-      s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
-    }
-
-    if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
-      float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
-      if (kt_gr > 1e-6f) {
-        s_cc.i_q_target = s_pc.torque_setpoint / kt_gr;
+    /* *** FIX (2026-09-12, independent verification finding #7/SW-029, see docs/decisions.md) ***:
+     * the whole block below (position/velocity update, prev-sample-tick bookkeeping, torque filter)
+     * is now gated on `encoder_ready`, computed at the top of this tick -- previously
+     * PositionController_update() ran UNCONDITIONALLY here, well before the is_commutated_mode
+     * output gate further down, so an unhealthy or stale encoder sample could still corrupt
+     * PositionController's internal state (multi-turn n_rotations, velocity finite-difference,
+     * velocity_integrator) even though the final PWM output was correctly suppressed. Confirmed via
+     * as5600.c that a fresh-but-unhealthy sample is a real case (RAW_ANGLE I2C read succeeds,
+     * updating raw_angle/raw_angle_tick_cycles, while the separate STATUS read fails, setting
+     * fault=1) -- not a merely theoretical concern. Skipping (rather than still calling with a
+     * "safe" substitute angle) holds all of PositionController's state at its last-known-good
+     * value, the same zero-order-hold convention already used for v_bus/theta_e elsewhere in this
+     * codebase; `s_position_loop_prev_sample_tick_cycles` is likewise only advanced on this branch,
+     * so dt at the next good sample is still the real elapsed time across the whole gap (correct,
+     * not synthetically shortened). Residual, inherent limitation (not introduced by this fix): a
+     * dropout spanning more than roughly half a mechanical revolution can still mis-resolve the
+     * multi-turn unwrap direction at recovery -- logged in docs/hardware_validation_issues.md, not
+     * solved here (would need an absolute multi-turn source this board doesn't have). */
+    if (encoder_ready) {
+      float dt;
+      if (!s_position_loop_time_initialized) {
+        dt = 0.f;
+        s_position_loop_time_initialized = 1U;
+      } else {
+        uint32_t elapsed_cycles = sample_tick_cycles - s_position_loop_prev_sample_tick_cycles;
+        dt = (float)elapsed_cycles / (float)SystemCoreClock;
       }
-      s_cc.i_d_target = 0.f;
+      s_position_loop_prev_sample_tick_cycles = sample_tick_cycles;
+
+      PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
+
+      /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: skip during
+       * MODE_CALIBRATION, same reasoning as the i_q_measured/i_d_measured freeze above --
+       * torque_instant is derived from i_q_measured, which is itself frozen (not garbage) during
+       * calibration now, but explicitly skipping this update too keeps the low-pass filter state
+       * from ever seeing even a single freeze-input tick and makes the "frozen during calibration"
+       * behavior unambiguous rather than relying on the upstream freeze alone. */
+      if (mode != MODE_CALIBRATION) {
+        float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
+        s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
+      }
+
+      if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
+        float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
+        if (kt_gr > 1e-6f) {
+          s_cc.i_q_target = s_pc.torque_setpoint / kt_gr;
+        }
+        s_cc.i_d_target = 0.f;
+      }
     }
   }
 
@@ -742,11 +821,20 @@ void FocController_tick(void) {
    * new output convention. This does not change `mode` itself or set any new error bit
    * (MotorHAL_pollEncoder() already reports ERROR_ENCODER_FAULT via the existing passive-reporting
    * convention) -- it only prevents this tick from acting on feedback it already knows is bad or
-   * too old to trust. */
+   * too old to trust.
+   *
+   * *** FIX (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
+   * also refuse to act if the latest bus-voltage acquisition is stale (MotorHAL_isBusVoltageFresh(),
+   * motor_hal.c) -- every commutated-mode branch below normalizes its commanded voltage by fb.v_bus
+   * (applyPhaseVoltages()'s duty conversion, and the v_bus/sqrt(3) override-mode ceilings), so a
+   * BusVoltage_service() acquisition failure silently retaining a stale v_bus (bus_voltage.c's
+   * documented zero-order-hold behavior) must not let this tick keep normalizing/clamping against a
+   * value it can no longer prove is current. Same neutral-duty fallback, no new output convention;
+   * reuses the same freshness-budget pattern already accepted for the encoder. */
   uint8_t is_commutated_mode = (mode == MODE_CURRENT || mode == MODE_TORQUE
       || mode == MODE_VELOCITY || mode == MODE_POSITION || mode == MODE_VQD_OVERRIDE
       || mode == MODE_VALPHABETA_OVERRIDE || mode == MODE_VABC_OVERRIDE);
-  if (is_commutated_mode && !encoder_ready) {
+  if (is_commutated_mode && (!encoder_ready || !MotorHAL_isBusVoltageFresh())) {
     MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
     return;
   }

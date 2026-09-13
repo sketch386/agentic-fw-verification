@@ -272,21 +272,35 @@ void ConfigStore_load(void) {
  * D-2026-09-10-02) -- the host can simply retry once idle. This does NOT gate ConfigStore_save()/
  * ConfigStore_load() themselves (see ModeStateMachine_isEnergized()'s own doc comment in
  * mode_state_machine.h for why): runCalibrationSequence()'s own end-of-sequence
- * ConfigStore_save() call is unaffected. */
+ * ConfigStore_save() call is unaffected.
+ *
+ * *** FIX (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***: the
+ * plain `if (ModeStateMachine_isEnergized())` check above was a check-then-act race: both hooks run
+ * from the main loop (per this file's own header comment), and nothing prevented a host NMT frame
+ * requesting an energized mode from being processed directly in the FDCAN ISR (higher priority,
+ * per can_dispatch.h's documented "dispatch runs directly in the FDCAN ISR" contract) in the brief
+ * window between this check passing and the flash erase/program actually starting -- letting the
+ * controller become energized moments before (or, depending on exact timing, effectively during)
+ * an already-committed-to flash operation. Replaced with ModeStateMachine_beginFlashOp()
+ * (mode_state_machine.c), which atomically checks-and-reserves under a brief PRIMASK critical
+ * section, and closes the race from the other direction too: ModeStateMachine_setMode()'s
+ * energizing branches now also refuse entry while a flash op is in progress. */
 void CANDispatch_onFlashStoreRequested(void) {
-  if (ModeStateMachine_isEnergized()) {
+  if (!ModeStateMachine_beginFlashOp()) {
     ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
     return;
   }
   if (ConfigStore_save() != HAL_OK) {
     ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
   }
+  ModeStateMachine_endFlashOp();
 }
 
 void CANDispatch_onFlashLoadRequested(void) {
-  if (ModeStateMachine_isEnergized()) {
+  if (!ModeStateMachine_beginFlashOp()) {
     ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);
     return;
   }
   ConfigStore_load();
+  ModeStateMachine_endFlashOp();
 }

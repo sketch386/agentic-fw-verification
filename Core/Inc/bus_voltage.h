@@ -54,7 +54,19 @@ typedef enum {
   BUSVOLTAGE_RESULT_OK = 0,          /* fresh measurement latched */
   BUSVOLTAGE_RESULT_NOT_INITIALIZED, /* BusVoltage_init() never called (or hadc1 null) */
   BUSVOLTAGE_RESULT_START_FAILED,    /* HAL_ADC_Start() failed */
-  BUSVOLTAGE_RESULT_TIMEOUT,         /* HAL_ADC_PollForConversion() timed out */
+  BUSVOLTAGE_RESULT_TIMEOUT,         /* HAL_ADC_PollForConversion() timed out, regular-group
+                                         recovery (ADC_ConversionStop()) succeeded */
+  /* *** NEW (2026-09-12, independent verification finding #8/SW-030, see docs/decisions.md) ***:
+   * distinct from BUSVOLTAGE_RESULT_TIMEOUT above -- this means the poll timed out AND the
+   * regular-group recovery attempted afterward also failed (ADSTART likely still set), so a future
+   * BusVoltage_service() call may itself return BUSVOLTAGE_RESULT_START_FAILED indefinitely.
+   * Previously this outcome was silently folded into BUSVOLTAGE_RESULT_TIMEOUT with no way to tell
+   * "ordinary timeout, cleanly recovered" apart from "recovery itself failed too" from a log/
+   * diagnostic. Both values are still failures from MotorHAL_serviceBusVoltage()'s point of view
+   * (`result != BUSVOLTAGE_RESULT_OK`) -- no caller-visible control-flow change, and no escalated
+   * recovery (e.g. ADC peripheral re-init) invented here; see docs/hardware_validation_issues.md
+   * for the residual indefinite-failure case this doesn't (and isn't meant to) solve. */
+  BUSVOLTAGE_RESULT_RECOVERY_FAILED,
 } BusVoltage_Result;
 
 /* *** FIX (2026-09-12, independent verification finding SW-015/SW-016, see docs/decisions.md) ***:
@@ -98,6 +110,13 @@ typedef enum {
  * actually needed). ADC_ConversionStop() has external linkage (stm32g4xx_hal_adc.h) despite its
  * ADC_-prefixed (not HAL_ADC_-prefixed) naming convention -- verified, not assumed. */
 BusVoltage_Result BusVoltage_service(void);
+
+/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: raw
+ * DWT cycle count captured at the moment of the most recent BUSVOLTAGE_RESULT_OK measurement --
+ * mirrors motor_hal.h's MotorHAL_getEncoderSnapshot() tick_cycles field/subtract-before-convert
+ * contract exactly. 0 (DWT's own reset value) if BusVoltage_service() has never yet succeeded.
+ * Used by motor_hal.c's MotorHAL_isBusVoltageFresh() -- see that function's doc comment. */
+uint32_t BusVoltage_getLastSampleTickCycles(void);
 
 /* TODO (OPEN, decisions.md D-2026-09-10-03 / docs/open_gaps.md): no over/undervoltage threshold
  * check or fault response is implemented anywhere in this module. Do NOT invent threshold values

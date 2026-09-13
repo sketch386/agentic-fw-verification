@@ -75,7 +75,15 @@ typedef enum {
    * a CAN-triggered flash store/load request is rejected because the controller is energized (see
    * ModeStateMachine_isEnergized()), or when ConfigStore_save() itself fails (HAL_FLASH_Unlock/
    * Erase/Program/Lock). Module-local bit, same "passive reporting, host polls PARAM_ERROR" model
-   * as every other bit here (D-2026-09-10-02) -- not a new fault-philosophy decision. */
+   * as every other bit here (D-2026-09-10-02) -- not a new fault-philosophy decision.
+   *
+   * *** UPDATED (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***:
+   * also set when ModeStateMachine_beginFlashOp() refuses a flash request because one is already
+   * in progress (should be unreachable in practice -- config_store.c's flash hooks are only ever
+   * called from the main loop, never re-entrantly -- included for completeness of the atomic
+   * check). The energized-at-request-time case above is now checked atomically via
+   * ModeStateMachine_beginFlashOp() instead of a bare ModeStateMachine_isEnergized() read, closing
+   * a check-then-act race against a mode-change request landing from the FDCAN ISR in between. */
   ERROR_FLASH_FAULT             = 0x4000U,
   /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: set when
    * a mode request into a closed-loop/override mode (POSITION/VELOCITY/TORQUE/CURRENT/
@@ -125,6 +133,29 @@ void ModeStateMachine_setMode(MSM_Mode mode);
  * independent verification finding SW-006 -- rather than relying on neutral-duty-while-still-
  * enabled the way this comment previously described). */
 uint8_t ModeStateMachine_isEnergized(void);
+
+/* *** NEW (2026-09-12, independent verification finding #2/SW-024, see docs/decisions.md) ***:
+ * closes a check-then-act race between config_store.c's CAN-triggered flash store/load hooks and a
+ * mode-change request racing in from the FDCAN ISR. Previously those hooks only checked
+ * ModeStateMachine_isEnergized() (a plain, unprotected read) and then proceeded straight into the
+ * ~22-24.5ms flash erase/program -- nothing stopped a host NMT frame from being processed directly
+ * in the FDCAN ISR (per can_dispatch.h's documented "dispatch runs directly in the FDCAN ISR"
+ * contract) in the brief window between that check and the flash operation actually starting,
+ * calling ModeStateMachine_setMode() to enter an energized mode before the flash hook's own check
+ * had any way to see it. ModeStateMachine_beginFlashOp()/EndFlashOp() below make the
+ * check-and-reserve atomic (PRIMASK-protected, matching this file's existing
+ * setErrorBits()/setMode() critical-section idiom) without holding interrupts disabled across the
+ * actual lengthy flash operation -- only the brief flag set/clear is protected.
+ *
+ * ModeStateMachine_beginFlashOp(): returns 0 (refuse) if the controller is already energized OR a
+ * flash op is already in progress, else atomically marks one in progress and returns 1.
+ * ModeStateMachine_setMode()'s two energizing branches (MODE_CALIBRATION entry, and the closed-loop/
+ * override group) now also refuse entry while a flash op is in progress (ERROR_NOT_READY, the
+ * existing "legal target, precondition not met" bit), closing the race from the other direction.
+ * Caller MUST call ModeStateMachine_endFlashOp() exactly once for every successful
+ * ModeStateMachine_beginFlashOp() call, on every return path (success and failure alike). */
+uint8_t ModeStateMachine_beginFlashOp(void);
+void ModeStateMachine_endFlashOp(void);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);

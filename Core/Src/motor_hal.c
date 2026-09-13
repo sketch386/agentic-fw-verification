@@ -302,6 +302,45 @@ uint32_t MotorHAL_getEncoderMaxSampleAgeCycles(void) {
   return (SystemCoreClock / 1000U) * ENCODER_MAX_SAMPLE_AGE_MS;
 }
 
+uint8_t MotorHAL_checkFreshnessTracked(MotorHAL_FreshnessTracker *tracker, uint32_t sample_cycles,
+                                        uint32_t max_stale_ticks) {
+  /* *** NEW (2026-09-12, independent verification finding #3/SW-025, see docs/decisions.md) ***:
+   * see motor_hal.h's doc comment for the wraparound problem this solves. Pure function -- only
+   * mutates `*tracker`, no globals -- for host-side testability. */
+  if (!tracker) {
+    return 0U;
+  }
+  if (!tracker->initialized || sample_cycles != tracker->last_seen_tick_cycles) {
+    tracker->last_seen_tick_cycles = sample_cycles;
+    tracker->stale_ticks = 0U;
+    tracker->initialized = 1U;
+    return 1U;
+  }
+  if (tracker->stale_ticks < 0xFFFFFFFFU) {
+    tracker->stale_ticks++;
+  }
+  return (tracker->stale_ticks <= max_stale_ticks) ? 1U : 0U;
+}
+
+uint32_t MotorHAL_getBusVoltageMaxSampleAgeCycles(void) {
+  return (SystemCoreClock / 1000U) * BUS_VOLTAGE_MAX_SAMPLE_AGE_MS;
+}
+
+uint8_t MotorHAL_isBusVoltageFresh(void) {
+  /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
+   * plain wrap-safe age check against BUS_VOLTAGE_MAX_SAMPLE_AGE_MS -- the same primitive already
+   * used before the SW-025 tracker existed. This inherits the same narrow, documented SW-025
+   * periodicity limitation in principle (a v_bus acquisition frozen for a full DWT wrap, ~26.8s,
+   * could theoretically read "fresh" again) -- not fitted with the SW-025 saturating tracker here,
+   * since finding #4 did not identify that failure mode for this call site and a 26.8s-continuous
+   * bus-voltage acquisition stall is already accompanied by far more immediately-visible symptoms
+   * (main-loop-driven MotorHAL_serviceBusVoltage() itself would be reporting ERROR_GENERAL every
+   * call throughout). Logged as a residual limitation, not solved here -- see
+   * docs/hardware_validation_issues.md. */
+  return MotorHAL_isSampleFresh(BusVoltage_getLastSampleTickCycles(), MotorHAL_getCycleCount(),
+                                 MotorHAL_getBusVoltageMaxSampleAgeCycles());
+}
+
 uint8_t MotorHAL_serviceBusVoltage(void) {
   BusVoltage_Result result = BusVoltage_service();
   if (result != BUSVOLTAGE_RESULT_OK) {

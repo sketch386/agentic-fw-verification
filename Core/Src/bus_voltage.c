@@ -14,13 +14,28 @@ static ADC_HandleTypeDef *s_hadc1 = 0;
  * Starts at 0.f, matching this module's existing "0.0f = not a valid reading yet" convention. */
 static volatile float s_last_v_bus = 0.f;
 
+/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: raw
+ * DWT cycle count of the most recent successful measurement -- see BusVoltage_getLastSampleTickCycles()'s
+ * doc comment (bus_voltage.h). Stamped in BusVoltage_service() below via a direct DWT->CYCCNT read,
+ * duplicated here rather than a cross-call into motor_hal.c, matching motor_hal.c's own
+ * MotorHAL_getCycleCount() doc comment's stated reason for doing the same. Safe: DWT is enabled by
+ * AS5600_init() (called from MotorHAL_init(), before the main loop ever calls
+ * MotorHAL_serviceBusVoltage()) -- BusVoltage_init() itself, called earlier in the same
+ * MotorHAL_init() body, only zeroes this field, it does not read DWT. */
+static volatile uint32_t s_last_v_bus_tick_cycles = 0U;
+
 void BusVoltage_init(ADC_HandleTypeDef *hadc1) {
   s_hadc1 = hadc1;
   s_last_v_bus = 0.f;
+  s_last_v_bus_tick_cycles = 0U;
 }
 
 float BusVoltage_read(void) {
   return s_last_v_bus;
+}
+
+uint32_t BusVoltage_getLastSampleTickCycles(void) {
+  return s_last_v_bus_tick_cycles;
 }
 
 BusVoltage_Result BusVoltage_service(void) {
@@ -46,13 +61,31 @@ BusVoltage_Result BusVoltage_service(void) {
      * regular group isn't actually active (e.g. if ADSTART already self-cleared between the
      * timeout and this call) -- safe to call unconditionally on this failure path. Recovers a
      * stuck regular group so a future BusVoltage_service() call doesn't itself return HAL_BUSY
-     * from HAL_ADC_Start(). Return value intentionally not escalated further here: on either
-     * outcome, this function already reports BUSVOLTAGE_RESULT_TIMEOUT to its caller. */
-    (void)ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP);
+     * from HAL_ADC_Start().
+     *
+     * *** FIX (2026-09-12, independent verification finding #8/SW-030, see docs/decisions.md) ***:
+     * this return value was previously discarded unconditionally ("intentionally not escalated
+     * further... on either outcome, this function already reports BUSVOLTAGE_RESULT_TIMEOUT").
+     * Now distinguished: a recovery FAILURE (ADSTART likely still set) is reported as the new
+     * BUSVOLTAGE_RESULT_RECOVERY_FAILED instead of being folded into the ordinary-timeout value, so
+     * a caller/log can tell "timed out, cleanly recovered" apart from "timed out, and the regular
+     * group may now be stuck." No escalated recovery attempted here (e.g. ADC peripheral re-init)
+     * -- both outcomes are still failures from MotorHAL_serviceBusVoltage()'s point of view, and
+     * the new MotorHAL_isBusVoltageFresh() gate (finding #4/SW-026) already bounds the real-world
+     * consequence of a stuck regular group by suppressing commutated output once v_bus goes stale,
+     * the same way an unhealthy encoder does; the residual indefinite-failure case is logged in
+     * docs/hardware_validation_issues.md, not solved here. */
+    if (ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP) != HAL_OK) {
+      return BUSVOLTAGE_RESULT_RECOVERY_FAILED;
+    }
     return BUSVOLTAGE_RESULT_TIMEOUT;
   }
   uint32_t raw = HAL_ADC_GetValue(s_hadc1);
 
   s_last_v_bus = (float)raw * BUS_VOLTAGE_ADC_COEFFICIENT;
+  /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
+   * stamp the sample timestamp on the same success path that latches the value -- see
+   * BusVoltage_getLastSampleTickCycles()'s doc comment. */
+  s_last_v_bus_tick_cycles = DWT->CYCCNT;
   return BUSVOLTAGE_RESULT_OK;
 }

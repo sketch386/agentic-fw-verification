@@ -1129,3 +1129,43 @@ Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --p
 --clean-first`) verified: 46/46 objects, zero warnings, zero errors. Host-executable
 characterization tests (`tests/test_pure_logic.c`, MSVC `cl.exe`): 39/39 pass, including a new
 case that reproduces the SW-017 bug directly to demonstrate the regression was real.
+
+## NEW (2026-09-12): Fifth independent verification pass (findings 1-8, post commit `2040f10`) -- see decisions.md D-FW-2026-09-12-05 / docs/software_issues.md SW-023..SW-030
+
+Follow-up independent-reviewer pass, 8 new findings, all 8 confirmed real defects and fixed. One
+fix (SW-027) supersedes the previous pass's SW-020 "restore prior value" mechanism after tracing a
+case (re-calibration of an already-valid unit) where restoring the flag vouched for live data that
+was never actually persisted -- see SW-020's own entry for the superseding note. One fix (SW-028)
+corrects a voltage/duty scale-factor bug that, while a byte-for-byte port of BHL's own reference
+formula, was internally inconsistent with this codebase's own unity-gain inverse-Clarke and
+`v_limit` convention -- this roughly doubles the real, physical loop-gain relationship the existing
+(already-flagged-as-conservative) control gains were implicitly tuned against, logged as HW-014 for
+bench retuning before further use. Full details in `docs/software_issues.md`'s SW-023 through
+SW-030 and `docs/hardware_validation_issues.md`'s HW-012 through HW-016 -- future passes should
+keep updating those two logs by ID rather than this file.
+
+**RESOLVED this pass:** SW-023 (voltage applied after current-offset cal failure), SW-024 (flash
+op / CAN mode-change check-then-act race, new atomic inhibit), SW-025 (encoder freshness
+wraparound at `FocController_tick()`'s output gate, new wrap-immune tracker -- intentionally scoped,
+`mode_state_machine.c`'s entry gate unchanged, see that entry), SW-026 (bus-voltage acquisition
+failure now gates commutated output the same way encoder staleness does), SW-027 (calibration_valid
+save-failure handling, supersedes SW-020's restore mechanism), SW-028 (voltage-to-duty conversion
+scale-factor fix), SW-029 (position/velocity controller state now gated on encoder readiness, not
+just final PWM output), SW-030 (ADC recovery-failure now diagnostically distinct from an ordinary
+timeout).
+
+**STILL OPEN:** SW-008 (blocking-fault precedence, unchanged), SW-019's `ERROR_POWERSTAGE_ERROR`
+latching policy (unchanged), SW-020/SW-027's rollback-vs-two-flag tradeoff (SW-027 tightened the
+default, the underlying Owner question is unchanged), bus over/undervoltage response
+(D-2026-09-10-03, unchanged), HW-001 through HW-016 in the hardware-validation log.
+
+**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-05's own
+summary) -- all pure software logic (critical-section additions, return-value checks, a new pure
+helper function, a corrected arithmetic formula, a reordered guard condition) in hand-written
+`Core/Src`/`Core/Inc` files. No `main.c` changes were needed this pass; no `.ioc`/CubeMX-generated
+file touched.
+
+Incremental rebuild (`cmake --build --preset Debug`, on top of the fourth pass's clean reconfigure)
+verified: 46/46 objects, zero warnings, zero errors. Host-executable characterization tests
+(`tests/test_pure_logic.c`, MSVC `cl.exe`): 47/47 pass, including bug-reproduction cases for
+findings 3 and 6 demonstrating the old behavior was genuinely wrong, not just asserted fixed.

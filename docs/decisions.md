@@ -4290,3 +4290,130 @@ FILE OR .ioc SETTING WAS TOUCHED.** All fixes are pure software logic (register-
 already available through existing includes, critical-section removal, return-value checks,
 state-flag corrections) confined to hand-written `Core/Src`/`Core/Inc` files, with `main.c` edits
 confined to pre-existing `USER CODE` markers.
+
+---
+
+## D-FW-2026-09-12-05 — Fifth independent verification pass (findings 1-8, post commit `2040f10`), fixing all 8 confirmed defects; one fix supersedes a mechanism from the previous pass, one is deliberately scoped narrower than a full fix
+
+**Scope:** a follow-up independent-reviewer pass re-examined the firmware after commit `2040f10`
+(the fourth pass, findings A-I). All 8 new findings were independently re-verified against current
+source before accepting anything; for finding 6, also checked against
+`reference/BHL_Recoil/powerstage.c` to determine whether the flagged formula was a faithful port of
+BHL's own reference (it was — `PowerStage_setOutputVoltage()` uses the identical
+`0.5*(v/vbus+1)` formula) or an introduced error, since that changes whether the "bug" is a defect
+in this codebase's own adaptation or an inherited convention question. All 8 findings CONFIRMED
+real defects; no finding was rejected or found to already be handled. Full evidence, disposition,
+severity, confidence, and verification notes per finding: `docs/software_issues.md` (new entries
+SW-023..SW-030). New hardware-validation items: `docs/hardware_validation_issues.md` (HW-012
+through HW-016).
+
+**Fixed this pass** (see `docs/software_issues.md` for full evidence per item):
+1. **SW-023** (finding 1) — `runCalibrationSequence()`'s initial-voltage-apply guard and
+   voltage-ramp `while` loop now both also check `!cal_failed` (previously only `!cal_aborted`) —
+   a detected current-offset-calibration failure no longer lets the sequence apply real open-loop
+   voltage on top of a zero-offset already known to be wrong.
+2. **SW-024** (finding 2) — closed a check-then-act race between CAN-triggered flash store/load
+   requests and a mode-change request landing from the FDCAN ISR. New
+   `ModeStateMachine_beginFlashOp()`/`endFlashOp()` make the check-and-reserve atomic (brief PRIMASK
+   section, matching this file's existing critical-section idiom) without holding interrupts
+   disabled across the actual ~22-24.5ms flash operation; `ModeStateMachine_setMode()`'s energizing
+   branches also now refuse entry while a flash op is in progress, closing the race from both
+   directions.
+3. **SW-025** (finding 3) — a plain `now - sample` age check over the DWT's fixed-width cycle
+   counter is inherently periodic: a sample frozen for longer than one full 2^32 wrap (~26.8s at
+   this MCU's 160MHz clock) reads "fresh" again. Added a small, pure, wrap-immune tracker
+   (`MotorHAL_checkFreshnessTracked()`, change-detection via bit-exact timestamp equality plus a
+   saturating call counter) applied at `FocController_tick()`'s per-tick output gate — the one call
+   site with a reliable, known 10kHz cadence this design needs. `mode_state_machine.c`'s one-shot
+   mode-entry gate deliberately keeps the plain age check (see the scoping note below).
+4. **SW-026** (finding 4) — every `MotorHAL_serviceBusVoltage()` caller discarded its
+   success/failure return, so a persistently-failing bus-voltage acquisition left `v_bus` silently
+   frozen forever. Reused the exact freshness pattern already accepted for the encoder (a new
+   `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` budget + `MotorHAL_isBusVoltageFresh()`) rather than inventing a
+   new policy — the still-OPEN physical over/undervoltage question (D-2026-09-10-03) is untouched.
+   `FocController_tick()`'s output gate and `runCalibrationSequence()`'s voltage ramp both now act
+   on this.
+5. **SW-027** (finding 5) — **supersedes the previous pass's SW-020 "restore prior value" mechanism**
+   (see the note added to SW-020's entry). On a `ConfigStore_save()` failure, `calibration_valid` is
+   now unconditionally set to 0 rather than restored to whatever it held before the attempt — a
+   RE-calibration of an already-valid unit applies its new flux_offset/pole_pairs live and
+   unconditionally BEFORE the save is attempted, so restoring the flag to `true` on failure would
+   vouch for a persisted record that may no longer match the live data (or may no longer exist in
+   flash at all, if the page erase already ran). Strictly tightens, never loosens, the prior
+   disposition.
+6. **SW-028** (finding 6) — `applyPhaseVoltages()`'s duty formula was delivering only HALF the
+   requested phase-voltage difference (`duty = 0.5*(v/v_bus+1)` gives
+   `v_bus*(duty_a-duty_b) = 0.5*(v_a-v_b)`). Confirmed this is a byte-for-byte port of BHL's own
+   reference formula, but verified THIS codebase's own `foc_math.c` inverse-Clarke is unity-gain and
+   `CurrentController`'s `v_limit = v_bus/sqrt(3)` ceiling assumes unity gain end-to-end — so
+   regardless of BHL's own (unavailable-in-this-repo) convention, this codebase's chain is only
+   internally consistent with the corrected `duty = 0.5 + v/v_bus`. Fixed.
+7. **SW-029** (finding 7) — `PositionController_update()` (multi-turn unwrap, velocity
+   finite-difference, velocity integrator) ran unconditionally, before the encoder-readiness output
+   gate further down `FocController_tick()`. Confirmed via `as5600.c` that a fresh-but-unhealthy
+   sample is real and reachable (RAW_ANGLE I2C read succeeds, updating the sample, while the
+   separate STATUS read fails, setting `fault=1`). The whole decimated position/velocity/torque
+   block is now gated on the same `encoder_ready` flag the output gate uses — skip-and-hold on an
+   unhealthy/stale tick.
+8. **SW-030** (finding 8) — `BusVoltage_service()`'s ADC regular-group recovery
+   (`ADC_ConversionStop()`) discarded its own return, folding "recovery failed" into the same
+   `BUSVOLTAGE_RESULT_TIMEOUT` value as an ordinary poll timeout. Added a distinct
+   `BUSVOLTAGE_RESULT_RECOVERY_FAILED` value — a diagnostic distinction only; no escalated recovery
+   (e.g. ADC peripheral re-init) was added, since SW-026's new freshness gate already bounds the
+   real-world consequence.
+
+**Two deliberate scoping decisions, reasoned through rather than silently narrowed:**
+- **SW-025** is intentionally applied ONLY at `FocController_tick()`'s per-tick gate, not at
+  `mode_state_machine.c`'s one-shot mode-entry readiness check. That check is a single evaluation at
+  a transition decision, not a sustained re-evaluated loop — even in the extremely narrow case where
+  it were fooled by the exact same 26.8s wraparound boundary, `FocController_tick()`'s now-latched
+  tracker still refuses to drive real output on every subsequent tick regardless of which mode was
+  entered. Extending the same tracker design to `as5600.c`'s own sample capture (for a fully general
+  fix) was considered and rejected — it would require threading a wrap-tracking epoch across the
+  `motor_hal.c`/`as5600.c` boundary, reintroducing the exact circular dependency this codebase's
+  existing `MotorHAL_getCycleCount()` design deliberately avoids.
+- **SW-030** does not add an escalated ADC-recovery path (e.g. `HAL_ADC_DeInit()`/`HAL_ADC_Init()`)
+  if `ADC_ConversionStop()` itself ever fails — no plausible real-world trigger for that specific
+  failure was identified from source review, and re-initializing a peripheral shared with
+  `current_sense.c`'s injected-group phase-current sampling is a bigger, riskier change than the
+  evidence currently justifies. Logged as HW-016 for revisiting if a real trigger is ever observed.
+
+**No open questions required reviewer input before implementation this pass** — all 8 findings had
+either a single objectively-correct fix (1, 6, 8) or a fix reasoned through independently using
+this codebase's own already-established conventions (2, 3, 4, 5, 7), rather than a genuine
+fault-philosophy or threshold judgment call needing Owner/reviewer sign-off.
+
+**Owner decisions still required (carried over, not newly raised or resolved this pass):**
+- SW-019's `ERROR_POWERSTAGE_ERROR` latching policy (from the fourth pass) — unaffected by this
+  pass.
+- SW-020/SW-027's rollback-vs-two-flag tradeoff — SW-027 tightens the DEFAULT behavior (unconditional
+  invalidation), but the underlying question (should closed-loop operation ever be allowed after a
+  flash persistence failure) remains exactly as open as before.
+
+**Testing:** `tests/test_pure_logic.c` extended with `test_calibration_failed_blocks_energizing()`,
+`test_encoder_freshness_tracker()` (including a bug-reproduction case simulating an arbitrarily long
+run of unchanged samples), `test_bus_voltage_freshness_gate()`, `test_duty_conversion_invariant()`
+(including a bug-reproduction case reproducing the reviewer's own +4V/-2V/24V-bus example), and a
+renamed/updated `test_calibration_valid_no_restore_on_save_failure()` (supersedes the prior
+`test_calibration_valid_rollback()`, asserting the new unconditional-invalidation behavior including
+the exact case the old test asserted the opposite of). 47/47 tests pass, zero MSVC `/W4` warnings.
+Characterization tests of extracted algorithmic rules, not integration tests of the linked firmware
+object code — not claimed as more than that.
+
+**Build:** `cmake --build --preset Debug` (incremental, building on the fourth pass's clean
+reconfigure) — 46/46 objects, zero warnings, zero errors, link succeeds.
+
+**Confidence:** Very High (98-99%) on findings 1, 2, 3, 4, 6, 8 (direct source/arithmetic
+verification, or confirmed reachable precondition via `as5600.c`). High (97-99%) on findings 5 and
+7 (correct given this codebase's own documented field contracts and existing conventions, reasoned
+through explicitly rather than a mechanical fix). No hardware validation is claimed for any item in
+this entry — a clean build and passing host tests are not evidence of correct behavior on real
+hardware. Finding 6's fix in particular changes real, physical loop gain (see HW-014) and warrants
+cautious first-bench-pass retuning before further use, independent of the fix's own correctness.
+
+**PIN REMAPPING SUMMARY (per the Owner's explicit ALL-CAPS instruction): NONE OF THE FIXES IN THIS
+ENTRY REMAP, REASSIGN, OR NEWLY DRIVE ANY PIN, INTERNALLY OR EXTERNALLY, AND NO CubeMX-GENERATED
+FILE OR .ioc SETTING WAS TOUCHED.** All fixes are pure software logic (critical-section additions,
+return-value checks, a new pure helper function, a corrected arithmetic formula, and a reordered
+guard condition) confined to hand-written `Core/Src`/`Core/Inc` files; no `main.c` changes were
+needed this pass.

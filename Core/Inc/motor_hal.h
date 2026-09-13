@@ -158,6 +158,41 @@ uint32_t MotorHAL_getCycleCount(void);
  * sensor threshold. */
 uint8_t MotorHAL_isSampleFresh(uint32_t sample_cycles, uint32_t now_cycles, uint32_t max_age_cycles);
 
+/* *** NEW (2026-09-12, independent verification finding #3/SW-025, see docs/decisions.md) ***: a
+ * plain age check (MotorHAL_isSampleFresh() above) over a fixed-width cycle counter is inherently
+ * PERIODIC -- if a sample stops advancing entirely for longer than one full DWT wrap (~26.8s at
+ * this MCU's 160MHz core clock), `now - sample` wraps back into the "fresh" range even though the
+ * sample never actually changed. No arithmetic trick removes this (a signed compare only moves the
+ * flip point, it doesn't remove the periodicity) -- fixing it requires either an extended (>32-bit)
+ * timebase or change-detection. This tracker uses change-detection: bit-exact equality on the
+ * sample timestamp (immune to wraparound -- the same technique foc_controller.c's own
+ * pollEncoderAndCheckFresh() already uses for the calibration sweep) combined with a SATURATING
+ * (never-wrapping) call counter, so it is safe to re-evaluate every call indefinitely, including
+ * across an arbitrarily long stall. Intentionally scoped to FocController_tick()'s per-tick output
+ * gate only (a reliable, known-cadence caller) -- see docs/software_issues.md SW-025 for why
+ * mode_state_machine.c's one-shot mode-entry gate keeps the plain MotorHAL_isSampleFresh() check. */
+typedef struct {
+  uint32_t last_seen_tick_cycles;
+  uint32_t stale_ticks;
+  uint8_t initialized;
+} MotorHAL_FreshnessTracker;
+
+/* Pure function (no globals touched, only `*tracker`) -- host-testable (see tests/test_pure_logic.c).
+ * `max_stale_ticks` is expressed in CALLS to this function, not a time unit -- meaningful only for
+ * a caller with a known, reliable calling cadence (e.g. FocController_tick(), driven by TIM1's
+ * 10kHz ISR). Fresh whenever `sample_cycles` differs from the last-observed value (resets
+ * stale_ticks to 0); otherwise increments stale_ticks (saturating at UINT32_MAX, never wraps) and
+ * reports fresh only while stale_ticks <= max_stale_ticks. */
+uint8_t MotorHAL_checkFreshnessTracked(MotorHAL_FreshnessTracker *tracker, uint32_t sample_cycles,
+                                        uint32_t max_stale_ticks);
+
+/* Default max-staleness budget for MotorHAL_checkFreshnessTracked() when used at
+ * FocController_tick()'s nominal 10kHz TIM1-ISR cadence: 100 calls ~= 10ms, matching
+ * ENCODER_MAX_SAMPLE_AGE_MS's existing budget (same provisional-software-liveness-budget category,
+ * not a physical sensor threshold -- see that macro's own doc comment). Revisable if
+ * FocController_tick()'s actual driving rate ever changes. */
+#define MOTOR_HAL_ENCODER_MAX_STALE_TICKS   100U
+
 /* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***: the
  * default max-age budget for MotorHAL_isSampleFresh(), in cycles. 10ms is a PROVISIONAL SOFTWARE
  * SCHEDULING/LIVENESS budget, not a validated physical sensor threshold -- chosen as ~10-12x this
@@ -205,6 +240,29 @@ uint8_t MotorHAL_areCurrentOffsetsValid(void);
  * stale-but-real reading), not a fabricated one -- callers that need to distinguish "fresh" from
  * "stale" should check this return value rather than assume every tick refreshes v_bus. */
 uint8_t MotorHAL_serviceBusVoltage(void);
+
+/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
+ * default max-age budget, in ms, for the bus-voltage reading's own freshness check (mirrors
+ * ENCODER_MAX_SAMPLE_AGE_MS's category exactly: a provisional SOFTWARE liveness/scheduling budget,
+ * not a physical/electrical threshold -- the still-OPEN bus over/undervoltage question,
+ * D-2026-09-10-03, is untouched by this). Wider than the encoder's 10ms: bus voltage is a much
+ * slower-moving quantity than rotor angle, and this ADC transaction shares the same main-loop
+ * iteration budget as the encoder poll. */
+#define BUS_VOLTAGE_MAX_SAMPLE_AGE_MS   50U
+
+/* Converts BUS_VOLTAGE_MAX_SAMPLE_AGE_MS to cycles at this MCU's actual running core clock --
+ * mirrors MotorHAL_getEncoderMaxSampleAgeCycles(). */
+uint32_t MotorHAL_getBusVoltageMaxSampleAgeCycles(void);
+
+/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: true
+ * if BusVoltage_read()'s currently-cached value was latched within BUS_VOLTAGE_MAX_SAMPLE_AGE_MS.
+ * Previously nothing checked this -- MotorHAL_serviceBusVoltage()'s callers all discarded its
+ * success/failure return, so a persistently-failing bus-voltage acquisition left v_bus silently
+ * frozen at its last good value forever, with no consumer able to tell the difference from a
+ * genuinely fresh reading. Composes BusVoltage_getLastSampleTickCycles() with
+ * MotorHAL_isSampleFresh() -- same wrap-safe age-check primitive already used for the encoder,
+ * against its own separately-named budget above. */
+uint8_t MotorHAL_isBusVoltageFresh(void);
 
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the

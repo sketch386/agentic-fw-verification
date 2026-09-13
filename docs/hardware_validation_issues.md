@@ -5,7 +5,7 @@ safely — static analysis alone cannot determine a correct numeric threshold or
 for these, and this project's standing rule is not to invent safety-critical thresholds without
 Owner/bench input. Do not implement a software change for an item here unless a separate,
 independently confirmed software defect is found (see `docs/software_issues.md`) — see that log's
-SW-001 through SW-022 for everything that WAS resolvable statically across both passes.
+SW-001 through SW-030 for everything that WAS resolvable statically across all three passes.
 
 ---
 
@@ -355,4 +355,174 @@ SW-001 through SW-022 for everything that WAS resolvable statically across both 
   behavior) regardless of the true `RF0N` semantics; this is a completeness/robustness question,
   not a safety one.
 - **Related software issue:** SW-022.
+- **Status:** Not tested.
+
+---
+
+## HW-012 — Flash-op/mode-change race timing under real FDCAN ISR load (SW-024 residual)
+
+- **Description:** SW-024 closed the check-then-act race between a CAN-triggered flash store/load
+  request and a mode-change request landing from the FDCAN ISR by making the check-and-reserve
+  atomic — but the fix's correctness under REAL interrupt timing (exact FDCAN ISR latency, exact
+  duration of the window between `ModeStateMachine_beginFlashOp()` and the flash operation actually
+  starting) has not been observed on real hardware.
+- **Why static analysis cannot resolve it:** real interrupt latency, NVIC arbitration timing, and
+  whether the CPU can even service the FDCAN ISR during an in-progress `HAL_FLASHEx_Erase()`/
+  `HAL_FLASH_Program()` call (this MCU's single-bank flash stalls ALL code execution, including
+  interrupts, for the operation's duration, per D-2026-09-07-20) are hardware/silicon behaviors, not
+  something derivable from the C source alone.
+- **Relevant schematic nets/components:** none (internal MCU peripherals — FDCAN1, internal flash
+  controller).
+- **Relevant firmware constants/functions:** `Core/Src/mode_state_machine.c`'s
+  `ModeStateMachine_beginFlashOp()`/`endFlashOp()`; `Core/Src/config_store.c`'s CAN flash hooks.
+- **Required equipment:** the real CAN host, a way to send a mode-change request at a controlled,
+  worst-case-timed instant relative to a flash store/load request (e.g. scripted back-to-back CAN
+  frames from the Jetson host).
+- **Safe test prerequisites:** de-energized bench setup (no motor current expected during this
+  test — it's a flash/mode-arbitration test, not a control-loop test).
+- **Proposed measurement procedure:** send a flash store/load request immediately followed (same or
+  next CAN frame) by a mode-change request into an energized mode; confirm via `PARAM_ERROR`
+  (`ERROR_FLASH_FAULT` or `ERROR_NOT_READY`) and `PARAM_MODE` that exactly one of the two operations
+  is refused, never both silently proceeding.
+- **Expected result / acceptance criterion:** the controller never becomes energized during, or
+  immediately before, an in-progress flash operation.
+- **Risk if left unresolved:** low after this fix (the mechanism is structurally correct per source
+  review) — this is a confirmation step, not a known-open defect.
+- **Related software issue:** SW-024.
+- **Status:** Not tested.
+
+---
+
+## HW-013 — Bus-voltage sample-freshness budget tuning under real main-loop scheduling (SW-026 residual)
+
+- **Description:** SW-026's `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` (50ms) is a provisional software
+  liveness budget chosen by analogy to the encoder's already-established 10ms budget, scaled up for
+  bus voltage's slower-moving nature — not derived from measured real main-loop jitter (CAN traffic
+  bursts, flash-service latency, or how often `MotorHAL_serviceBusVoltage()` actually gets called
+  per unit time under real load).
+- **Why static analysis cannot resolve it:** real main-loop scheduling jitter under representative
+  CAN traffic and other main-loop work cannot be measured without running on real hardware.
+- **Relevant schematic nets/components:** none (a software scheduling budget, not a physical
+  circuit characteristic — see `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`'s own doc comment, motor_hal.h).
+- **Relevant firmware constants/functions:** `Core/Inc/motor_hal.h`'s `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`;
+  `Core/Src/motor_hal.c`'s `MotorHAL_isBusVoltageFresh()`.
+- **Required equipment:** assembled board, an oscilloscope or logic analyzer on a GPIO toggled at
+  the top/bottom of the main loop (to measure real iteration period under load), representative CAN
+  traffic generator.
+- **Safe test prerequisites:** none beyond normal bench safety practice — this is a timing
+  measurement, not a power-stage test.
+- **Proposed measurement procedure:** measure real main-loop iteration period under worst-case
+  representative load (CAN traffic bursts, occasional flash service); confirm 50ms provides adequate
+  margin, tighten or loosen as measured data warrants.
+- **Expected result / acceptance criterion:** a bench-confirmed budget with a clear, stated margin
+  over the worst-case measured main-loop iteration period.
+- **Risk if left unresolved:** low — 50ms is a generous, order-of-magnitude-conservative default; an
+  unmeasured budget risks being either too tight (spurious neutral-duty faults) or looser than
+  necessary (slower detection of a genuinely stuck v_bus reading), not an unsafe direction either way.
+- **Related software issue:** SW-026.
+- **Status:** Not tested.
+
+---
+
+## HW-014 — Control-loop gain retuning after the voltage/duty scale-factor correction (SW-028 residual)
+
+- **Description:** SW-028 corrected `applyPhaseVoltages()`'s duty formula, which was silently
+  delivering only HALF the intended phase-voltage difference for any given commanded voltage. This
+  roughly doubles the real, physical loop gain relationship between a commanded voltage/current and
+  the resulting terminal voltage, relative to what the existing (already-flagged-as-conservative,
+  not-bench-validated) `CurrentController`/`PositionController` gains were implicitly tuned against.
+- **Why static analysis cannot resolve it:** whether the existing conservative gains remain
+  stable (vs. now-underdamped/oscillatory) with twice the effective voltage authority depends on
+  this board's real motor electrical parameters (R/L) and mechanical load — exactly the kind of
+  bench-only tuning question this project's gains were already flagged as needing before real use.
+- **Relevant schematic nets/components:** gate driver / power stage (STDRIVE101TR), motor phase
+  windings.
+- **Relevant firmware constants/functions:** `Core/Src/current_controller.c`'s gain constants,
+  `Core/Src/position_controller.c`'s gain constants, `Core/Src/foc_controller.c`'s
+  `applyPhaseVoltages()` (the corrected formula itself).
+- **Required equipment:** assembled board, motor, oscilloscope/current probe, bench power supply
+  with current limiting.
+- **Safe test prerequisites:** start with MODE_CURRENT at a small commanded current, current-limited
+  bench supply, motor free to spin (no load coupled) for the first pass.
+- **Proposed measurement procedure:** re-run standard step-response current/velocity/position tuning
+  checks with the corrected formula in place; confirm no oscillation/instability at the existing gain
+  values before assuming they still apply as-is; retune if needed.
+- **Expected result / acceptance criterion:** stable, non-oscillatory step response at the existing
+  gain values, or a documented retuned gain set if the existing ones prove too aggressive post-fix.
+- **Risk if left unresolved:** Medium — the OLD (buggy) behavior was itself never bench-validated
+  either, so this isn't a regression from a known-good bench-tuned state, but energizing real
+  hardware with unverified gains at 2x the previously-assumed voltage authority warrants a cautious
+  first bench pass rather than assuming the existing gains are still appropriate.
+- **Related software issue:** SW-028.
+- **Status:** Not tested.
+
+---
+
+## HW-015 — Position/velocity recovery behavior across a real encoder dropout (SW-029 residual)
+
+- **Description:** SW-029 gates `PositionController_update()` on encoder readiness, holding all
+  position/velocity/multi-turn state at its last-known-good value during a dropout. The residual,
+  inherent limitation this doesn't (and can't, without an absolute multi-turn reference) solve — a
+  dropout spanning more than roughly half a mechanical revolution can mis-resolve the multi-turn
+  unwrap direction at recovery — has not been characterized against this board's real dropout
+  causes (I2C bus glitches, magnet airgap/alignment marginality) or typical dropout duration/rotor
+  speed combinations.
+- **Why static analysis cannot resolve it:** whether real-world dropouts on this board are ever long
+  enough, at realistic rotor speeds, to actually exceed the half-revolution ambiguity threshold is
+  an empirical question about this specific I2C bus/AS5600L/magnet assembly, not derivable from
+  source alone.
+- **Relevant schematic nets/components:** AS5600L encoder, I2C1 bus, encoder magnet/airgap
+  mechanical assembly.
+- **Relevant firmware constants/functions:** `Core/Src/foc_controller.c`'s `FocController_tick()`
+  (the `encoder_ready`-gated block), `Core/Src/position_controller.c`'s
+  `PositionController_update()` (multi-turn unwrap).
+- **Required equipment:** assembled board, motor with encoder, a way to induce a controlled I2C
+  dropout (e.g. briefly disconnecting SDA/SCL or power-cycling the encoder) while the rotor is
+  spinning at a known speed.
+- **Safe test prerequisites:** low-speed, low-current bench test — this characterizes a telemetry/
+  estimator behavior, not a power-stage safety property (output is already correctly suppressed
+  during the dropout by the existing `encoder_ready` output gate, independent of this question).
+- **Proposed measurement procedure:** induce dropouts of varying duration at varying rotor speeds;
+  compare the position controller's reported multi-turn count after recovery against ground truth
+  (e.g. an independent turn counter or known commanded rotation).
+- **Expected result / acceptance criterion:** characterize the actual dropout-duration/speed
+  combinations under which this board's real hardware exceeds the half-revolution ambiguity — informs
+  whether a future absolute-multi-turn-source addition is warranted, or whether real dropouts never
+  get close to this limit in practice.
+- **Risk if left unresolved:** low — output is already suppressed during any detected dropout; this
+  only affects position/velocity TELEMETRY accuracy after an unusually long dropout, not safety.
+- **Related software issue:** SW-029.
+- **Status:** Not tested.
+
+---
+
+## HW-016 — Bus-voltage ADC regular-group recovery-failure escalation path (SW-030 residual)
+
+- **Description:** SW-030 distinguishes an ADC regular-group recovery failure
+  (`BUSVOLTAGE_RESULT_RECOVERY_FAILED`) from an ordinary poll timeout, but does not add any
+  escalated recovery (e.g. full ADC peripheral re-init) if `ADC_ConversionStop()` itself ever fails
+  — an indefinite `BUSVOLTAGE_RESULT_START_FAILED` state remains possible in that case, bounded only
+  by SW-026's freshness gate suppressing commutated output, not by restoring bus-voltage
+  measurement.
+- **Why static analysis cannot resolve it:** whether `ADC_ConversionStop()` (the HAL's own vetted
+  regular-group recovery primitive, itself already bounded by a `HAL_GetTick()` timeout) can ever
+  actually fail on real silicon under this board's real operating conditions is an empirical
+  question — no plausible trigger was identified from source review alone, so inventing an
+  escalated-recovery mechanism without a demonstrated real trigger risks adding complexity (a
+  peripheral re-init shared with `current_sense.c`'s injected-group phase-current sampling) with no
+  confirmed benefit.
+- **Relevant schematic nets/components:** ADC1 (regular channel 1, PA0/BUSV), shared with ADC1's
+  injected group (current_sense.c's phase-current sampling).
+- **Relevant firmware constants/functions:** `Core/Src/bus_voltage.c`'s `BusVoltage_service()`.
+- **Required equipment:** assembled board; a way to induce an ADC fault condition realistic enough
+  to actually exercise this path (not currently known how to provoke one deliberately).
+- **Safe test prerequisites:** n/a until a realistic fault-injection method is identified.
+- **Proposed measurement procedure:** if any real-world trigger for `ADC_ConversionStop()` failure
+  is ever observed (e.g. during other bench testing), capture the conditions and revisit whether an
+  escalated recovery path is warranted.
+- **Expected result / acceptance criterion:** either confirmation this failure mode does not occur
+  in practice on this hardware, or a concrete trigger that justifies designing an escalated recovery.
+- **Risk if left unresolved:** low — bounded by SW-026's freshness gate; the failure mode degrades
+  gracefully (loses bus-voltage-dependent commutated output, does not misbehave).
+- **Related software issue:** SW-030.
 - **Status:** Not tested.

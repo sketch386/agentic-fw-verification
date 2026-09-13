@@ -1,10 +1,11 @@
 /*
  * test_pure_logic.c
  *
- * Host-executable characterization tests for the pure-logic rules added/touched across two
- * independent verification passes: 2026-09-12 SW-001..SW-014 (see docs/software_issues.md), and
- * the 2026-09-12 follow-up pass covering findings A-I plus the HAL_ADC_Stop defect (SW-015..
- * SW-022). These mirror the algorithmic rules from the real firmware source as small,
+ * Host-executable characterization tests for the pure-logic rules added/touched across three
+ * independent verification passes: 2026-09-12 SW-001..SW-014 (see docs/software_issues.md), the
+ * 2026-09-12 follow-up pass covering findings A-I plus the HAL_ADC_Stop defect (SW-015..SW-022),
+ * and the 2026-09-12 fifth pass covering findings 1-8 (SW-023..SW-030). These mirror the
+ * algorithmic rules from the real firmware source as small,
  * HAL-independent standalone functions -- they do NOT link against or exercise the actual firmware
  * object code (arm-none-eabi output cannot run natively on this Windows host without an emulator,
  * and no host C compiler other than MSVC's cl.exe was available in this environment). Treat these
@@ -206,23 +207,35 @@ static void test_current_offset_rail_check(void) {
   CHECK(isAdcSampleValid(4094) == 1U, "ADC rail check: just below high rail accepted");
 }
 
-/* --- Mirrors foc_controller.c's runCalibrationSequence() calibration_valid rollback-on-save-
- * failure -- independent verification finding E/SW-020 (reverses this session's earlier "no
- * change needed" disposition on the same question -- see docs/software_issues.md SW-020). --- */
+/* --- Mirrors foc_controller.c's runCalibrationSequence() calibration_valid handling on save
+ * failure -- independent verification finding E/SW-020 established "invalidate rather than leave
+ * true," and finding #5/SW-027 (this pass) SUPERSEDES SW-020's specific "restore prior value"
+ * mechanism: on ANY save failure, calibration_valid is now unconditionally 0, never restored to
+ * whatever it held before this attempt. Reasoning (docs/software_issues.md SW-027): a
+ * RE-calibration of an already-valid unit applies its NEW flux_offset/pole_pairs live
+ * (MotorHAL_setFluxOffsetRad() etc.) unconditionally, before the save is even attempted -- if the
+ * save then fails, restoring calibration_valid to its prior `true` would vouch for a persisted
+ * record that no longer matches the live data (and, if the flash page was already erased before
+ * the program loop failed, the OLD record may not even still exist). Unconditional invalidation
+ * can never falsely claim a persisted calibration. --- */
 static uint8_t computeCalibrationValidAfterSave(uint8_t prior_calibration_valid, uint8_t save_ok) {
-  /* Mirrors: ConfigStore_setCalibrationValid(1U); if (!save_ok) { restore prior }; */
-  return save_ok ? 1U : prior_calibration_valid;
+  /* Mirrors: ConfigStore_setCalibrationValid(1U); if (!save_ok) { ConfigStore_setCalibrationValid(0U); } */
+  (void)prior_calibration_valid;   /* SW-027: prior value is deliberately no longer consulted */
+  return save_ok ? 1U : 0U;
 }
 
-static void test_calibration_valid_rollback(void) {
+static void test_calibration_valid_no_restore_on_save_failure(void) {
   CHECK(computeCalibrationValidAfterSave(0U, 1U) == 1U,
-        "calibration_valid rollback: never-calibrated unit, save succeeds -> valid");
+        "calibration_valid (SW-027): never-calibrated unit, save succeeds -> valid");
   CHECK(computeCalibrationValidAfterSave(0U, 0U) == 0U,
-        "calibration_valid rollback: never-calibrated unit, save FAILS -> stays invalid (not left true)");
+        "calibration_valid (SW-027): never-calibrated unit, save FAILS -> stays invalid");
   CHECK(computeCalibrationValidAfterSave(1U, 1U) == 1U,
-        "calibration_valid rollback: already-calibrated unit, re-cal save succeeds -> stays valid");
-  CHECK(computeCalibrationValidAfterSave(1U, 0U) == 1U,
-        "calibration_valid rollback: already-calibrated unit, re-cal save FAILS -> restores prior (still valid)");
+        "calibration_valid (SW-027): already-calibrated unit, re-cal save succeeds -> stays valid");
+  /* This is the exact finding #5/SW-027 case: SW-020's old "restore prior value" would have
+   * returned 1 (still valid) here, incorrectly vouching for the new, unpersisted live data. */
+  CHECK(computeCalibrationValidAfterSave(1U, 0U) == 0U,
+        "calibration_valid (SW-027): already-calibrated unit, re-cal save FAILS -> now INVALID, "
+        "not restored to the prior true (finding #5 fix, supersedes SW-020's restore behavior)");
 }
 
 /* --- Mirrors foc_controller.c's runCalibrationSequence() explicit quality metrics -- independent
@@ -241,6 +254,139 @@ static void test_calibration_quality_metrics(void) {
         "calibration quality: degenerate zero vector -> normalized magnitude 0.0");
 }
 
+/* --- Mirrors foc_controller.c's runCalibrationSequence() guard logic -- independent verification
+ * finding #1/SW-023: a current-offset-calibration failure (cal_failed) must block every subsequent
+ * energizing step, not just the ones checked at the very end of the function. --- */
+static uint8_t shouldEnergizeDuringCalibration(uint8_t cal_aborted, uint8_t cal_failed) {
+  /* Mirrors the corrected guards: `if (!cal_aborted && !cal_failed)` and
+   * `while (!cal_aborted && !cal_failed && ...)`. */
+  return (!cal_aborted && !cal_failed) ? 1U : 0U;
+}
+
+static void test_calibration_failed_blocks_energizing(void) {
+  CHECK(shouldEnergizeDuringCalibration(0U, 0U) == 1U,
+        "calibration energize guard: neither aborted nor failed -> energize allowed");
+  CHECK(shouldEnergizeDuringCalibration(1U, 0U) == 0U,
+        "calibration energize guard: aborted -> energize blocked");
+  /* This is the exact finding #1/SW-023 case: the OLD guard (`!cal_aborted` alone) would have
+   * returned 1 here, letting the voltage-apply/ramp proceed despite a known-bad current-offset
+   * calibration. */
+  CHECK(shouldEnergizeDuringCalibration(0U, 1U) == 0U,
+        "calibration energize guard: cal_failed alone -> energize blocked (finding #1/SW-023 fix)");
+  CHECK(shouldEnergizeDuringCalibration(1U, 1U) == 0U,
+        "calibration energize guard: both aborted and failed -> energize blocked");
+}
+
+/* --- Mirrors motor_hal.c's MotorHAL_checkFreshnessTracked() -- independent verification finding
+ * #3/SW-025. Wrap-immune via bit-exact equality + a saturating call counter, unlike the plain
+ * age-threshold check (isSampleFresh() above), which is periodic and can be fooled by exactly this
+ * kind of frozen-sample-across-a-full-wrap scenario. --- */
+typedef struct {
+  uint32_t last_seen_tick_cycles;
+  uint32_t stale_ticks;
+  uint8_t initialized;
+} FreshnessTracker;
+
+static uint8_t checkFreshnessTracked(FreshnessTracker *t, uint32_t sample_cycles,
+                                      uint32_t max_stale_ticks) {
+  if (!t->initialized || sample_cycles != t->last_seen_tick_cycles) {
+    t->last_seen_tick_cycles = sample_cycles;
+    t->stale_ticks = 0U;
+    t->initialized = 1U;
+    return 1U;
+  }
+  if (t->stale_ticks < 0xFFFFFFFFU) {
+    t->stale_ticks++;
+  }
+  return (t->stale_ticks <= max_stale_ticks) ? 1U : 0U;
+}
+
+static void test_encoder_freshness_tracker(void) {
+  FreshnessTracker t = {0U, 0U, 0U};
+  const uint32_t MAX_STALE_TICKS = 100U;   /* 100 calls at 10kHz ~= 10ms, matches ENCODER_MAX_SAMPLE_AGE_MS */
+
+  CHECK(checkFreshnessTracked(&t, 1000U, MAX_STALE_TICKS) == 1U,
+        "freshness tracker: first-ever sample is fresh");
+  uint32_t i;
+  uint8_t stayed_fresh_through_budget = 1U;
+  for (i = 0; i < MAX_STALE_TICKS; i++) {
+    if (!checkFreshnessTracked(&t, 1000U, MAX_STALE_TICKS)) {
+      stayed_fresh_through_budget = 0U;
+    }
+  }
+  CHECK(stayed_fresh_through_budget == 1U,
+        "freshness tracker: repeated same timestamp stays fresh up to the stale-tick budget");
+  CHECK(checkFreshnessTracked(&t, 1000U, MAX_STALE_TICKS) == 0U,
+        "freshness tracker: repeated same timestamp beyond the budget goes stale");
+  CHECK(checkFreshnessTracked(&t, 1000U, MAX_STALE_TICKS) == 0U,
+        "freshness tracker: latches stale -- does not spontaneously recover without a new sample");
+  CHECK(checkFreshnessTracked(&t, 1001U, MAX_STALE_TICKS) == 1U,
+        "freshness tracker: a genuinely new sample immediately clears the stale latch");
+
+  /* *** Bug-reproduction case (independent verification finding #3/SW-025) ***: a plain
+   * `now - sample` age check (isSampleFresh() above) is periodic -- once the true age exceeds one
+   * full DWT wrap (2^32 cycles), it incorrectly reports "fresh" again. The tracker does not: it
+   * never reports fresh again for a truly-unchanged sample, no matter how many calls follow. */
+  FreshnessTracker t2 = {0U, 0U, 0U};
+  (void)checkFreshnessTracked(&t2, 42U, MAX_STALE_TICKS);
+  uint32_t huge_call_count = MAX_STALE_TICKS + 5000000U;   /* far more calls than a wrap would take */
+  for (i = 0; i < huge_call_count; i++) {
+    checkFreshnessTracked(&t2, 42U, MAX_STALE_TICKS);
+  }
+  CHECK(checkFreshnessTracked(&t2, 42U, MAX_STALE_TICKS) == 0U,
+        "freshness tracker: BUG REPRODUCTION -- stays stale across an arbitrarily long run of "
+        "unchanged samples, unlike a plain age check which would periodically flip back to fresh");
+}
+
+/* --- Mirrors motor_hal.c's MotorHAL_isBusVoltageFresh() composition -- independent verification
+ * finding #4/SW-026. --- */
+static uint8_t isBusVoltageFresh(uint32_t last_sample_cycles, uint32_t now_cycles,
+                                  uint32_t max_age_cycles) {
+  return isSampleFresh(last_sample_cycles, now_cycles, max_age_cycles);
+}
+
+static void test_bus_voltage_freshness_gate(void) {
+  const uint32_t MAX_AGE = 8000000U;   /* 50ms at 160MHz, matches BUS_VOLTAGE_MAX_SAMPLE_AGE_MS */
+
+  CHECK(isBusVoltageFresh(1000000U, 1000000U, MAX_AGE) == 1U,
+        "bus-voltage freshness: zero age (just acquired) is fresh");
+  CHECK(isBusVoltageFresh(1000000U, 1000000U + MAX_AGE, MAX_AGE) == 1U,
+        "bus-voltage freshness: exactly at the max-age boundary is still fresh");
+  CHECK(isBusVoltageFresh(1000000U, 1000000U + MAX_AGE + 1U, MAX_AGE) == 0U,
+        "bus-voltage freshness: one cycle past the max-age boundary is stale (blocks commutated output)");
+}
+
+/* --- Mirrors foc_controller.c's applyPhaseVoltages() corrected duty formula -- independent
+ * verification finding #6/SW-028. The OLD formula (0.5*(v/v_bus+1)) produced only HALF the
+ * intended phase-voltage difference; the corrected formula (0.5 + v/v_bus) satisfies
+ * v_bus*(duty_a-duty_b) == v_a-v_b. --- */
+static float dutyFromPhaseVoltageOld(float v, float v_bus) {
+  return 0.5f * ((v / v_bus) + 1.f);
+}
+
+static float dutyFromPhaseVoltageCorrected(float v, float v_bus) {
+  return 0.5f + (v / v_bus);
+}
+
+static void test_duty_conversion_invariant(void) {
+  const float V_BUS = 24.f;
+  float duty_a = dutyFromPhaseVoltageCorrected(4.f, V_BUS);
+  float duty_b = dutyFromPhaseVoltageCorrected(-2.f, V_BUS);
+  float actual_diff = V_BUS * (duty_a - duty_b);
+  CHECK(fabsf(actual_diff - 6.f) < 1e-4f,
+        "duty conversion: corrected formula reproduces the requested 6V phase-voltage difference");
+
+  /* *** Bug-reproduction case (independent verification finding #6/SW-028) ***: the OLD formula,
+   * for the exact same reviewer-cited example (+4V/-2V on a 24V bus), produces only a 3V actual
+   * difference -- half of the requested 6V. */
+  float old_duty_a = dutyFromPhaseVoltageOld(4.f, V_BUS);
+  float old_duty_b = dutyFromPhaseVoltageOld(-2.f, V_BUS);
+  float old_actual_diff = V_BUS * (old_duty_a - old_duty_b);
+  CHECK(fabsf(old_actual_diff - 3.f) < 1e-4f,
+        "duty conversion: BUG REPRODUCTION -- old formula delivers only 3V of the requested 6V "
+        "(exactly half), confirming finding #6/SW-028 was a real defect");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -249,8 +395,12 @@ int main(void) {
   test_dt_wraparound();
   test_sample_freshness();
   test_current_offset_rail_check();
-  test_calibration_valid_rollback();
+  test_calibration_valid_no_restore_on_save_failure();
   test_calibration_quality_metrics();
+  test_calibration_failed_blocks_energizing();
+  test_encoder_freshness_tracker();
+  test_bus_voltage_freshness_gate();
+  test_duty_conversion_invariant();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

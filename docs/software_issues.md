@@ -837,6 +837,18 @@ current source and, where relevant, the exact STM32G4 HAL implementation
   unacceptable in practice.
 - **Remaining limitations:** none beyond the owner decision above.
 
+> **SUPERSEDED 2026-09-12 (fifth pass) as SW-027, mechanism REVISED.** A later independent reviewer
+> (finding #5) identified a real gap in this entry's own "restore prior value" mechanism: it is
+> correct for a FIRST calibration (prior value was already false, restoring is a no-op) but wrong
+> for a RE-calibration of an already-valid unit, since `MotorHAL_setFluxOffsetRad()`/
+> `ConfigStore_setPolePairs()`/`setFluxOffsetRad()` apply the NEW values live and unconditionally
+> BEFORE the save is even attempted — restoring `calibration_valid` to its prior `true` on a
+> subsequent save failure would vouch for a persisted record that no longer matches what's actually
+> live (and the OLD record may itself no longer exist in flash if the erase already ran). See
+> **SW-027** below for the corrected disposition (unconditional invalidation, no restore). This
+> entry is left intact for history per this log's append-only convention — do not read the "restore
+> prior value" mechanism above as current.
+
 ---
 
 ## SW-021 — Current-offset calibration accepted any result unconditionally (finding F)
@@ -946,5 +958,342 @@ corresponding decision entry.
   the HAL driver source alone (the peripheral's own hardware architecture would need to be
   consulted) — the drain loop is deliberately safe either way, so this does not block the fix, but
   the underlying question remains open.
+- Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
+  this pass have been exercised on real hardware.
+
+---
+
+# Third independent verification pass (2026-09-12, findings 1-8, post commit 2040f10)
+
+## SW-023 — Voltage applied to the motor after current-offset calibration fails (finding 1)
+
+- **Status:** FIXED
+- **Severity:** Critical / **Confidence:** 99%
+- **Files/lines:** `Core/Src/foc_controller.c` (`runCalibrationSequence()`, the initial-voltage-apply
+  guard and the voltage-ramp `while` loop).
+- **Trigger/execution path:** `cal_failed` is set when `MotorHAL_calibrateCurrentOffsets()` fails.
+  The initial `openLoopSetAngleVoltage()` call was guarded only by `if (!cal_aborted)`, and the
+  voltage-ramp `while` loop only by `!cal_aborted && phase_current < FOC_CAL_TARGET_CURRENT_A` —
+  neither checked `cal_failed`. `cal_failed` was only actually consulted ~100 lines later, at the
+  function's final cleanup branches, by which point the entire open-loop voltage ramp had already
+  run using a current-offset calibration already known to be bad.
+- **Independent solution considered vs. supplied recommendation:** the reviewer's recommendation
+  ("every subsequent energizing stage must require both `!cal_failed` and `!cal_aborted`") was
+  independently verified against the actual guard sites and adopted directly — the smallest correct
+  fix, no alternative considered (this is a straightforward missing-condition bug, not a design
+  question).
+- **Selected implementation:** both guards now include `&& !cal_failed`.
+- **Verification performed:** clean build.
+  `tests/test_pure_logic.c`'s new `test_calibration_failed_blocks_energizing()` mirrors the
+  corrected guard logic, including a case demonstrating the old guard would have allowed energizing.
+- **Remaining limitations:** none.
+
+---
+
+## SW-024 — Flash operation / CAN mode-change check-then-act race (finding 2)
+
+- **Status:** FIXED
+- **Severity:** Critical / **Confidence:** 98%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c`
+  (`ModeStateMachine_beginFlashOp()`/`endFlashOp()`, new; `ModeStateMachine_setMode()`'s two
+  energizing branches), `Core/Src/config_store.c` (`CANDispatch_onFlashStoreRequested()`/
+  `onFlashLoadRequested()`).
+- **Trigger/execution path:** the flash hooks checked `ModeStateMachine_isEnergized()` (a plain,
+  unprotected read) and then proceeded straight into the flash operation. Nothing prevented a host
+  NMT frame requesting an energized mode from being processed directly in the FDCAN ISR (per
+  `can_dispatch.h`'s documented "dispatch runs directly in the FDCAN ISR" contract) in the window
+  between that check and the flash operation actually starting.
+- **Independent solution considered vs. supplied recommendation:** the reviewer's recommendation
+  ("atomically acquire a flash/configuration-operation inhibit while checking readiness... keep
+  interrupts enabled during the lengthy operation; protect only the short state transitions") was
+  independently verified as implementable with this codebase's existing PRIMASK-critical-section
+  idiom (`ModeStateMachine_setErrorBits()`/`setMode()` already use exactly this pattern) and adopted
+  directly.
+- **Selected implementation:** `ModeStateMachine_beginFlashOp()` atomically checks
+  (`!s_flash_op_in_progress && !ModeStateMachine_isEnergized()`) and reserves under a brief PRIMASK
+  section; `ModeStateMachine_endFlashOp()` clears it, also PRIMASK-protected. The flash hooks call
+  `beginFlashOp()` instead of the bare `isEnergized()` check, report `ERROR_FLASH_FAULT` on refusal
+  (existing bit, doc comment extended), and call `endFlashOp()` on every return path.
+  `ModeStateMachine_setMode()`'s `MODE_CALIBRATION` and closed-loop/override-group branches now also
+  refuse entry (`ERROR_NOT_READY`) while `s_flash_op_in_progress` is set, closing the race from the
+  other direction. The actual flash erase/program is NOT wrapped in a critical section — only the
+  brief flag set/clear is atomic.
+- **Verification performed:** clean build. Not bench-tested (no way to reproduce true FDCAN-ISR/
+  main-loop interleaving timing on this host) — logged as a hardware-validation item.
+- **Remaining limitations:** the actual worst-case timing of the race window (how many CPU cycles
+  between the old check and the flash operation actually starting) was not measured — the fix
+  removes the race structurally rather than narrowing a timing window, so this doesn't block the
+  fix, but bench confirmation that a mode-change CAN frame sent at the worst possible instant is
+  correctly refused is still open.
+
+---
+
+## SW-025 — Frozen encoder sample re-reads as "fresh" after a full DWT wrap (finding 3)
+
+- **Status:** FIXED (scoped to `FocController_tick()`'s per-tick output gate — see below)
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c`
+  (`MotorHAL_FreshnessTracker`/`MotorHAL_checkFreshnessTracked()`, new), `Core/Src/foc_controller.c`
+  (`FocController_tick()`'s `encoder_ready` computation).
+- **Trigger/execution path:** `MotorHAL_isSampleFresh()`'s plain `now - sample` wrap-safe
+  subtraction is periodic by construction: if a sample stops advancing entirely for longer than one
+  full DWT wrap (~26.8s at this MCU's 160MHz core clock), the computed age wraps back into the
+  "fresh" range even though the sample never changed. Confirmed the specific precondition is
+  reachable: `as5600.c`'s `AS5600_update()` sets `dev->fault=1` and returns early WITHOUT touching
+  `raw_angle`/`raw_angle_tick_cycles` when the RAW_ANGLE I2C read itself fails — so a sustained I2C
+  failure freezes the timestamp while `MotorHAL_isEncoderHealthy()` would... (note: in that specific
+  sub-case `fault` is also correctly `1` every call, so `encoder_healthy` already blocks it; the
+  narrower, real trigger is `MotorHAL_pollEncoder()` not being called at all for 26.8+ continuous
+  seconds while the last transaction before the stall had succeeded, leaving `fault=0` latched from
+  that last success).
+- **Independent solution considered vs. supplied recommendation:** the reviewer offered two
+  designs — a sample-generation counter plus retained stale state, or an appropriately-maintained
+  extended (>32-bit) timebase. Investigated the extended-timebase option first: it would require
+  either threading a wrap-tracking epoch from `motor_hal.c` back into `as5600.c`'s own sample
+  capture (reintroducing the exact `motor_hal.c`<->`as5600.c` circular dependency this codebase's
+  existing `MotorHAL_getCycleCount()` doc comment says was deliberately avoided), or maintaining two
+  independent, unsynchronized 32-bit DWT readers whose epochs can't be safely correlated. Rejected
+  as disproportionate engineering for the narrowness of the trigger condition. Implemented the
+  change-detection/generation-counter design instead, using bit-exact equality on the existing
+  `tick_cycles` sample timestamp (the same technique `runCalibrationSequence()`'s own
+  `pollEncoderAndCheckFresh()` already uses) combined with a SATURATING (never-wrapping) call
+  counter — safe to re-evaluate indefinitely, including across an arbitrarily long stall.
+- **Selected implementation:** `MotorHAL_checkFreshnessTracked()` (motor_hal.c) — pure, host-testable
+  function operating on a small per-caller `MotorHAL_FreshnessTracker` struct. Applied ONLY at
+  `FocController_tick()`'s `encoder_ready` computation, since that call runs at a reliable, known
+  10kHz TIM1-ISR cadence (`MOTOR_HAL_ENCODER_MAX_STALE_TICKS` = 100 calls ≈ the existing 10ms
+  budget) — a natural fit for a call-counted saturating tracker.
+  `mode_state_machine.c`'s one-shot mode-ENTRY readiness gate deliberately keeps the plain
+  `MotorHAL_isSampleFresh()` age check — it is a single evaluation at a transition decision, not a
+  sustained re-evaluated loop, and even if that one evaluation were ever fooled by the exact 26.8s
+  boundary, `FocController_tick()`'s now-latched tracker still refuses to drive real output every
+  subsequent tick regardless of what mode was entered.
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_encoder_freshness_tracker()` exercises the tracker directly, including a bug-reproduction
+  case simulating an arbitrarily long run of unchanged samples (far more calls than a wrap would
+  take) and confirming the tracker never reports fresh again, unlike a plain age check.
+- **Remaining limitations:** `mode_state_machine.c`'s one-shot entry gate retains the theoretical
+  (extremely narrow) periodicity limitation described above — deliberately not fitted with the same
+  tracker, per the reasoning above. Not bench-tested (requires an artificially sustained ~27s I2C
+  stall to reproduce) — logged as a hardware-validation item.
+
+---
+
+## SW-026 — Bus-voltage acquisition failure ignored by every caller (finding 4)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/bus_voltage.h`/`Core/Src/bus_voltage.c`
+  (`BusVoltage_getLastSampleTickCycles()`, new), `Core/Inc/motor_hal.h`/`Core/Src/motor_hal.c`
+  (`BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`, `MotorHAL_getBusVoltageMaxSampleAgeCycles()`,
+  `MotorHAL_isBusVoltageFresh()`, new), `Core/Src/foc_controller.c` (`FocController_tick()`'s output
+  gate; `runCalibrationSequence()`'s voltage-ramp loop).
+- **Trigger/execution path:** every `MotorHAL_serviceBusVoltage()` call site (three in
+  `foc_controller.c`, one in `main.c`) discarded its `uint8_t` return. `BusVoltage_read()` silently
+  holds the last successfully-latched value forever on a persistent acquisition failure, with no
+  consumer able to tell "fresh" apart from "stale-but-real."
+- **Independent solution considered vs. supplied recommendation:** the reviewer asked for the cached
+  voltage to have "explicit validity and age," calibration to require successful acquisition, ramp
+  failures to be handled, and runtime control's response to invalid v_bus to be defined —
+  explicitly noting this is implementable independently of the still-OPEN physical
+  over/undervoltage threshold decision (D-2026-09-10-03, untouched by this fix). Reused the exact
+  freshness pattern already accepted for the encoder (`MotorHAL_isSampleFresh()` + a named,
+  documented, revisable software liveness budget) rather than inventing a new policy — this is a
+  "don't act on data you know is stale" correctness property, the same category as the existing
+  encoder/current-offset checks, not a new fault-philosophy decision.
+- **Selected implementation:** `bus_voltage.c` stamps a DWT cycle timestamp on every
+  `BUSVOLTAGE_RESULT_OK` measurement; `MotorHAL_isBusVoltageFresh()` composes it with
+  `MotorHAL_isSampleFresh()` against a new `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` (50ms — wider than the
+  encoder's 10ms, since bus voltage moves far more slowly). `FocController_tick()`'s commutated-mode
+  output gate now also commands neutral duty when `!MotorHAL_isBusVoltageFresh()` (previously
+  gated only on encoder readiness). `runCalibrationSequence()`'s voltage-ramp loop now treats a
+  failed `MotorHAL_serviceBusVoltage()` as `cal_failed` (matches the existing pattern for a
+  detected-bad current-offset/encoder sample mid-sequence).
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_bus_voltage_freshness_gate()` mirrors the composition logic (characterization test).
+- **Remaining limitations:** `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`'s 50ms value is a provisional software
+  liveness budget, not bench-tuned — logged as a hardware-validation item. This freshness gate
+  inherits, in principle, the same narrow SW-025 periodicity limitation (not fitted with SW-025's
+  saturating tracker at this call site — see `MotorHAL_isBusVoltageFresh()`'s own doc comment for
+  why that wasn't judged necessary here).
+
+---
+
+## SW-027 — Calibration rollback restores the flag but not the underlying persisted state (finding 5, supersedes SW-020's "restore prior value" mechanism)
+
+- **Status:** FIXED (revises SW-020 — see the note added to SW-020 above)
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Src/foc_controller.c` (`runCalibrationSequence()`'s save-failure handling).
+- **Trigger/execution path:** on a RE-calibration of an already-valid unit,
+  `MotorHAL_setFluxOffsetRad()`/`ConfigStore_setPolePairs()`/`setFluxOffsetRad()` apply the NEW,
+  just-computed values live and unconditionally, BEFORE `ConfigStore_save()` is even attempted. If
+  the save then fails, SW-020's mechanism restored `calibration_valid` to its prior value (`true`,
+  since this was a re-calibration of an already-good unit) — vouching for a "persisted, trustworthy"
+  calibration when the actually-live data is the NEW, unpersisted value, which may not match either
+  the old OR the new flash record (if the page erase already ran before the program loop failed,
+  the OLD record may not even still exist).
+- **Independent solution considered vs. supplied recommendation:** the reviewer's own note
+  ("restoring only the Boolean is insufficient... establish whether the record still exists in
+  flash") was investigated directly: proving the old flash record is still intact after a partial
+  program failure would require re-reading and re-validating the page's actual current contents at
+  runtime (there is no cheap way to know, from software state alone, exactly how far the erase/
+  program sequence got before failing). Considered restoring the complete configuration (both the
+  flag AND the live `MotorHAL`/`s_config` values) to the prior calibration — rejected as unable to
+  honestly guarantee the "prior" flash record is actually still there to fall back to, for the same
+  reason. Selected the safe simplification instead: unconditional invalidation, which can never
+  falsely claim a persisted calibration, regardless of what actually happened to the flash page.
+- **Selected implementation:** removed the `prior_calibration_valid` capture/restore entirely. On
+  `ConfigStore_save() != HAL_OK`, `ConfigStore_setCalibrationValid(0U)` is called unconditionally
+  (not a restore), and `ERROR_CALIBRATION_ERROR` is set as before. The live `MotorHAL`/`s_config`
+  values remain applied for the rest of this session (still this sequence's best estimate) — they
+  just no longer authorize closed-loop entry until a save actually succeeds.
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s
+  `test_calibration_valid_no_restore_on_save_failure()` (renamed/updated from the prior
+  `test_calibration_valid_rollback()`) asserts `calibration_valid` is `0` after any save failure
+  regardless of the prior value, including the exact finding-5 case (already-valid unit, re-cal save
+  fails) that SW-020's old test asserted the opposite of.
+- **Remaining limitations:** none — this strictly tightens (never loosens) SW-020's prior
+  disposition. The Owner decision SW-020 flagged (should closed-loop operation ever be allowed after
+  a flash persistence failure, i.e. a two-flag session-valid/persisted-valid design) remains equally
+  open here, unaffected by this fix.
+
+---
+
+## SW-028 — Voltage-to-duty conversion halved the requested phase-voltage difference (finding 6)
+
+- **Status:** FIXED
+- **Severity:** Medium / **Confidence:** 98%
+- **Files/lines:** `Core/Src/foc_controller.c` (`applyPhaseVoltages()`).
+- **Trigger/execution path:** `duty = 0.5f * ((v / v_bus) + 1.f)` gives
+  `v_bus*(duty_a-duty_b) = 0.5*(v_a-v_b)`, not `(v_a-v_b)` — verified algebraically and by direct
+  numeric example (the reviewer's own +4V/-2V on a 24V bus: implemented duties 0.5833/0.4583,
+  actual 3V difference against a requested 6V).
+- **Independent verification vs. supplied recommendation:** the reviewer's suggested corrected
+  formula (`0.5f + phase_voltage/v_bus`) was checked against `reference/BHL_Recoil/powerstage.c`
+  before accepting: `PowerStage_setOutputVoltage()` (lines 79-81) uses the exact SAME `0.5*(v/vbus+1)`
+  formula this codebase ported — so the "bug" is a byte-for-byte match to BHL's own reference
+  implementation, not a porting error introduced by this codebase. Investigated whether BHL's
+  overall chain might use a different, internally-consistent convention (e.g. a scaled inverse-Clarke
+  that would make the two halves cancel) — BHL's own `FOC_invClarkSVPWM()` implementation body is
+  not present in this repo's `reference/BHL_Recoil/` copy (only the header), so this could not be
+  conclusively resolved either way for BHL's own code. What COULD be conclusively verified: THIS
+  codebase's own `foc_math.c` `FOC_invClarkSVPWM()` is a unity-gain inverse Clarke (no extra scale
+  factor), and `CurrentController`'s `v_limit = v_bus/sqrt(3)` linear-SVPWM ceiling assumes unity
+  gain end-to-end — so regardless of what BHL's own (unavailable) implementation does, THIS
+  codebase's own chain is only internally consistent with the corrected formula. Adopted the
+  reviewer's suggested formula.
+- **Selected implementation:** `duty_a = 0.5f + (v_a / v_bus);` (and b/c), matching the
+  `v_bus*(duty_a-duty_b) == v_a-v_b` invariant.
+- **Verification performed:** clean build. `tests/test_pure_logic.c`'s new
+  `test_duty_conversion_invariant()` asserts the invariant holds for the corrected formula and
+  includes a bug-reproduction case showing the old formula delivers exactly half the requested
+  difference for the reviewer's own cited example.
+- **Remaining limitations:** this is a scale-factor correction only — no gain retuning was performed
+  on `CurrentController`'s or `PositionController`'s existing (already-flagged-as-conservative,
+  not-bench-tuned) gains, which were tuned/chosen against the OLD (half-scale) output relationship.
+  Effective loop gain roughly doubles with this fix; bench retuning is required before real use —
+  logged as a hardware-validation item.
+
+---
+
+## SW-029 — Unhealthy/stale encoder sample reached PositionController's internal state before output suppression (finding 7)
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 97%
+- **Files/lines:** `Core/Src/foc_controller.c` (`FocController_tick()`'s decimated
+  position/velocity/torque block).
+- **Trigger/execution path:** `encoder_ready` was computed at the top of `FocController_tick()`, but
+  `PositionController_update()` (multi-turn unwrap `n_rotations`, velocity finite-difference,
+  velocity integrator) ran unconditionally inside the decimation block, well before the
+  `is_commutated_mode && !encoder_ready` output gate further down. Confirmed via `as5600.c` that a
+  fresh-but-unhealthy sample is a real, reachable case: `AS5600_update()` commits a genuinely new
+  `raw_angle`/`raw_angle_tick_cycles` even when the separate STATUS read fails (`fault=1`), since
+  both reads happen independently and the atomic commit block writes all four fields together
+  regardless of which one is fresh vs. stale this call.
+- **Independent solution considered vs. supplied recommendation:** the reviewer asked to "gate
+  estimator/control-state updates on valid feedback, not just final PWM output" and to "define
+  recovery behavior." Considered feeding a substitute/held angle into `PositionController_update()`
+  on an unhealthy tick vs. skipping the call entirely — skipping is simpler and exactly matches this
+  codebase's own existing zero-order-hold convention (already used for `v_bus`/`theta_e` elsewhere)
+  without adding a new "synthetic input" concept. Considered an explicit multi-turn "reseed" step on
+  recovery — not implemented: skipping the update (rather than still calling it with a frozen angle)
+  already leaves `prev_mech_angle_rad` at the last-known-good value, so the delta computed at the
+  next good sample correctly reflects the full elapsed gap; an explicit reseed would only be needed
+  to solve the (inherent, pre-existing, not introduced by this fix) "dropout longer than half a
+  revolution" ambiguity, which no software fix can resolve without an absolute multi-turn sensor
+  this board doesn't have.
+- **Selected implementation:** the whole decimated block (position/velocity update, the
+  `s_position_loop_prev_sample_tick_cycles` bookkeeping, and the torque-filter update) is now gated
+  on `encoder_ready` (the same flag the final output gate already uses, now also incorporating the
+  SW-025 freshness tracker) — skip-and-hold on an unhealthy/stale tick.
+- **Verification performed:** clean build. Not separately unit-tested (the gating logic itself is a
+  simple `if` around already-tested production functions, not new pure logic worth extracting) —
+  covered by the existing full-firmware build/link check.
+- **Remaining limitations:** a dropout spanning more than roughly half a mechanical revolution can
+  still mis-resolve the multi-turn-unwrap direction at recovery — an inherent limitation of any
+  delta-based multi-turn tracker without an absolute reference, not introduced or worsened by this
+  fix (the pre-existing code had the identical exposure for any ordinary polling gap, health-related
+  or not). Logged as a hardware-validation item.
+
+---
+
+## SW-030 — ADC regular-group recovery failure indistinguishable from an ordinary timeout (finding 8)
+
+- **Status:** FIXED (diagnostic distinction only — see Remaining limitations)
+- **Severity:** Medium / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/bus_voltage.h` (`BusVoltage_Result`), `Core/Src/bus_voltage.c`
+  (`BusVoltage_service()`'s timeout branch).
+- **Trigger/execution path:** `(void)ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP)` discarded its
+  return. If that recovery itself fails (`ADSTART` likely still set), every subsequent
+  `BusVoltage_service()` call's `HAL_ADC_Start()` returns `HAL_BUSY` → `BUSVOLTAGE_RESULT_START_FAILED`
+  indefinitely, with no escalation and no way for a log/caller to distinguish "ordinary timeout,
+  cleanly recovered" from "recovery itself failed."
+- **Independent solution considered vs. supplied recommendation:** the reviewer asked to "check
+  recovery status, distinguish recovery failure from polling timeout, invalidate voltage feedback,
+  and establish a bounded retry or fault path." The "invalidate voltage feedback" half is already
+  delivered by SW-026's new `MotorHAL_isBusVoltageFresh()` gate (a stuck regular group means no
+  future `BUSVOLTAGE_RESULT_OK`, so the freshness timestamp stops advancing and the gate correctly
+  suppresses commutated output). Considered an escalated recovery path (e.g. full ADC peripheral
+  re-init via `HAL_ADC_DeInit()`/`HAL_ADC_Init()`) — rejected as disproportionate without a
+  demonstrated real-world trigger for `ADC_ConversionStop()` itself failing (its own HAL
+  implementation already has a bounded timeout and is the HAL's own vetted regular-group recovery
+  primitive), and re-initializing a peripheral shared with `current_sense.c`'s injected-group phase-
+  current sampling is exactly the kind of cross-cutting change this pass's fixes have been careful
+  to avoid without a concrete need.
+- **Selected implementation:** added `BUSVOLTAGE_RESULT_RECOVERY_FAILED` to `BusVoltage_Result`.
+  `BusVoltage_service()`'s timeout branch now checks `ADC_ConversionStop()`'s return and reports the
+  new value on failure instead of folding it into `BUSVOLTAGE_RESULT_TIMEOUT`. Both values are still
+  failures from `MotorHAL_serviceBusVoltage()`'s point of view (`result != BUSVOLTAGE_RESULT_OK`) —
+  no caller-visible control-flow change beyond the more precise diagnostic value.
+- **Verification performed:** clean build.
+- **Remaining limitations:** the underlying indefinite-`START_FAILED` state, if
+  `ADC_ConversionStop()`'s own recovery genuinely fails, is not resolved by this fix (no escalated
+  recovery was added) — bounded in practice only by SW-026's freshness gate suppressing output, not
+  by restoring ADC1's regular-group function. Logged as a hardware-validation item (HW-012 below).
+
+---
+
+## Build and static-verification results (third pass, findings 1-8)
+
+`cmake --build --preset Debug` (incremental, following the second pass's `--clean-first` build) —
+46/46 objects, zero warnings, zero errors, link succeeds. `tests/test_pure_logic.c` (MSVC `cl.exe`,
+`/W4`) — 47/47 characterization tests pass, zero warnings. See `docs/decisions.md`
+(`D-FW-2026-09-12-05`) for the corresponding decision entry.
+
+## Remaining software limitations (third pass)
+
+- SW-024's flash/CAN race fix removes the race structurally but was not bench-verified against real
+  FDCAN-ISR timing.
+- SW-025's tracker is intentionally scoped to `FocController_tick()` only —
+  `mode_state_machine.c`'s one-shot mode-entry gate retains the same narrow, documented periodicity
+  limitation as before this pass.
+- SW-026's `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` (50ms) is a provisional, not-bench-tuned software
+  liveness budget.
+- SW-028's fix roughly doubles the effective control-loop gain relationship versus what the
+  existing (already-flagged-conservative) gains were chosen against — bench retuning required.
+- SW-029's residual multi-turn-unwrap-direction ambiguity across a long dropout is inherent, not
+  newly introduced.
+- SW-030's escalated-recovery gap (indefinite `START_FAILED` if `ADC_ConversionStop()` itself fails)
+  is not resolved, only made diagnosable.
 - Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
   this pass have been exercised on real hardware.
