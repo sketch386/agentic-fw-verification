@@ -309,20 +309,85 @@ uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_ge
  * `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` clears it again, atomically together with
  * the actual restore.
  *
- * Why a plain volatile write, no critical section: this only needs to be set BEFORE the temporary
- * substitute values are ever written -- ordinary sequential C statement ordering already
- * guarantees that (no interleaving is possible between "set this flag" and "the very next two
- * statements" from this SAME thread of execution; the flag being visible to another context
- * slightly before the substitute values are actually written only makes that other context refuse
- * entry a few instructions EARLIER than strictly necessary -- safe, not a race, since commutating
- * against the still-true, not-yet-overridden values would have been correct anyway). This is a
- * single aligned byte write, atomic on this Cortex-M4 target by construction (same "no critical
- * section needed for THIS variable specifically" precedent as this file's other volatile-scalar
- * flags). Caller MUST ensure `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` runs on EVERY
- * subsequent exit path -- it already must, per that function's own existing contract -- since that
- * is the only place this flag is ever cleared. */
-void ModeStateMachine_beginCalibrationParamOverride(void) {
-  s_calibration_params_pending_cleanup = 1U;
+ * *** HARDENED (2026-09-13, independent verification finding "a cancelled calibration can begin
+ * overriding parameters after another mode has started"/SW-052, see docs/decisions.md) ***: this
+ * function used to be a bare, unconditional flag set, with NO ownership check at all -- the SW-049
+ * doc comment's own reasoning ("no interleaving is possible between 'set this flag' and 'the very
+ * next two statements' from this SAME thread of execution") was correct as far as it went, but
+ * never asked whether THIS thread of execution still owned the calibration attempt by the time it
+ * got here in the first place. The caller's own preceding `calibrationAborted()` check (main-loop
+ * context) can be arbitrarily stale by the time control reaches this call, since a blocking I2C
+ * poll (`pollEncoderAndCheckFresh()`) or bus-voltage wait runs in between -- a racing CAN request
+ * can legally move a previously-calibrated unit into a closed-loop mode during that exact window
+ * (the pending-cleanup flag isn't set yet, so SW-049's own gate does not yet block it), and the
+ * stale calibration attempt would then apply its temporary pole_pairs=1/flux_offset=0 substitute
+ * directly on top of that now-active mode's live commutation parameters. This function now
+ * atomically re-verifies `expected_generation` still owns `MODE_CALIBRATION` and, ONLY if so,
+ * establishes the inhibit AND the temporary override together, inside the SAME critical section --
+ * matching `ModeStateMachine_completeCalibrationAndReserveFlash()`'s and
+ * `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`'s own established shape. Returns 1 if it
+ * was still the caller's attempt (override applied), or 0 if a different mode/attempt already owns
+ * the controller (NOTHING touched at all -- the caller must return immediately, exactly like
+ * `calibrationAborted()` returning true, without ever having disturbed the mode that now owns it).
+ *
+ * The hardcoded (1U, 0.f) here (rather than caller-supplied parameters, unlike
+ * ModeStateMachine_releaseCalibrationOutputsIfCurrent()'s restore values, which genuinely vary per
+ * call) matches this raw-mechanical-angle technique's own fixed mathematical requirement -- these
+ * two literals never vary between calibration attempts, only the values being TEMPORARILY
+ * displaced (captured by the caller beforehand) do. */
+uint8_t ModeStateMachine_beginCalibrationParamOverride(uint32_t expected_generation) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t ok = (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation);
+  if (ok) {
+    s_calibration_params_pending_cleanup = 1U;
+    MotorHAL_setPolePairs(1U);
+    MotorHAL_setFluxOffsetRad(0.f);
+  }
+  __set_PRIMASK(primask);
+  return ok;
+}
+
+/* *** NEW (2026-09-13, independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***:
+ * `runCalibrationSequence()`'s ramp/sweep loops check `calibrationAborted(my_generation)` once at
+ * the TOP of each iteration, but then perform one or more blocking operations (bus-voltage
+ * service, an encoder I2C poll, `HAL_Delay()`) before actually committing a duty write -- any of
+ * which gives a racing CAN request room to hand `MODE_CALIBRATION` to a brand-new attempt B
+ * (generation advances, B's own mode-entry atomically sets neutral duty) before the stale
+ * attempt's OWN next duty write runs. That write, being unprotected, would then silently overwrite
+ * B's just-established neutral duty with the stale attempt's own non-neutral open-loop voltage --
+ * and since `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` deliberately never touches duty
+ * on the "not ours" path (B now owns it), nothing corrects this before B's own sequence reaches
+ * `MotorHAL_calibrateCurrentOffsets()`, sampling "zero-current" ADC offsets while a real, non-zero
+ * voltage the stale attempt applied is still driving the motor.
+ *
+ * This function makes the check and the ACTUAL duty write one atomic step (fast register writes
+ * only -- no ADC polling, I2C transaction, or delay is ever inside this critical section, matching
+ * this file's standing rule and the recommendation's explicit "do not hold interrupts disabled
+ * across ADC polling, I2C transactions, or calibration delays"). `foc_controller.c`'s calibration
+ * sequence must route every one of its open-loop duty commands through this function (never call
+ * `MotorHAL_setPhaseDuty()` directly from that context) so that once a different attempt's
+ * generation becomes current, this attempt's OWN write is refused outright rather than racing it.
+ * Combined with B's mode-entry atomically setting neutral duty in the SAME critical section as its
+ * own generation increment, this closes the gap completely: the instant B's generation is live, any
+ * further call from the superseded attempt (still holding the OLD generation number it captured at
+ * its own start) can only ever find a mismatch and change nothing -- B's neutral duty, once
+ * established, can never be overwritten by a stale attempt again, so B's own current-offset
+ * calibration always begins from the neutral state its own mode-entry established. Returns 1 if the
+ * write was applied (still the caller's attempt), or 0 if a different attempt/mode now owns
+ * MODE_CALIBRATION (duty left untouched -- the caller must treat this exactly like
+ * `calibrationAborted()` returning true: discard this step and unwind). */
+uint8_t ModeStateMachine_setCalibrationDutyIfCurrent(uint32_t expected_generation, float duty_a,
+                                                       float duty_b, float duty_c) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t ok = (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation);
+  if (ok) {
+    MotorHAL_setPhaseDuty(duty_a, duty_b, duty_c);
+  }
+  __set_PRIMASK(primask);
+  return ok;
 }
 
 /* *** NEW (2026-09-13, independent verification finding "failed calibration can still force a

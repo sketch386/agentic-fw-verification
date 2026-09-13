@@ -5152,3 +5152,68 @@ bench-verified against real hardware (a pure control-math correction).
 
 **PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no
 `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-07 — Fix: a cancelled calibration could begin overriding parameters after another mode had started
+
+**Scope:** SW-049's `s_calibration_params_pending_cleanup` closes the window around restoring
+calibration's temporary parameters, but the function that actually SETS that flag and applies the
+substitute, `ModeStateMachine_beginCalibrationParamOverride()`, had no ownership check of its own —
+a bare, unconditional write. A further reviewer finding traced how a blocking encoder poll between
+calibration's last ownership check and this call gives a racing CAN request room to move a
+previously-calibrated unit into a closed-loop mode before the pending-cleanup flag is ever set,
+after which the stale calibration attempt applies its temporary substitute directly on top of that
+now-active mode's live parameters. Full evidence: `docs/software_issues.md` SW-052.
+
+**Fix:** `ModeStateMachine_beginCalibrationParamOverride()` now takes `expected_generation` and
+atomically re-verifies ownership before setting the flag and applying the substitute, together, in
+one critical section — matching this file's established atomic-operation shape. Returns 0 (nothing
+touched) if a different mode/attempt already owns the controller.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_calibration_param_override_guards_against_session_confusion()` — 122/122 tests pass (combined
+with D-FW-2026-09-13-08's own new test).
+
+**Confidence:** Very High (99%) — directly traced the exact race via the blocking encoder poll and
+confirmed the fix closes it.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-08 — Fix: an obsolete calibration could still write non-neutral duty into its replacement session
+
+**Scope:** every prior fix in this ownership-race series protected calibration's entry, cleanup,
+and parameter-override steps, but the sweep/ramp loops' own per-iteration open-loop duty commands
+were never brought under the same discipline — each iteration checks ownership once at the top,
+then performs blocking operations before the actual duty write. A further reviewer finding showed a
+stale attempt's unprotected write can overwrite a brand-new attempt's just-established neutral
+duty, and — because cleanup deliberately never touches duty on the "not ours" path — nothing
+corrects this before the new attempt's own current-offset calibration samples "zero-current" ADC
+offsets while the stale voltage command is still applied, corrupting that calibration step
+entirely. Full evidence: `docs/software_issues.md` SW-053.
+
+**Fix:** `applyPhaseVoltages()`'s conversion logic was split into a pure `computePhaseDuty()`
+helper, shared by the existing real-time path and a new `applyCalibrationPhaseVoltagesIfCurrent()`,
+which routes the duty write through a new atomic `ModeStateMachine_setCalibrationDutyIfCurrent()`.
+`openLoopSetAngleVoltage()` and all four of its call sites now check this result and treat failure
+exactly like `calibrationAborted()` returning true. Verified via PRIMASK's own priority-independent
+exclusion that once a new attempt's mode-entry atomically establishes neutral duty together with
+its generation increment, a stale attempt's later write can never corrupt it again, regardless of
+interleaving order — and confirmed every new critical section wraps only a fast register write,
+never an ADC poll, I2C transaction, or delay, per the recommendation's explicit instruction.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). Confirmed no stray unguarded `openLoopSetAngleVoltage()` call sites
+remain. `tests/test_pure_logic.c`'s new
+`test_calibration_duty_write_guards_against_session_confusion()` — 122/122 tests pass.
+
+**Confidence:** High (98%) — directly traced the reviewer's own forward-sweep scenario and
+confirmed the atomicity argument for why the fix is complete, not merely narrowed; not
+bench-verified against a real induced replacement-session entry landing in this specific gap.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.

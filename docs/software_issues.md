@@ -2508,6 +2508,17 @@ corresponding decision entry.
   specific to closed-loop entry. Not bench-verified against a real induced IDLE-to-CURRENT
   transition injected during each blocking calibration stage, per the reviewer's own suggested
   verification method.
+- **PARTIALLY SUPERSEDED (2026-09-13, see SW-052 and SW-053 below):** two further reviewer
+  findings identified that this entry's own mechanisms were incomplete. First,
+  `ModeStateMachine_beginCalibrationParamOverride()` as introduced here was a bare, unconditional
+  flag set with NO ownership check — the blocking encoder poll between the caller's last
+  `calibrationAborted()` check and this call gives a racing CAN request room to move a
+  previously-calibrated unit into a closed-loop mode before the pending-cleanup flag (and the
+  temporary override) was ever applied, letting the stale attempt corrupt that new mode's live
+  parameters (SW-052). Second, this entry's own "Remaining limitations" above under-assessed the
+  mid-sweep-duty-write residual as merely a narrower, lower-consequence variant not worth separate
+  attention — a further finding showed it can corrupt a genuinely NEW calibration attempt's own
+  current-offset calibration, not just cause a transient one-tick glitch (SW-053).
 
 ---
 
@@ -2632,11 +2643,125 @@ corresponding decision entry.
 
 ---
 
-## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-051 follow-ups)
+## SW-052 — A cancelled calibration could begin overriding parameters after another mode had started
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c`
+  (`ModeStateMachine_beginCalibrationParamOverride()`), `Core/Src/foc_controller.c`
+  (`runCalibrationSequence()`'s call to it).
+- **Trigger/execution path:** SW-049 introduced `s_calibration_params_pending_cleanup` specifically
+  to close the window between "a racing mode change succeeds" and "the calibration sequence
+  notices and restores its temporary parameters," but `ModeStateMachine_beginCalibrationParamOverride()`
+  itself — the function that SETS that flag and applies the temporary pole_pairs=1/flux_offset=0
+  substitute — was a bare, unconditional write with no ownership check of its own. A further
+  reviewer finding traced the exact sequence: calibration passes its ownership check, then performs
+  the blocking initial encoder poll (`pollEncoderAndCheckFresh()`, a real I2C transaction); DURING
+  that poll, a racing CAN request can legally move a previously-calibrated unit into a closed-loop
+  mode, since the pending-cleanup flag isn't set yet — SW-049's own gate cannot block what it
+  doesn't yet know is happening. The old calibration attempt then resumes, calls the unconditional
+  `beginCalibrationParamOverride()`, and applies its temporary substitute directly on top of that
+  now-active mode's live commutation parameters — with the 10kHz control ISR free to commutate on
+  them before the stale attempt ever detects the supersession and restores. Confirmed the exact
+  mechanism the reviewer's own framing highlights: "setting an entry-inhibit flag does not stop a
+  mode that has already entered."
+- **Independent solution considered vs. supplied recommendation:** the recommendation ("make
+  beginning calibration's temporary override a generation-aware atomic operation... verify the
+  expected generation still owns calibration... establish the inhibit and temporary parameters
+  within the protected operation... alternatively, eliminate temporary changes to live commutation
+  parameters") was adopted directly, choosing the atomic-operation option over eliminating the
+  temporary-override technique for the same proportionality reason already applied twice before
+  (SW-046, SW-048): redesigning the sweep's own open-loop angle math is a materially larger change
+  than closing a missing ownership check.
+- **Selected implementation:** `ModeStateMachine_beginCalibrationParamOverride()` now takes
+  `expected_generation`, atomically re-verifies `s_mode == MODE_CALIBRATION &&
+  s_calibration_generation == expected_generation`, and ONLY if true, sets the pending-cleanup flag
+  AND applies the temporary substitute together, inside the same critical section — matching
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`'s and
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()`'s established shape. Returns 0 (nothing
+  touched at all) if a different mode/attempt already owns the controller; the caller treats this
+  exactly like `calibrationAborted()` returning true.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). `tests/test_pure_logic.c`'s new
+  `test_calibration_param_override_guards_against_session_confusion()` mirrors the ownership
+  decision with a bug-reproduction case — 122/122 tests pass (combined with SW-053's own new test,
+  documented below).
+- **Remaining limitations:** not bench-verified against a real induced IDLE-to-CURRENT transition
+  injected immediately before override setup, per the reviewer's own suggested verification method.
+
+---
+
+## SW-053 — An obsolete calibration could still write non-neutral duty into its replacement session
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 98%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c` (new
+  `ModeStateMachine_setCalibrationDutyIfCurrent()`), `Core/Src/foc_controller.c`
+  (`applyPhaseVoltages()` split into a pure `computePhaseDuty()` plus a new
+  `applyCalibrationPhaseVoltagesIfCurrent()`, `openLoopSetAngleVoltage()` and all four of its call
+  sites).
+- **Trigger/execution path:** every prior fix in this ownership-race series (SW-037/045/046/048/049/
+  050/052) protected the calibration sequence's ENTRY, CLEANUP, and PARAMETER-OVERRIDE steps, but
+  the sweep/ramp loops' own per-iteration OPEN-LOOP DUTY COMMANDS were never brought under the same
+  discipline. Each iteration checks `calibrationAborted(my_generation)` once at the top, then
+  performs one or more blocking operations (`MotorHAL_serviceBusVoltage()`, `HAL_Delay()`,
+  `pollEncoderAndCheckFresh()`'s I2C transaction) BEFORE actually calling
+  `openLoopSetAngleVoltage()` — any of which gives a racing CAN request room to hand
+  `MODE_CALIBRATION` to a brand-new attempt B (whose own mode-entry atomically sets neutral duty)
+  before the stale attempt's OWN duty write runs. That write, calling `MotorHAL_setPhaseDuty()`
+  directly with no ownership check, would then silently overwrite B's just-established neutral duty
+  with the stale attempt's own non-neutral open-loop voltage. Because
+  `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` deliberately never touches duty on the
+  "not ours" path (by design — B now owns it), NOTHING corrects this before B's own sequence reaches
+  `MotorHAL_calibrateCurrentOffsets()`, sampling "zero-current" ADC offsets while the stale
+  attempt's real, non-zero voltage command is still applied — silently corrupting B's current-sense
+  zero-offset calibration for its entire session. This is precisely the residual SW-049's own
+  "Remaining limitations" had dismissed as a narrower, lower-consequence variant not worth separate
+  attention; this finding shows it corrupts a whole downstream calibration step, not merely a
+  transient one-tick glitch.
+- **Independent solution considered vs. supplied recommendation:** the recommendation offered
+  "protect every calibration output commit with a fresh generation check in the same bounded
+  operation as the duty write," an alternative of "prevent a replacement session from acquiring
+  outputs until the old session acknowledges cancellation," and explicitly warned against holding
+  interrupts disabled across ADC polling, I2C transactions, or calibration delays. The
+  per-write-atomic-check option was adopted: it requires no new cross-attempt handshake/acknowledgment
+  protocol (the "prevent acquisition" alternative would need one), and, critically, VERIFIED that
+  once B's mode-entry atomically establishes neutral duty together with its own generation
+  increment (both already one PRIMASK critical section, pre-existing), PRIMASK's own
+  priority-independent exclusion means A's later generation-gated write attempt and B's mode-entry
+  can never observe inconsistent state — REGARDLESS of which runs first, the interleaving is always
+  resolved correctly, fully confirming B's neutral duty can never be corrupted again once
+  established. This also directly satisfies the recommendation's explicit "do not hold interrupts
+  disabled across ADC polling, I2C transactions, or calibration delays": each new atomic operation
+  wraps only a fast register write, never any of those.
+- **Selected implementation:** `applyPhaseVoltages()`'s voltage-to-duty conversion was split out
+  into a pure `computePhaseDuty()` helper (no `MotorHAL` call), shared by the existing
+  `applyPhaseVoltages()` (used by `FocController_tick()`'s real-time paths, unchanged) and a new
+  `applyCalibrationPhaseVoltagesIfCurrent()`, which routes the actual duty write through the new
+  `ModeStateMachine_setCalibrationDutyIfCurrent(expected_generation, ...)` — an atomic
+  ownership-check-and-write, returning 0 with duty left completely untouched if a different
+  attempt/mode now owns `MODE_CALIBRATION`. `openLoopSetAngleVoltage()` now takes `my_generation`
+  and returns this result; all four call sites (the initial voltage apply, the ramp loop, and both
+  sweep loops) now check the return value and treat a 0 exactly like `calibrationAborted()`
+  returning true (`cal_aborted = 1U; break;`, or an equivalent early return at the non-loop call
+  site).
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). Confirmed no stray unguarded `openLoopSetAngleVoltage()` call sites remain (all
+  four now pass `my_generation` and check the return value). `tests/test_pure_logic.c`'s new
+  `test_calibration_duty_write_guards_against_session_confusion()` mirrors the ownership decision
+  with a bug-reproduction case matching the reviewer's own forward-sweep scenario — 122/122 tests
+  pass.
+- **Remaining limitations:** not bench-verified against a real induced replacement-session entry
+  landing between every specific calibration ownership check and its subsequent duty write, per the
+  reviewer's own suggested verification method.
+
+---
+
+## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-053 follow-ups)
 
 `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link succeeds.
-`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 116/116 characterization tests pass, zero
-warnings. See `docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-13-06`) for the
+`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 122/122 characterization tests pass, zero
+warnings. See `docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-13-08`) for the
 corresponding decision entries.
 
 ## Remaining software limitations (third pass)
@@ -2690,5 +2815,9 @@ corresponding decision entries.
   specifically between the release call and the failure-transition call.
 - SW-051's fix is a self-contained control-math correction, not bench-verified against real
   hardware.
+- SW-052's fix is not bench-verified against a real induced IDLE-to-CURRENT transition injected
+  immediately before override setup.
+- SW-053's fix is not bench-verified against a real induced replacement-session entry landing
+  between every specific calibration ownership check and its subsequent duty write.
 - Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
   this pass have been exercised on real hardware.

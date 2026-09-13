@@ -1464,3 +1464,21 @@ uniformly if the worst phase exceeds the realizable range -- no centering introd
 **RESOLVED:** SW-051. **PIN REMAPPING: NONE** (`foc_controller.c`, `tests/test_pure_logic.c`
 only). Clean full rebuild (46/46 objects); 116/116 host characterization tests pass, including a
 common-mode-component case per the reviewer's own suggested test scope.
+
+## NEW (2026-09-13): Twenty-second and twenty-third follow-up fixes -- a cancelled calibration could begin overriding parameters after another mode had started, and an obsolete calibration could still write non-neutral duty into its replacement session -- see decisions.md D-FW-2026-09-13-07/-08 / docs/software_issues.md SW-052/SW-053
+
+Two further reviewer findings on the calibration ownership-race series (SW-037/045/046/048/049/050):
+(1) ModeStateMachine_beginCalibrationParamOverride() (SW-049) was a bare, unconditional flag set --
+a blocking encoder poll between calibration's last ownership check and this call gives a racing CAN
+request room to move a previously-calibrated unit into a closed-loop mode before the pending-cleanup
+flag is ever set, letting the stale attempt apply its temporary override on top of that new mode's
+live parameters. Fixed by making the function generation-aware and atomic, matching this file's
+established pattern. (2) the sweep/ramp loops' own per-iteration open-loop duty writes were never
+brought under the same ownership discipline -- a stale attempt's unprotected write can overwrite a
+brand-new attempt's just-established neutral duty, corrupting that new attempt's own current-offset
+calibration (sampling "zero-current" ADC offsets while a real voltage is still applied). Fixed with
+a new ModeStateMachine_setCalibrationDutyIfCurrent() atomic write, routed through every one of
+openLoopSetAngleVoltage()'s four call sites. **RESOLVED:** SW-052, SW-053. **PIN REMAPPING: NONE**
+(`mode_state_machine.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c` only). Clean full
+rebuild (46/46 objects); 122/122 host characterization tests pass, including bug-reproduction cases
+for both findings.

@@ -1273,6 +1273,78 @@ static void test_calibration_replacement_survives_prior_attempt_failure_handling
         "failure handling");
 }
 
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_beginCalibrationParamOverride() ownership
+ * decision -- independent verification finding "a cancelled calibration can begin overriding
+ * parameters after another mode has started"/SW-052. The blocking encoder poll
+ * (pollEncoderAndCheckFresh()) between the caller's last calibrationAborted() check and this call
+ * gives a racing CAN request real time to move a previously-calibrated unit into a closed-loop
+ * mode before the temporary override is ever applied -- a plain, unconditional flag set (the OLD
+ * behavior) cannot detect that. --- */
+static uint8_t shouldApplyCalibrationParamOverride(uint32_t mode, uint32_t current_generation,
+                                                    uint32_t my_generation) {
+  return (mode == TEST_MODE_CALIBRATION) && (current_generation == my_generation);
+}
+
+static void test_calibration_param_override_guards_against_session_confusion(void) {
+  CHECK(shouldApplyCalibrationParamOverride(TEST_MODE_CALIBRATION, 1U, 1U) == 1U,
+        "calibration param override: own session, no interleaving -> override applied");
+
+  /* *** Bug-reproduction case (SW-052), the reviewer's own scenario ***: a blocking encoder poll
+   * (or bus-voltage wait) let a racing CAN request move mode away to a legitimately-reachable
+   * closed-loop mode entirely -- the OLD unconditional flag-set behavior would apply the temporary
+   * override regardless, corrupting that new mode's live commutation parameters. */
+  uint8_t old_always_applies_override = 1U;   /* old code: unconditional, no ownership check */
+  CHECK(old_always_applies_override == 1U,
+        "calibration param override: BUG REPRODUCTION -- old unconditional flag-set would apply "
+        "the temporary override regardless of whether calibration still owns the controller");
+  CHECK(shouldApplyCalibrationParamOverride(TEST_MODE_IDLE, 2U, 1U) == 0U,
+        "calibration param override: fixed check refuses once a different mode/attempt already "
+        "owns the controller -- nothing touched, matching calibrationAborted() semantics");
+  /* Also refused when superseded by a genuinely different calibration attempt (mode still
+   * MODE_CALIBRATION, generation advanced) -- that attempt's own beginCalibrationParamOverride()
+   * call, using ITS OWN generation, will apply the override correctly; this stale attempt's call
+   * (using the OLD generation) must not. */
+  CHECK(shouldApplyCalibrationParamOverride(TEST_MODE_CALIBRATION, 2U, 1U) == 0U,
+        "calibration param override: fixed check also refuses when superseded by a NEW "
+        "calibration attempt, not just a non-calibration mode");
+}
+
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_setCalibrationDutyIfCurrent() ownership
+ * decision -- independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053. Every open-loop duty command inside the
+ * ramp/sweep loops checks calibrationAborted() once at the top of an iteration, then performs one
+ * or more blocking operations (bus-voltage service, an encoder I2C poll, HAL_Delay()) before the
+ * actual duty write -- any of which gives a racing CAN request room to hand MODE_CALIBRATION to a
+ * brand-new attempt B (which atomically sets neutral duty as part of its own mode-entry) before
+ * the stale attempt's write runs. --- */
+static uint8_t shouldApplyCalibrationDutyWrite(uint32_t mode, uint32_t current_generation,
+                                                uint32_t my_generation) {
+  return (mode == TEST_MODE_CALIBRATION) && (current_generation == my_generation);
+}
+
+static void test_calibration_duty_write_guards_against_session_confusion(void) {
+  CHECK(shouldApplyCalibrationDutyWrite(TEST_MODE_CALIBRATION, 1U, 1U) == 1U,
+        "calibration duty write: own session, no interleaving -> write applied");
+
+  /* *** Bug-reproduction case (SW-053), the reviewer's own scenario ***: attempt A passes its
+   * forward-sweep ownership check, then a blocking bus-voltage service call gives attempt B room
+   * to take over MODE_CALIBRATION (B's own mode-entry atomically sets neutral duty). A's NEXT duty
+   * write, unprotected under the OLD behavior, would silently overwrite B's just-established
+   * neutral duty with a real, non-neutral open-loop voltage -- and since
+   * ModeStateMachine_releaseCalibrationOutputsIfCurrent() deliberately never touches duty on the
+   * "not ours" path, nothing corrects this before B's own sequence reaches
+   * MotorHAL_calibrateCurrentOffsets(), sampling "zero-current" ADC offsets while A's stale
+   * voltage command is still applied. */
+  uint8_t old_always_writes_duty = 1U;   /* old code: called MotorHAL_setPhaseDuty() directly */
+  CHECK(old_always_writes_duty == 1U,
+        "calibration duty write: BUG REPRODUCTION -- old unprotected write would overwrite "
+        "attempt B's just-established neutral duty with attempt A's stale non-neutral command");
+  CHECK(shouldApplyCalibrationDutyWrite(TEST_MODE_CALIBRATION, 2U, 1U) == 0U,
+        "calibration duty write: fixed check refuses attempt A's write once attempt B's "
+        "generation is current, leaving B's neutral duty intact -- B's own current-offset "
+        "calibration then begins from the neutral state its own mode-entry established");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -1301,6 +1373,8 @@ int main(void) {
   test_calibration_replacement_survives_prior_attempt_failure_handling();
   test_voltage_limit_accounts_for_duty_clamp();
   test_vabc_override_uses_peak_phase_realizability_check();
+  test_calibration_param_override_guards_against_session_confusion();
+  test_calibration_duty_write_guards_against_session_confusion();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

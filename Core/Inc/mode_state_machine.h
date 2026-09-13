@@ -271,8 +271,35 @@ uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_ge
  * MODE_CALIBRATION's own entry (a second calibration attempt legitimately superseding a first is
  * already correctly handled via `s_calibration_generation`, a different mechanism) or MODE_DAMPING
  * (which commands zero duty and does not depend on pole_pairs/flux_offset for correctness, per its
- * own existing exemption from the encoder/current-offset/calibration-validity gate). */
-void ModeStateMachine_beginCalibrationParamOverride(void);
+ * own existing exemption from the encoder/current-offset/calibration-validity gate).
+ *
+ * *** HARDENED (2026-09-13, independent verification finding "a cancelled calibration can begin
+ * overriding parameters after another mode has started"/SW-052, see docs/decisions.md and this
+ * function's definition in mode_state_machine.c) ***: now atomically re-verifies
+ * `expected_generation` still owns `MODE_CALIBRATION` and, ONLY if so, establishes BOTH the
+ * pending-cleanup flag AND the temporary pole_pairs=1/flux_offset=0 override together, inside the
+ * SAME critical section -- a blocking I2C poll or bus-voltage wait between the caller's last
+ * `calibrationAborted()` check and this call can otherwise let a racing CAN request move a
+ * previously-calibrated unit into a closed-loop mode before this function ever runs (the flag
+ * wasn't set yet), so a plain "set the flag" was not enough. Returns 1 if it was still the
+ * caller's attempt (override applied), or 0 if a different mode/attempt already owns the
+ * controller (nothing touched at all -- caller must return immediately, exactly like
+ * `calibrationAborted()` returning true). */
+uint8_t ModeStateMachine_beginCalibrationParamOverride(uint32_t expected_generation);
+
+/* *** NEW (2026-09-13, independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053, see docs/decisions.md and this function's
+ * definition in mode_state_machine.c for the full race trace) ***:
+ * `runCalibrationSequence()`'s open-loop duty commands (via `foc_controller.c`'s
+ * `openLoopSetAngleVoltage()`) must route through this function instead of calling
+ * `MotorHAL_setPhaseDuty()` directly -- it atomically re-verifies `expected_generation` still owns
+ * `MODE_CALIBRATION` and, ONLY if so, applies the duty write, all inside one critical section (a
+ * fast register write only -- never wraps an ADC poll, I2C transaction, or delay). Returns 1 if
+ * the write was applied, or 0 if a different attempt/mode now owns the controller (duty left
+ * completely untouched -- the caller must treat this exactly like `calibrationAborted()` returning
+ * true). */
+uint8_t ModeStateMachine_setCalibrationDutyIfCurrent(uint32_t expected_generation, float duty_a,
+                                                       float duty_b, float duty_c);
 
 /* *** NEW (2026-09-13, independent verification finding "failed calibration can still force a
  * replacement session into IDLE"/SW-050, see docs/decisions.md and this function's definition in

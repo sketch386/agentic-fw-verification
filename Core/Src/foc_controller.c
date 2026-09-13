@@ -133,26 +133,56 @@ static float s_va_override = 0.f, s_vb_override = 0.f, s_vc_override = 0.f;
  * (closed-loop current control, open-loop calibration ramp/sweep, all three override modes)
  * produced only half its intended terminal voltage, halving available voltage headroom/ceiling and
  * silently doubling the effective loop gain relationship assumed elsewhere. */
-static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
+/* *** NEW (2026-09-13, independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***: pure
+ * voltage->duty conversion, split out of applyPhaseVoltages() below so
+ * applyCalibrationPhaseVoltagesIfCurrent() can share the exact same conversion/clamp math without
+ * duplicating it, while routing the actual MotorHAL_setPhaseDuty() write through a
+ * generation-checked atomic function instead of calling it directly. No MotorHAL call in here --
+ * pure arithmetic only. */
+static void computePhaseDuty(float *duty_a, float *duty_b, float *duty_c, float v_a, float v_b,
+                              float v_c, float v_bus) {
   if (v_bus < 1.0f) {
     v_bus = 1.0f;   /* avoid divide-by-near-zero / absurd duty swing if bus is unpowered */
   }
 
-  float duty_a = 0.5f + (v_a / v_bus);
-  float duty_b = 0.5f + (v_b / v_bus);
-  float duty_c = 0.5f + (v_c / v_bus);
+  *duty_a = 0.5f + (v_a / v_bus);
+  *duty_b = 0.5f + (v_b / v_bus);
+  *duty_c = 0.5f + (v_c / v_bus);
 
-  duty_a = FOC_clampf(duty_a, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
-  duty_b = FOC_clampf(duty_b, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
-  duty_c = FOC_clampf(duty_c, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
+  *duty_a = FOC_clampf(*duty_a, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
+  *duty_b = FOC_clampf(*duty_b, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
+  *duty_c = FOC_clampf(*duty_c, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
 
   if (FOC_PHASE_ORDER < 0) {
-    float t = duty_a;
-    duty_a = duty_c;
-    duty_c = t;
+    float t = *duty_a;
+    *duty_a = *duty_c;
+    *duty_c = t;
   }
+}
 
+static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
+  float duty_a, duty_b, duty_c;
+  computePhaseDuty(&duty_a, &duty_b, &duty_c, v_a, v_b, v_c, v_bus);
   MotorHAL_setPhaseDuty(duty_a, duty_b, duty_c);
+}
+
+/* *** NEW (2026-09-13, independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***: calibration's
+ * own equivalent of applyPhaseVoltages(), but the final duty write goes through
+ * ModeStateMachine_setCalibrationDutyIfCurrent() (mode_state_machine.c) instead of calling
+ * MotorHAL_setPhaseDuty() directly -- see that function's own doc comment for the full race this
+ * closes. Used ONLY by runCalibrationSequence()'s open-loop drive (via openLoopSetAngleVoltage()
+ * below); FocController_tick()'s real-time closed-loop/override paths have no "session" concept to
+ * protect and keep calling applyPhaseVoltages() directly. Returns 1 if the write was applied
+ * (still the caller's attempt), or 0 if a different attempt/mode now owns MODE_CALIBRATION (duty
+ * left completely untouched -- the caller must treat this exactly like calibrationAborted()
+ * returning true). */
+static uint8_t applyCalibrationPhaseVoltagesIfCurrent(float v_a, float v_b, float v_c, float v_bus,
+                                                       uint32_t my_generation) {
+  float duty_a, duty_b, duty_c;
+  computePhaseDuty(&duty_a, &duty_b, &duty_c, v_a, v_b, v_c, v_bus);
+  return ModeStateMachine_setCalibrationDutyIfCurrent(my_generation, duty_a, duty_b, duty_c);
 }
 
 /* *** FIX (2026-09-11, code-review finding #5/5, see docs/decisions.md) ***: the voltage-override
@@ -166,7 +196,14 @@ static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
  * current_controller.c's identical inline mag/scale math -- both now share the one
  * foc_math.h implementation instead.) */
 
-static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bus) {
+/* *** FIX (2026-09-13, independent verification finding "an obsolete calibration can still write
+ * non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***: now takes
+ * `my_generation` and returns whether the resulting duty write was actually applied. Every call
+ * site must treat a 0 return exactly like calibrationAborted() returning true: a different
+ * attempt/mode already owns MODE_CALIBRATION, so unwind (cal_aborted=1 inside a loop, or an
+ * immediate return at a non-loop call site) without assuming this command ever reached the motor. */
+static uint8_t openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bus,
+                                        uint32_t my_generation) {
   float theta = FOC_wrapTo2Pi(angle_rad);
   float sin_theta = sinf(theta);
   float cos_theta = cosf(theta);
@@ -180,7 +217,7 @@ static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bu
   FOC_invParkTransform(&v_alpha, &v_beta, 0.f, voltage_v, sin_theta, cos_theta);
   float v_a, v_b, v_c;
   FOC_invClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
-  applyPhaseVoltages(v_a, v_b, v_c, v_bus);
+  return applyCalibrationPhaseVoltagesIfCurrent(v_a, v_b, v_c, v_bus, my_generation);
 }
 
 /* --------------------------------------------------------------------------------------------
@@ -365,18 +402,25 @@ static void runCalibrationSequence(uint32_t my_generation) {
 
   /* *** NEW (2026-09-13, independent verification finding "closed-loop operation can begin before
    * cancelled calibration restores parameters"/SW-049, see docs/decisions.md) ***: must be called
-   * BEFORE the temporary pole_pairs/flux_offset override just below -- see its own doc comment
+   * BEFORE the temporary pole_pairs/flux_offset override -- see its own doc comment
    * (mode_state_machine.h) for the full race this closes. Every subsequent exit path from this
    * function reaches ModeStateMachine_releaseCalibrationOutputsIfCurrent() (already required by
-   * SW-045/046/048), which is the only place this flag is ever cleared. */
-  ModeStateMachine_beginCalibrationParamOverride();
-
-  /* Raw-mechanical-angle mode for the duration of the sweep: with pole_pairs=1 and
-   * flux_offset=0, motor_hal.c's theta_e = wrapTo2Pi(1*theta_m - 0) = theta_m exactly, per its own
-   * documented formula -- reuses the existing MotorHAL layering instead of adding a redundant
-   * "give me the raw angle through getFeedback" path. */
-  MotorHAL_setPolePairs(1U);
-  MotorHAL_setFluxOffsetRad(0.f);
+   * SW-045/046/048), which is the only place the pending-cleanup flag this sets is ever cleared.
+   *
+   * *** HARDENED (2026-09-13, independent verification finding "a cancelled calibration can begin
+   * overriding parameters after another mode has started"/SW-052, see docs/decisions.md) ***: now
+   * atomically re-verifies ownership AND applies the raw-mechanical-angle substitute
+   * (pole_pairs=1, flux_offset=0 -- motor_hal.c's theta_e = wrapTo2Pi(1*theta_m - 0) = theta_m
+   * exactly, per its own documented formula) together, inside mode_state_machine.c's own critical
+   * section, instead of this function calling MotorHAL_setPolePairs()/setFluxOffsetRad() directly
+   * afterward with no ownership check of its own. The blocking encoder poll
+   * (pollEncoderAndCheckFresh()) just above gives a racing CAN request real time to move a
+   * previously-calibrated unit into a closed-loop mode before this exact point -- treat a 0 return
+   * exactly like calibrationAborted() returning true: a different mode/attempt already owns the
+   * controller, so nothing here was ever applied and there is nothing to undo. */
+  if (!ModeStateMachine_beginCalibrationParamOverride(my_generation)) {
+    return;
+  }
 
   /* Current-sense zero-offset calibration: main.c's boot sequence deliberately does NOT call this
    * unconditionally (motor_hal.h's original design intent, preserved) -- it belongs here, as part
@@ -434,15 +478,23 @@ static void runCalibrationSequence(uint32_t my_generation) {
       cal_failed = 1U;
     } else {
       MotorHAL_getFeedback(&fb);
-      openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
-      /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
-       * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
-       * HAL_Delay(FOC_CAL_SETTLE_DELAY_MS) -- the motor stayed energized at this open-loop voltage
-       * for the full 500ms with nothing checking bus-voltage acquisition or a mid-hold abort
-       * request. See calibrationServiceWait()'s own doc comment. No encoder check here -- the ramp
-       * stage that follows doesn't consume an encoder sample. */
-      (void)calibrationServiceWait(FOC_CAL_SETTLE_DELAY_MS, my_generation, 0U, &cal_aborted,
-                                    &cal_failed);
+      /* *** FIX (2026-09-13, independent verification finding "an obsolete calibration can still
+       * write non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***:
+       * openLoopSetAngleVoltage() now routes its duty write through a generation-checked atomic
+       * function and reports whether it was actually applied -- treat a 0 return exactly like
+       * calibrationAborted() returning true. */
+      if (!openLoopSetAngleVoltage(0.f, voltage, fb.v_bus, my_generation)) {
+        cal_aborted = 1U;
+      } else {
+        /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+         * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
+         * HAL_Delay(FOC_CAL_SETTLE_DELAY_MS) -- the motor stayed energized at this open-loop voltage
+         * for the full 500ms with nothing checking bus-voltage acquisition or a mid-hold abort
+         * request. See calibrationServiceWait()'s own doc comment. No encoder check here -- the ramp
+         * stage that follows doesn't consume an encoder sample. */
+        (void)calibrationServiceWait(FOC_CAL_SETTLE_DELAY_MS, my_generation, 0U, &cal_aborted,
+                                      &cal_failed);
+      }
     }
   }
 
@@ -482,7 +534,13 @@ static void runCalibrationSequence(uint32_t my_generation) {
       cal_failed = 1U;
       break;
     }
-    openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
+    /* *** FIX (2026-09-13, independent verification finding "an obsolete calibration can still
+     * write non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***: see
+     * the matching fix on the initial-voltage-apply guard above. */
+    if (!openLoopSetAngleVoltage(0.f, voltage, fb.v_bus, my_generation)) {
+      cal_aborted = 1U;
+      break;
+    }
     /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
      * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
      * HAL_Delay(FOC_CAL_STEP_DELAY_MS) followed by a single post-delay bus-voltage check (the
@@ -573,7 +631,13 @@ static void runCalibrationSequence(uint32_t my_generation) {
       }
       MotorHAL_getFeedback(&fb);
       float angle = ((float)i / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
-      openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
+      /* *** FIX (2026-09-13, independent verification finding "an obsolete calibration can still
+       * write non-neutral duty into its replacement session"/SW-053, see docs/decisions.md) ***:
+       * see the matching fix on the ramp loop above. */
+      if (!openLoopSetAngleVoltage(angle, voltage, fb.v_bus, my_generation)) {
+        cal_aborted = 1U;
+        break;
+      }
       HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
       /* *** NEW (2026-09-12, independent verification finding #5, see docs/decisions.md) ***:
        * re-checked every sample, not just once before the sweep -- a magnet dropout mid-sweep
@@ -623,7 +687,13 @@ static void runCalibrationSequence(uint32_t my_generation) {
         MotorHAL_getFeedback(&fb);
         uint32_t idx = i - 1U;
         float angle = ((float)idx / (float)FOC_CAL_SWEEP_STEPS) * FOC_TWO_PI_F * (float)pole_pairs;
-        openLoopSetAngleVoltage(angle, voltage, fb.v_bus);
+        /* Same generation-checked duty write as the forward loop above -- independent verification
+         * finding "an obsolete calibration can still write non-neutral duty into its replacement
+         * session"/SW-053. */
+        if (!openLoopSetAngleVoltage(angle, voltage, fb.v_bus, my_generation)) {
+          cal_aborted = 1U;
+          break;
+        }
         HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
         /* Same per-sample encoder-health-and-freshness re-check as the forward loop above. */
         if (!pollEncoderAndCheckFresh()) {
