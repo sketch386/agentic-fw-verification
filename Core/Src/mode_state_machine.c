@@ -175,6 +175,23 @@ void ModeStateMachine_endFlashOp(void) {
   __set_PRIMASK(primask);
 }
 
+/* *** NEW (2026-09-12, independent verification finding "calibration's flash save does not
+ * acquire the new reservation"/SW-032, see this function's doc comment in mode_state_machine.h and
+ * docs/decisions.md) ***: mode-set and flash-reserve as ONE atomic step, so there is no window
+ * between them for a racing ModeStateMachine_setMode() call to slip through. */
+uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(void) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t ok = 0U;
+  if (s_mode == MODE_CALIBRATION && !s_flash_op_in_progress) {
+    s_mode = MODE_IDLE;
+    s_flash_op_in_progress = 1U;
+    ok = 1U;
+  }
+  __set_PRIMASK(primask);
+  return ok;
+}
+
 /* Adapted from BHL's MotorController_setMode (reference/BHL_Recoil/motor_controller.c): no
  * PositionController/CurrentController reset calls (those modules don't exist in this codebase --
  * FOC state reset is the Motor Controls Engineer's responsibility). Phase-duty "reset" uses
@@ -281,12 +298,39 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * "calibration has run" precondition would risk the opposite failure: a controller that
        * somehow got PWM enabled without valid calibration (a bug elsewhere) could then be unable
        * to reach its own safe-stop mode. MODE_DAMPING commands zero duty and does not depend on
-       * theta_e/calibration validity for correctness, so it doesn't need this gate. */
+       * theta_e/calibration validity for correctness, so it doesn't need this gate.
+       *
+       * *** FIX (2026-09-12, independent verification finding #2-followup/SW-031, see
+       * docs/decisions.md) ***: this branch still called MotorHAL_enablePWM() with no
+       * s_flash_op_in_progress check, unlike the other two enable sites in this function
+       * (MODE_CALIBRATION above, and the closed-loop/override group below) -- a CAN-requested
+       * MODE_DAMPING transition landing while a flash op was reserved (only possible starting from
+       * MODE_IDLE/DISABLED/DEBUG, since ModeStateMachine_beginFlashOp() requires
+       * !ModeStateMachine_isEnergized()) could still enable PWM mid-operation, violating the
+       * "outputs stay disabled throughout a flash op" guarantee SW-024 intended. Safe to simply
+       * refuse here (same MODE_IDLE + ERROR_NOT_READY response as the other two sites): outputs are
+       * already off (MotorHAL_disablePWM() ran unconditionally above), and reaching this branch with
+       * a flash op in progress means the controller was never actually energized/spinning in the
+       * first place (that's the same precondition beginFlashOp() itself required) -- so there is
+       * nothing this transition needs to actively "damp." A genuine watchdog-triggered MODE_DAMPING
+       * request (HAL_TIM_PeriodElapsedCallback's TIM2 branch, below) can never race this: it only
+       * fires while already energized, which beginFlashOp() itself already refuses to begin a flash
+       * op against. If a fourth enable site is ever added to this function, it must include this
+       * same check -- there is no single shared gate function to fall through to instead, since each
+       * site's response differs slightly and the check must run inside this critical section.
+       * Checked AFTER the allowed-source-mode gate just below (not before) so a request from a
+       * genuinely illegal source mode still reports ERROR_INVALID_MODE, not ERROR_NOT_READY --
+       * flash-op refusal only applies to an otherwise-legal transition. */
       if (s_mode == MODE_IDLE || s_mode == MODE_DAMPING || s_mode == MODE_POSITION
           || s_mode == MODE_VELOCITY || s_mode == MODE_TORQUE || s_mode == MODE_CURRENT
           || s_mode == MODE_VQD_OVERRIDE || s_mode == MODE_VALPHABETA_OVERRIDE
           || s_mode == MODE_VABC_OVERRIDE) {
         /* the only allowed state transitions into this group, matches BHL exactly */
+        if (s_flash_op_in_progress) {
+          s_mode = MODE_IDLE;
+          ModeStateMachine_setErrorBits(ERROR_NOT_READY);
+          goto critical_section_exit;
+        }
         MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
         s_mode = mode;
         /* *** NEW (2026-09-12, independent verification finding SW-009, see docs/decisions.md) ***:

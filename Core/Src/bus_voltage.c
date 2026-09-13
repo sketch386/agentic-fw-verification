@@ -24,10 +24,32 @@ static volatile float s_last_v_bus = 0.f;
  * MotorHAL_init() body, only zeroes this field, it does not read DWT. */
 static volatile uint32_t s_last_v_bus_tick_cycles = 0U;
 
+/* *** NEW (2026-09-12, independent verification finding "bus-voltage freshness reaccepts a frozen
+ * reading after counter wrap"/SW-033, see docs/decisions.md and BusVoltage_hasEverSucceeded()'s
+ * doc comment, bus_voltage.h) ***: explicit latch, separate from the 0-cycles-at-boot value of
+ * `s_last_v_bus_tick_cycles` above -- a freshness TRACKER's own "first call ever" rule (see
+ * MotorHAL_checkFreshnessTracked(), motor_hal.c) would otherwise report "fresh" the very first time
+ * it's invoked, even if that first invocation happens before BusVoltage_service() has ever actually
+ * succeeded (i.e. genuinely no real measurement exists yet, not merely an old one). */
+static volatile uint8_t s_v_bus_ever_valid = 0U;
+
+/* *** NEW (2026-09-12, independent verification finding "ADC recovery failure is distinguished
+ * internally but still has no persistent recovery state"/SW-036, see docs/decisions.md) ***: the
+ * detailed BusVoltage_Result computed inside BusVoltage_service() below (which now includes
+ * BUSVOLTAGE_RESULT_RECOVERY_FAILED, SW-030) was being discarded the moment it reached
+ * MotorHAL_serviceBusVoltage() -- collapsed to a plain success/failure boolean, with no way for
+ * anything (a future diagnostic, a debugger, a log) to tell "an ordinary start failure" apart from
+ * "the regular-group recovery itself just failed, ADSTART may still be stuck" after the fact.
+ * Retained here (not re-exposed through motor_hal.h -- see BusVoltage_getLastResult()'s own doc
+ * comment) so that detail survives past the single call that produced it. */
+static volatile BusVoltage_Result s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
+
 void BusVoltage_init(ADC_HandleTypeDef *hadc1) {
   s_hadc1 = hadc1;
   s_last_v_bus = 0.f;
   s_last_v_bus_tick_cycles = 0U;
+  s_v_bus_ever_valid = 0U;
+  s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
 }
 
 float BusVoltage_read(void) {
@@ -38,9 +60,18 @@ uint32_t BusVoltage_getLastSampleTickCycles(void) {
   return s_last_v_bus_tick_cycles;
 }
 
+uint8_t BusVoltage_hasEverSucceeded(void) {
+  return s_v_bus_ever_valid;
+}
+
+BusVoltage_Result BusVoltage_getLastResult(void) {
+  return s_last_result;
+}
+
 BusVoltage_Result BusVoltage_service(void) {
   if (!s_hadc1) {
-    return BUSVOLTAGE_RESULT_NOT_INITIALIZED;
+    s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
+    return s_last_result;
   }
 
   /* See bus_voltage.h's doc comment on this function for the full SW-015 (PRIMASK removal) and
@@ -49,7 +80,8 @@ BusVoltage_Result BusVoltage_service(void) {
    * to protect), and the success path calls no stop function at all (ADSTART self-clears in
    * hardware for this single-conversion, software-triggered configuration). */
   if (HAL_ADC_Start(s_hadc1) != HAL_OK) {
-    return BUSVOLTAGE_RESULT_START_FAILED;
+    s_last_result = BUSVOLTAGE_RESULT_START_FAILED;
+    return s_last_result;
   }
   if (HAL_ADC_PollForConversion(s_hadc1, 10) != HAL_OK) {
     /* *** FIX (2026-09-12, independent verification finding SW-016, see docs/decisions.md) ***:
@@ -71,14 +103,17 @@ BusVoltage_Result BusVoltage_service(void) {
      * a caller/log can tell "timed out, cleanly recovered" apart from "timed out, and the regular
      * group may now be stuck." No escalated recovery attempted here (e.g. ADC peripheral re-init)
      * -- both outcomes are still failures from MotorHAL_serviceBusVoltage()'s point of view, and
-     * the new MotorHAL_isBusVoltageFresh() gate (finding #4/SW-026) already bounds the real-world
-     * consequence of a stuck regular group by suppressing commutated output once v_bus goes stale,
-     * the same way an unhealthy encoder does; the residual indefinite-failure case is logged in
-     * docs/hardware_validation_issues.md, not solved here. */
+     * foc_controller.c's bus-voltage freshness gate (finding #4/SW-026, hardened SW-033) already
+     * bounds the real-world consequence of a stuck regular group by suppressing commutated output
+     * once v_bus goes stale, the same way an unhealthy encoder does; the residual
+     * indefinite-recovery-failure case is logged in docs/hardware_validation_issues.md, not solved
+     * here. */
     if (ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP) != HAL_OK) {
-      return BUSVOLTAGE_RESULT_RECOVERY_FAILED;
+      s_last_result = BUSVOLTAGE_RESULT_RECOVERY_FAILED;
+      return s_last_result;
     }
-    return BUSVOLTAGE_RESULT_TIMEOUT;
+    s_last_result = BUSVOLTAGE_RESULT_TIMEOUT;
+    return s_last_result;
   }
   uint32_t raw = HAL_ADC_GetValue(s_hadc1);
 
@@ -87,5 +122,7 @@ BusVoltage_Result BusVoltage_service(void) {
    * stamp the sample timestamp on the same success path that latches the value -- see
    * BusVoltage_getLastSampleTickCycles()'s doc comment. */
   s_last_v_bus_tick_cycles = DWT->CYCCNT;
-  return BUSVOLTAGE_RESULT_OK;
+  s_v_bus_ever_valid = 1U;
+  s_last_result = BUSVOLTAGE_RESULT_OK;
+  return s_last_result;
 }

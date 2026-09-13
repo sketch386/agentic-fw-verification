@@ -241,28 +241,42 @@ uint8_t MotorHAL_areCurrentOffsetsValid(void);
  * "stale" should check this return value rather than assume every tick refreshes v_bus. */
 uint8_t MotorHAL_serviceBusVoltage(void);
 
-/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
- * default max-age budget, in ms, for the bus-voltage reading's own freshness check (mirrors
- * ENCODER_MAX_SAMPLE_AGE_MS's category exactly: a provisional SOFTWARE liveness/scheduling budget,
- * not a physical/electrical threshold -- the still-OPEN bus over/undervoltage question,
- * D-2026-09-10-03, is untouched by this). Wider than the encoder's 10ms: bus voltage is a much
- * slower-moving quantity than rotor angle, and this ADC transaction shares the same main-loop
- * iteration budget as the encoder poll. */
-#define BUS_VOLTAGE_MAX_SAMPLE_AGE_MS   50U
+/* *** FIX (2026-09-12, independent verification finding "bus-voltage freshness reaccepts a frozen
+ * reading after counter wrap"/SW-033, see docs/decisions.md) ***: this used to be a plain
+ * `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` + `MotorHAL_getBusVoltageMaxSampleAgeCycles()` +
+ * `MotorHAL_isBusVoltageFresh()` age-check trio (SW-026), on the theory that a 26.8s-continuous
+ * bus-voltage acquisition stall would already be accompanied by more visible symptoms -- WRONG:
+ * unlike a full main-loop stall, an ADC regular-group-specific failure can persist indefinitely
+ * while the encoder poll, CAN dispatch, and everything else keep running completely normally
+ * (`ERROR_GENERAL` is set every failed call, but nothing treats that bit as output-inhibiting).
+ * That means the exact SW-025 periodicity failure mode -- a frozen sample reading "fresh" again
+ * every ~26.8s DWT wrap -- is fully reachable here, not just a theoretical residual. Replaced with
+ * the same SW-025 saturating tracker design (`MotorHAL_checkFreshnessTracked()`) used for the
+ * encoder: `MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS` (500 calls at `FocController_tick()`'s nominal
+ * 10kHz cadence ~= 50ms, matching the old MS-based budget) is compared against a tracker the
+ * caller (`FocController_tick()`) owns and calls UNCONDITIONALLY every tick -- critically, NOT
+ * short-circuited behind `is_commutated_mode` or any other condition the way the removed
+ * `MotorHAL_isBusVoltageFresh()` was (called only when `is_commutated_mode &&` short-circuit
+ * evaluation reached it), since a conditionally-invoked tracker would report a false "first sample
+ * is fresh" the moment a commutated mode is entered after an extended stale-and-uninvoked period,
+ * defeating the whole point. See `MotorHAL_getBusVoltageSampleTickCycles()` below for the plain
+ * accessor `FocController_tick()` feeds into its own tracker (mirrors
+ * `MotorHAL_getEncoderSnapshot()`'s `tick_cycles` output for the encoder). */
+#define MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS   500U
 
-/* Converts BUS_VOLTAGE_MAX_SAMPLE_AGE_MS to cycles at this MCU's actual running core clock --
- * mirrors MotorHAL_getEncoderMaxSampleAgeCycles(). */
-uint32_t MotorHAL_getBusVoltageMaxSampleAgeCycles(void);
+/* *** NEW (2026-09-12, independent verification finding SW-033, see docs/decisions.md) ***: raw DWT
+ * cycle count of the most recent successful `MotorHAL_serviceBusVoltage()` measurement -- a plain
+ * accessor (`bus_voltage.c`'s `BusVoltage_getLastSampleTickCycles()`, wrapped here to keep
+ * `foc_controller.c` going through `MotorHAL_*` rather than reaching into `bus_voltage.h` directly,
+ * matching this header's existing layering). Feed this into `MotorHAL_checkFreshnessTracked()`
+ * against `MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS`, called unconditionally every tick -- see that
+ * macro's own doc comment for why. */
+uint32_t MotorHAL_getBusVoltageSampleTickCycles(void);
 
-/* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: true
- * if BusVoltage_read()'s currently-cached value was latched within BUS_VOLTAGE_MAX_SAMPLE_AGE_MS.
- * Previously nothing checked this -- MotorHAL_serviceBusVoltage()'s callers all discarded its
- * success/failure return, so a persistently-failing bus-voltage acquisition left v_bus silently
- * frozen at its last good value forever, with no consumer able to tell the difference from a
- * genuinely fresh reading. Composes BusVoltage_getLastSampleTickCycles() with
- * MotorHAL_isSampleFresh() -- same wrap-safe age-check primitive already used for the encoder,
- * against its own separately-named budget above. */
-uint8_t MotorHAL_isBusVoltageFresh(void);
+/* *** NEW (2026-09-12, independent verification finding SW-033, see docs/decisions.md) ***: wraps
+ * bus_voltage.h's BusVoltage_hasEverSucceeded() -- see that function's doc comment for why a
+ * freshness tracker alone isn't sufficient at boot, before any measurement has ever succeeded. */
+uint8_t MotorHAL_hasBusVoltageEverBeenMeasured(void);
 
 /* Each duty in [0,1], mapped directly to TIM1 CH1/CH2/CH3 CCR (identity phase order A->CH1,
  * B->CH2, C->CH3 -- NOT verified against this board's actual motor phase wiring, matching the

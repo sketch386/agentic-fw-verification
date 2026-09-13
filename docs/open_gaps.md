@@ -1169,3 +1169,73 @@ Incremental rebuild (`cmake --build --preset Debug`, on top of the fourth pass's
 verified: 46/46 objects, zero warnings, zero errors. Host-executable characterization tests
 (`tests/test_pure_logic.c`, MSVC `cl.exe`): 47/47 pass, including bug-reproduction cases for
 findings 3 and 6 demonstrating the old behavior was genuinely wrong, not just asserted fixed.
+
+## NEW (2026-09-12): Follow-up fix -- `MODE_DAMPING` bypassed the SW-024 flash-operation inhibit -- see decisions.md D-FW-2026-09-12-06 / docs/software_issues.md SW-031
+
+Immediately after the fifth pass landed, an independent reviewer found SW-024's flash-op inhibit
+had been applied to `MODE_CALIBRATION` and the closed-loop group but missed the third
+`MotorHAL_enablePWM()` call site, `MODE_DAMPING` -- confirmed real and fixed with the identical
+check. **RESOLVED:** SW-031. **PIN REMAPPING: NONE** (single added `if` guard in
+`mode_state_machine.c`). Incremental rebuild clean (2/2 objects, zero warnings); no new host test
+needed (single guard on an already-tested path).
+
+## NEW (2026-09-12): Second follow-up fix -- calibration's own flash save never acquired the SW-024 reservation -- see decisions.md D-FW-2026-09-12-07 / docs/software_issues.md SW-032
+
+Same reviewer found `runCalibrationSequence()`'s own end-of-sequence `ConfigStore_save()` call --
+the original motivating case for the PWM-disable-before-save ordering (SW-006/SW-019) -- never
+used SW-024's flash-op reservation at all, since `ModeStateMachine_beginFlashOp()` can't be called
+from `MODE_CALIBRATION` (it requires `!isEnergized()`). Fixed with a new atomic
+`ModeStateMachine_completeCalibrationAndReserveFlash()` that verifies mode, transitions to
+`MODE_IDLE`, and reserves the flash op as one uninterruptible step. **RESOLVED:** SW-032. **PIN
+REMAPPING: NONE** (`mode_state_machine.h`/`.c`, `foc_controller.c` only). Incremental rebuild clean,
+zero warnings; no new host test (cross-module ISR/main-loop concurrency behavior, not pure logic).
+
+## NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT counter wrap -- see decisions.md D-FW-2026-09-12-08 / docs/software_issues.md SW-033
+
+SW-026's bus-voltage freshness check used the same plain age arithmetic SW-025 had already proven
+periodic for the encoder (frozen readings read "fresh" again every ~26.8s DWT wrap) -- reachable in
+practice since an ADC-regular-group-specific failure can persist while everything else keeps
+running normally, unlike a full main-loop stall. Fixed with the same SW-025 saturating tracker,
+computed unconditionally every tick (not gated behind commutated-mode, which would have defeated
+the fix), plus a new `BusVoltage_hasEverSucceeded()` latch closing the reviewer's additional
+"track whether any sample ever existed" point. Supersedes HW-013's prior framing (retargeted to the
+new tick-based budget). **RESOLVED:** SW-033. **PIN REMAPPING: NONE**. Clean full rebuild (46/46
+objects); 51/51 host characterization tests pass, including a bug-reproduction case.
+
+## NEW (2026-09-12): Fourth follow-up fix -- calibration used unchecked/unrefreshed bus voltage at startup and throughout its sweep -- see decisions.md D-FW-2026-09-12-09 / docs/software_issues.md SW-034
+
+SW-026's checked bus-voltage acquisition only ever reached the voltage-ramp loop -- the initial
+wait loop, the initial voltage application, and both sweeps (plus their settling delays) all
+discarded the result, and the runtime freshness gate never applies to `MODE_CALIBRATION`. Fixed by
+checking every acquisition site (6 total) in `runCalibrationSequence()`, reusing the same
+check-then-`cal_failed` pattern already used for the ramp loop. **RESOLVED:** SW-034. **PIN
+REMAPPING: NONE** (`foc_controller.c` only). Incremental rebuild clean; no new host test (pure
+sequencing around an already-tested boolean primitive).
+
+## NEW (2026-09-12): Fifth follow-up fix -- encoder recovery still computed elapsed time across an arbitrarily long dropout -- see decisions.md D-FW-2026-09-12-10 / docs/software_issues.md SW-035
+
+SW-029's own doc comment wrongly claimed dt at the first post-recovery sample was "still the real
+elapsed time across the whole gap" -- it isn't, since the underlying raw-cycle subtraction is only
+valid modulo 2^32 (the same class of bug as SW-025/SW-033). A dropout longer than ~26.8s wraps into
+a false, plausible-looking small dt, producing a spurious velocity estimate. Fixed by reseeding
+(dt=0) instead of differentiating whenever any gap was detected since the last update -- this also
+naturally prevents the velocity integrator from ingesting a bogus contribution at the recovery
+instant (verified against `PositionController_update()`'s actual `dt_s`-gated structure).
+**Explicitly NOT decided:** whether a long-enough dropout should invalidate accumulated position and
+require an explicit recovery action before `MODE_POSITION` resumes -- a new Owner fault-philosophy
+question, same category as SW-008/SW-019/SW-020, logged not invented. **RESOLVED:** SW-035. **PIN
+REMAPPING: NONE**. Incremental rebuild clean; 56/56 host tests pass, including a bug-reproduction
+case.
+
+## NEW (2026-09-12): Sixth follow-up fix -- ADC recovery failure distinguished internally but never retained/exposed -- see decisions.md D-FW-2026-09-12-11 / docs/software_issues.md SW-036
+
+SW-030's `BUSVOLTAGE_RESULT_RECOVERY_FAILED` distinction never survived past the single call that
+produced it -- `MotorHAL_serviceBusVoltage()` collapses every failure into the same boolean, so a
+recovery-itself-failed condition was indistinguishable from an ordinary start failure afterward.
+Fixed the observability half (a new `BusVoltage_getLastResult()` retains and exposes the detail,
+kept out of `motor_hal.h`'s public API per existing layering). **Explicitly NOT decided:** whether a
+persistent failure should escalate to a new latched/explicit-recovery policy, or whether a full ADC
+reinit should ever be attempted (needs cross-module coordination with current sensing) -- a new
+Owner fault-philosophy question, same category as SW-008/SW-019/SW-020/SW-035, logged not invented.
+**RESOLVED (partial):** SW-036. **PIN REMAPPING: NONE**. Incremental rebuild clean; 56/56 host tests
+still pass (no new pure logic -- a retained-state accessor).

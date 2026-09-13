@@ -170,6 +170,61 @@ static void test_dt_wraparound(void) {
         "false multi-second+ delta instead of the true ~199us, confirming SW-017 was a real defect");
 }
 
+/* --- Mirrors foc_controller.c's FocController_tick() decimated position-loop dt computation --
+ * independent verification finding "encoder recovery still computes elapsed time across an
+ * arbitrarily long dropout"/SW-035. Even with SW-025's freshness tracker correctly gating
+ * PositionController_update() itself, the dt computed FOR the first post-recovery call still
+ * subtracted raw cycle counts across the (possibly unbounded) gap -- correct modulo 2^32, but a
+ * gap longer than that (~26.8s at 160MHz) wraps into a plausible-looking but WRONG (falsely small)
+ * dt, which PositionController_update() would then divide a real position change by, producing a
+ * large spurious velocity. The fix reseeds (dt=0) instead of differentiating whenever ANY gap was
+ * detected since the last update, exactly like the existing very-first-sample case. --- */
+static float computeDtSecondsWithGapReseed(uint8_t time_initialized, uint8_t gap_since_last_update,
+                                            uint32_t sample_cycles, uint32_t prev_cycles,
+                                            float clock_hz) {
+  if (!time_initialized || gap_since_last_update) {
+    return 0.f;
+  }
+  uint32_t elapsed_cycles = sample_cycles - prev_cycles;   /* only valid modulo 2^32 */
+  return (float)elapsed_cycles / clock_hz;
+}
+
+static void test_encoder_recovery_dt_reseed(void) {
+  const float CLOCK_HZ = 160000000.f;
+
+  CHECK(computeDtSecondsWithGapReseed(0U, 0U, 1000000U, 900000U, CLOCK_HZ) == 0.f,
+        "dt reseed: very first sample ever -> dt=0 regardless of cycle values");
+
+  /* Ordinary case: initialized, no gap, a normal short elapsed time -- differentiate normally. */
+  float dt = computeDtSecondsWithGapReseed(1U, 0U, 1032000U, 1000000U, CLOCK_HZ);
+  CHECK(fabsf(dt - 0.0002f) < 1e-6f,
+        "dt reseed: initialized, no gap -> real elapsed time computed normally");
+
+  /* A gap was flagged (encoder_ready was false on some intervening tick) -- must reseed to 0,
+   * regardless of what the raw cycle subtraction alone would compute. */
+  CHECK(computeDtSecondsWithGapReseed(1U, 1U, 1032000U, 1000000U, CLOCK_HZ) == 0.f,
+        "dt reseed: gap flagged with a SHORT underlying cycle delta -> still reseeds to 0");
+
+  /* *** Bug-reproduction case (SW-035) ***: a dropout longer than one full 2^32 DWT wrap
+   * (~26.8s at 160MHz) leaves prev_cycles and sample_cycles only ~1ms apart in raw modulo-2^32
+   * terms, even though the true elapsed time was ~26.8s + 1ms. Confirm the OLD (no-reseed) formula
+   * would have produced a small, wrong, plausible-looking dt -- and that the FIXED formula (gap
+   * flagged) correctly reseeds to 0 instead. */
+  uint32_t prev_cycles = 1000000U;
+  uint32_t sample_cycles = prev_cycles + 160000U;   /* naive raw delta: 160000 cycles = 1ms @ 160MHz
+                                                        -- but the TRUE gap wrapped one full 2^32
+                                                        first, so this looks like an ordinary 1ms
+                                                        step to plain subtraction. */
+  float old_buggy_dt = computeDtSecondsWithGapReseed(1U, 0U, sample_cycles, prev_cycles, CLOCK_HZ);
+  CHECK(fabsf(old_buggy_dt - 0.001f) < 1e-6f,
+        "dt reseed: BUG REPRODUCTION -- without the gap flag, a >26.8s dropout that happens to "
+        "wrap back near a 1ms-looking delta is silently accepted as an ordinary short dt");
+  float fixed_dt = computeDtSecondsWithGapReseed(1U, 1U, sample_cycles, prev_cycles, CLOCK_HZ);
+  CHECK(fixed_dt == 0.f,
+        "dt reseed: with the gap flag correctly set, the same wrapped cycle pair reseeds to 0 "
+        "instead of producing the false short dt (confirms SW-035 fix)");
+}
+
 /* --- Mirrors motor_hal.c's MotorHAL_isSampleFresh() -- independent verification finding C/SW-018.
  * --- */
 static uint8_t isSampleFresh(uint32_t sample_cycles, uint32_t now_cycles, uint32_t max_age_cycles) {
@@ -338,22 +393,54 @@ static void test_encoder_freshness_tracker(void) {
         "unchanged samples, unlike a plain age check which would periodically flip back to fresh");
 }
 
-/* --- Mirrors motor_hal.c's MotorHAL_isBusVoltageFresh() composition -- independent verification
- * finding #4/SW-026. --- */
-static uint8_t isBusVoltageFresh(uint32_t last_sample_cycles, uint32_t now_cycles,
-                                  uint32_t max_age_cycles) {
-  return isSampleFresh(last_sample_cycles, now_cycles, max_age_cycles);
+/* --- Mirrors foc_controller.c's bus_voltage_fresh composition -- independent verification finding
+ * "bus-voltage freshness reaccepts a frozen reading after counter wrap"/SW-033. SW-026's original
+ * plain age check (isSampleFresh() above) was periodic exactly like SW-025's encoder bug -- a
+ * frozen v_bus reading read "fresh" again every ~26.8s DWT wrap, and unlike a full main-loop stall,
+ * an ADC-regular-group-specific failure can persist indefinitely while everything else (encoder
+ * poll, CAN) keeps running normally, making this fully reachable, not just theoretical. Replaced
+ * with the same wrap-immune tracker used for the encoder (checkFreshnessTracked() above), ANDed
+ * with an explicit "has a measurement ever succeeded" latch to also close the separate "first call
+ * is always fresh" gap a tracker alone would have at boot, before any real measurement exists. --- */
+static uint8_t isBusVoltageFresh(uint8_t has_ever_succeeded, FreshnessTracker *t,
+                                  uint32_t sample_cycles, uint32_t max_stale_ticks) {
+  return has_ever_succeeded && checkFreshnessTracked(t, sample_cycles, max_stale_ticks);
 }
 
 static void test_bus_voltage_freshness_gate(void) {
-  const uint32_t MAX_AGE = 8000000U;   /* 50ms at 160MHz, matches BUS_VOLTAGE_MAX_SAMPLE_AGE_MS */
+  const uint32_t MAX_STALE_TICKS = 500U;   /* 500 calls at 10kHz ~= 50ms, matches the old MS budget */
+  FreshnessTracker t = {0U, 0U, 0U};
 
-  CHECK(isBusVoltageFresh(1000000U, 1000000U, MAX_AGE) == 1U,
-        "bus-voltage freshness: zero age (just acquired) is fresh");
-  CHECK(isBusVoltageFresh(1000000U, 1000000U + MAX_AGE, MAX_AGE) == 1U,
-        "bus-voltage freshness: exactly at the max-age boundary is still fresh");
-  CHECK(isBusVoltageFresh(1000000U, 1000000U + MAX_AGE + 1U, MAX_AGE) == 0U,
-        "bus-voltage freshness: one cycle past the max-age boundary is stale (blocks commutated output)");
+  /* Boot-time case (SW-033's specific fix): a tracker that has never been called would otherwise
+   * report "fresh" on its first call regardless of has_ever_succeeded -- confirm the AND correctly
+   * suppresses that. */
+  CHECK(isBusVoltageFresh(0U, &t, 0U, MAX_STALE_TICKS) == 0U,
+        "bus-voltage freshness: never successfully measured -> not fresh, even on the tracker's "
+        "first-ever call (SW-033 boot-time gap)");
+
+  /* Once a real measurement has landed, ordinary tracker behavior applies. */
+  CHECK(isBusVoltageFresh(1U, &t, 5000U, MAX_STALE_TICKS) == 1U,
+        "bus-voltage freshness: first real measurement is fresh");
+  uint32_t i;
+  uint8_t stayed_fresh = 1U;
+  for (i = 0; i < MAX_STALE_TICKS; i++) {
+    if (!isBusVoltageFresh(1U, &t, 5000U, MAX_STALE_TICKS)) { stayed_fresh = 0U; }
+  }
+  CHECK(stayed_fresh == 1U, "bus-voltage freshness: frozen reading stays fresh up to the budget");
+  CHECK(isBusVoltageFresh(1U, &t, 5000U, MAX_STALE_TICKS) == 0U,
+        "bus-voltage freshness: frozen reading beyond the budget goes stale");
+
+  /* *** Bug-reproduction case (SW-033) ***: continuing to call with the SAME frozen sample value
+   * for far longer than a DWT wrap would take never re-reports fresh -- unlike the old plain age
+   * check, which would flip back to "fresh" every ~26.8s of continued (but unhealthy) polling. */
+  uint32_t huge_call_count = MAX_STALE_TICKS + 5000000U;
+  for (i = 0; i < huge_call_count; i++) {
+    (void)isBusVoltageFresh(1U, &t, 5000U, MAX_STALE_TICKS);
+  }
+  CHECK(isBusVoltageFresh(1U, &t, 5000U, MAX_STALE_TICKS) == 0U,
+        "bus-voltage freshness: BUG REPRODUCTION -- stays stale across an arbitrarily long run of "
+        "unchanged samples, unlike the old plain age check which would periodically flip back to "
+        "fresh every ~26.8s DWT wrap");
 }
 
 /* --- Mirrors foc_controller.c's applyPhaseVoltages() corrected duty formula -- independent
@@ -401,6 +488,7 @@ int main(void) {
   test_encoder_freshness_tracker();
   test_bus_voltage_freshness_gate();
   test_duty_conversion_invariant();
+  test_encoder_recovery_dt_reseed();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

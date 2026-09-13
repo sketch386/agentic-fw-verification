@@ -393,33 +393,35 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 
 ---
 
-## HW-013 — Bus-voltage sample-freshness budget tuning under real main-loop scheduling (SW-026 residual)
+## HW-013 — Bus-voltage sample-freshness budget tuning under real TIM1 ISR scheduling (SW-033 residual)
 
-- **Description:** SW-026's `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` (50ms) is a provisional software
-  liveness budget chosen by analogy to the encoder's already-established 10ms budget, scaled up for
-  bus voltage's slower-moving nature — not derived from measured real main-loop jitter (CAN traffic
-  bursts, flash-service latency, or how often `MotorHAL_serviceBusVoltage()` actually gets called
-  per unit time under real load).
-- **Why static analysis cannot resolve it:** real main-loop scheduling jitter under representative
-  CAN traffic and other main-loop work cannot be measured without running on real hardware.
+- **Description:** `MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS` (500 calls, SW-033 — supersedes SW-026's
+  original `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` after that value's underlying age-check mechanism was
+  found periodic and replaced with a call-counted tracker) is a provisional software liveness budget
+  assuming `FocController_tick()` is actually driven at its documented nominal 10kHz by TIM1 — not
+  derived from measured real ISR timing.
+- **Why static analysis cannot resolve it:** confirming `FocController_tick()`'s real, sustained
+  call rate (vs. its documented nominal rate) requires running on real hardware.
 - **Relevant schematic nets/components:** none (a software scheduling budget, not a physical
-  circuit characteristic — see `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`'s own doc comment, motor_hal.h).
-- **Relevant firmware constants/functions:** `Core/Inc/motor_hal.h`'s `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`;
-  `Core/Src/motor_hal.c`'s `MotorHAL_isBusVoltageFresh()`.
-- **Required equipment:** assembled board, an oscilloscope or logic analyzer on a GPIO toggled at
-  the top/bottom of the main loop (to measure real iteration period under load), representative CAN
-  traffic generator.
+  circuit characteristic — see `MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS`'s own doc comment,
+  motor_hal.h).
+- **Relevant firmware constants/functions:** `Core/Inc/motor_hal.h`'s
+  `MOTOR_HAL_BUS_VOLTAGE_MAX_STALE_TICKS`; `Core/Src/foc_controller.c`'s `FocController_tick()`
+  (the `bus_voltage_fresh` tracker computation).
+- **Required equipment:** assembled board, an oscilloscope or logic analyzer on a GPIO toggled once
+  per `FocController_tick()` call (to confirm the real, sustained TIM1 ISR rate under load).
 - **Safe test prerequisites:** none beyond normal bench safety practice — this is a timing
   measurement, not a power-stage test.
-- **Proposed measurement procedure:** measure real main-loop iteration period under worst-case
-  representative load (CAN traffic bursts, occasional flash service); confirm 50ms provides adequate
-  margin, tighten or loosen as measured data warrants.
-- **Expected result / acceptance criterion:** a bench-confirmed budget with a clear, stated margin
-  over the worst-case measured main-loop iteration period.
-- **Risk if left unresolved:** low — 50ms is a generous, order-of-magnitude-conservative default; an
-  unmeasured budget risks being either too tight (spurious neutral-duty faults) or looser than
-  necessary (slower detection of a genuinely stuck v_bus reading), not an unsafe direction either way.
-- **Related software issue:** SW-026.
+- **Proposed measurement procedure:** confirm `FocController_tick()`'s real call rate matches its
+  documented 10kHz nominal under worst-case representative load; confirm 500 stale ticks provides
+  adequate margin at the real rate, tighten or loosen as measured data warrants.
+- **Expected result / acceptance criterion:** a bench-confirmed tick budget with a clear, stated
+  margin over the worst-case measured `FocController_tick()` call rate.
+- **Risk if left unresolved:** low — 500 ticks at the documented 10kHz nominal is a generous,
+  order-of-magnitude-conservative default (~50ms); an unmeasured budget risks being either too tight
+  (spurious neutral-duty faults) or looser than necessary (slower detection of a genuinely stuck
+  v_bus reading), not an unsafe direction either way.
+- **Related software issue:** SW-033 (supersedes SW-026 for this specific item).
 - **Status:** Not tested.
 
 ---

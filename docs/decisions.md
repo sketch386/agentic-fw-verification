@@ -4417,3 +4417,206 @@ FILE OR .ioc SETTING WAS TOUCHED.** All fixes are pure software logic (critical-
 return-value checks, a new pure helper function, a corrected arithmetic formula, and a reordered
 guard condition) confined to hand-written `Core/Src`/`Core/Inc` files; no `main.c` changes were
 needed this pass.
+
+---
+
+## D-FW-2026-09-12-06 — Follow-up fix: `MODE_DAMPING` bypassed the SW-024 flash-operation inhibit
+
+**Scope:** immediately after D-FW-2026-09-12-05 (fifth pass, SW-024's flash-op inhibit), an
+independent reviewer found that the inhibit was applied to `MODE_CALIBRATION` and the closed-loop/
+override group but missed `MODE_DAMPING` — the third and only other `MotorHAL_enablePWM()` call
+site in `ModeStateMachine_setMode()`. Verified directly against source: confirmed real and
+reachable (a CAN-requested `MODE_DAMPING` while a flash op is reserved, starting from
+`MODE_IDLE`/`DISABLED`/`DEBUG` per `beginFlashOp()`'s own precondition), and confirmed the fix
+cannot make the genuine watchdog-triggered safety-fallback path any less reachable (the watchdog
+only forces `MODE_DAMPING` while already energized, a state `beginFlashOp()` already refuses to
+reserve against). Full evidence: `docs/software_issues.md` SW-031.
+
+**Fix:** added the same `s_flash_op_in_progress` check used by the other two sites to
+`MODE_DAMPING`'s enable path, placed after the existing allowed-source-mode gate so a genuinely
+illegal source mode still reports `ERROR_INVALID_MODE` rather than `ERROR_NOT_READY`. No shared
+helper function was introduced — each site `goto`s a label in the enclosing function on refusal
+(which a called helper can't do) and each site's exact response differs slightly — instead each of
+the 3 sites now cross-references the other two in comment form, so a future 4th enable site is
+harder to add without noticing the pattern.
+
+**Build:** `cmake --build --preset Debug` (incremental) — 2/2 objects rebuilt, zero warnings, zero
+errors, link succeeds. No new host-testable pure logic was extracted (a single added guard on an
+existing, already-tested production path).
+
+**Confidence:** Very High (99%) — directly confirmed missing check, mechanical fix identical in
+form to the two already-reviewed sites it's modeled on.
+
+**PIN REMAPPING SUMMARY: NONE.** A single added `if` guard in `Core/Src/mode_state_machine.c`; no
+other file touched, no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-07 — Follow-up fix: calibration's own flash save never acquired the SW-024 flash-op reservation
+
+**Scope:** the same reviewer, immediately after D-FW-2026-09-12-06, found that SW-024's flash-op
+reservation was never wired into `runCalibrationSequence()`'s own end-of-sequence
+`ConfigStore_save()` call — the exact call SW-006/SW-019 originally added a PWM-disable-before-save
+step for. `ModeStateMachine_beginFlashOp()` can't be called directly there (it requires
+`!ModeStateMachine_isEnergized()`, which `MODE_CALIBRATION` always fails), so no reservation was
+ever held across the disable-then-save window. Verified reachable: since `MODE_CALIBRATION` is not
+an allowed source mode for `MODE_DAMPING`/the closed-loop group, a single racing CAN request only
+forces `s_mode` to `MODE_IDLE` (no PWM change), but a second request immediately following, now
+legally entering from that `MODE_IDLE`, could enable PWM with nothing to stop it. Full evidence:
+`docs/software_issues.md` SW-032.
+
+**Fix:** new `ModeStateMachine_completeCalibrationAndReserveFlash()` — one PRIMASK critical section
+that verifies `s_mode` is still `MODE_CALIBRATION`, transitions it to `MODE_IDLE`, and reserves
+`s_flash_op_in_progress`, atomically (no separate mode-set-then-reserve calls that would leave their
+own gap). `runCalibrationSequence()` calls this right after confirming PWM is disabled; on failure
+(mode already changed), it discards the computed flux offset and returns, matching the existing
+`cal_aborted` handling exactly. `ModeStateMachine_endFlashOp()` now runs unconditionally after
+`ConfigStore_save()`, on every exit past the reservation point.
+
+**Build:** `cmake --build --preset Debug` (incremental) — clean, zero warnings, zero errors, link
+succeeds.
+
+**Confidence:** High (98%) — directly confirmed missing reservation and reachable race; the fix
+itself introduces one small, newly-reasoned-through atomic primitive rather than reusing an existing
+one verbatim (unlike SW-031), so slightly more novel than a purely mechanical fix, but the
+reachability analysis (documented in the new function's own doc comment, mode_state_machine.h) was
+checked end-to-end including the residual few-instruction window between `MotorHAL_disablePWM()`
+returning and the atomic reserve call, and confirmed safe even there.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-08 — Follow-up fix: bus-voltage freshness reaccepted a frozen reading after DWT counter wrap
+
+**Scope:** the same reviewer found that SW-026's bus-voltage freshness check was built on the same
+plain `now - sample` age arithmetic SW-025 had already proven periodic for the encoder (a frozen
+reading reads "fresh" again every ~26.8s DWT wrap). SW-026's own doc comment had rationalized not
+fixing this by analogy to a full main-loop stall — the reviewer correctly refuted that: an ADC
+regular-group-specific failure can persist indefinitely while the encoder poll, CAN dispatch, and
+everything else keep running normally, and `ERROR_GENERAL` does not inhibit output, so the bug was
+fully reachable. Full evidence: `docs/software_issues.md` SW-033.
+
+**Fix:** replaced the SW-026 plain-age-check trio (`BUS_VOLTAGE_MAX_SAMPLE_AGE_MS`,
+`MotorHAL_getBusVoltageMaxSampleAgeCycles()`, `MotorHAL_isBusVoltageFresh()`) with the same
+saturating tracker design SW-025 introduced for the encoder, computed unconditionally every
+`FocController_tick()` call (not short-circuited behind `is_commutated_mode`, which would have
+defeated the fix — verified this precisely and restructured accordingly), plus a new
+`BusVoltage_hasEverSucceeded()` latch closing the reviewer's additional "track whether any
+successful sample exists" point (a tracker's own "first call is fresh" rule would otherwise
+misfire at boot, before any real measurement exists).
+
+**Build:** `cmake --build --preset Debug --clean-first` — 46/46 objects, zero warnings, zero
+errors, link succeeds. `tests/test_pure_logic.c`'s `test_bus_voltage_freshness_gate()` rewritten to
+match, including a bug-reproduction case — 51/51 tests pass.
+
+**Confidence:** Very High (99%) — directly reachable given SW-030's own existing ADC-regular-group-
+failure-can-persist finding, mechanical application of the already-validated SW-025 design.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/bus_voltage.h`, `Core/Src/bus_voltage.c`,
+`Core/Inc/motor_hal.h`, `Core/Src/motor_hal.c`, `Core/Src/foc_controller.c`,
+`tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-09 — Follow-up fix: calibration used unchecked/unrefreshed bus voltage at startup and throughout its sweep
+
+**Scope:** the same reviewer found that SW-026's checked bus-voltage acquisition only ever reached
+`runCalibrationSequence()`'s voltage-ramp loop — the initial bus-voltage wait loop, the initial
+voltage application, and both 128-step sweeps (plus their settling delays, ~2.3s total) all
+discarded `MotorHAL_serviceBusVoltage()`'s return, and the runtime freshness gate (SW-026/SW-033)
+never applies to `MODE_CALIBRATION` in the first place. A stale cached reading from well before this
+attempt started could let the initial wait loop pass without ever confirming a fresh acquisition,
+and the sweeps ran their entire duration on whatever the ramp last fetched. Full evidence:
+`docs/software_issues.md` SW-034.
+
+**Fix:** every acquisition site in the function now checks the result, reusing the exact
+"check-then-`cal_failed`" pattern already established for the ramp loop (SW-023/SW-026) — no new
+mechanism invented. The initial wait loop tracks the current acquisition's own success separately
+from the voltage magnitude check; the initial voltage-apply guard re-acquires immediately before
+use; both sweep loops refresh at the top of every iteration, before that iteration's own voltage
+application. All 6 `MotorHAL_serviceBusVoltage()` call sites in the function are now checked
+(confirmed by direct grep).
+
+**Build:** `cmake --build --preset Debug` (incremental) — clean, zero warnings, zero errors, link
+succeeds. No new host test needed — pure sequencing around an already-tested boolean primitive.
+
+**Confidence:** Very High (99%) — directly confirmed unchecked/unrefreshed call sites, mechanical
+fix reusing an already-validated pattern from the same function.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-10 — Follow-up fix: encoder recovery still computed elapsed time across an arbitrarily long dropout
+
+**Scope:** the same reviewer found that SW-029's own doc comment made an unverified, and wrong,
+claim: that dt computed at the first post-recovery sample was "still the real elapsed time across
+the whole gap." It isn't — the raw-cycle subtraction feeding that dt is only valid modulo 2^32
+(~26.8s at 160MHz), the exact class of bug SW-025/SW-033 already fixed elsewhere, just not
+recognized here at the time. A dropout exceeding that wraps into a plausible-looking but wrong
+(falsely small) dt, and `PositionController_update()` divides a real position change by it,
+producing a large spurious velocity estimate a torque loop could act on. Full evidence:
+`docs/software_issues.md` SW-035.
+
+**Fix:** a new flag (`s_encoder_gap_since_last_position_update`) tracks, every tick, whether
+`encoder_ready` was ever false since the last position-loop update; when set, the update reseeds
+(`dt=0`, reusing the existing very-first-sample mechanism) instead of differentiating across the
+gap. `PositionController_update()`'s own `dt_s > 1e-6f` guard means this single change also
+correctly prevents the velocity integrator from ingesting a bogus contribution at the recovery
+instant — the reviewer's two concerns (velocity spike, integrator corruption) turned out to share
+one root cause and one fix, verified by reading `PositionController_update()`'s actual structure
+rather than assumed.
+
+**Explicitly NOT decided or implemented:** the reviewer's further point — whether accumulated
+position should be marked invalid and require an explicit recovery action after a long-enough
+dropout, rather than silently resuming — is a genuine fault-response-philosophy question (a
+threshold, and a recovery-action design, neither of which exists yet) in the same category as
+SW-008/SW-019/SW-020. Logged as an open Owner decision, not invented here.
+
+**Build:** `cmake --build --preset Debug` (incremental) — clean, zero warnings, zero errors, link
+succeeds. `tests/test_pure_logic.c`'s new `test_encoder_recovery_dt_reseed()` (including a
+bug-reproduction case) — 56/56 tests pass.
+
+**Confidence:** High (98%) — directly confirmed the wraparound arithmetic flaw and its reachability
+(same verified mechanism as SW-025/SW-033); the "is this fix sufficient for the integrator too"
+claim was independently checked against `PositionController_update()`'s actual code rather than
+assumed.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no
+`.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-11 — Follow-up fix: ADC recovery failure distinguished internally but never retained/exposed
+
+**Scope:** the same reviewer found that SW-030's new `BUSVOLTAGE_RESULT_RECOVERY_FAILED` value never
+survived past the single `BusVoltage_service()` call that produced it — `MotorHAL_serviceBusVoltage()`
+collapses every failure into the same boolean/`ERROR_GENERAL` pair, so a genuine
+recovery-itself-failed condition (ADSTART possibly still stuck) was indistinguishable from an
+ordinary start failure to anything inspecting state afterward. Full evidence:
+`docs/software_issues.md` SW-036.
+
+**Fix (partial, by design):** the reviewer's recommendation had two parts. The observability part
+("retain an acquisition fault/recovery state and expose the last detailed error") has one
+objectively-correct implementation and is done: `bus_voltage.c` now retains the most recent
+`BusVoltage_Result` and exposes it via `BusVoltage_getLastResult()`, deliberately kept out of
+`motor_hal.h`'s public API (matching SW-015/SW-016's existing layering). The policy part ("choose
+either bounded regular-only recovery or a persistent inhibit requiring explicit recovery... full
+ADC reinitialization must be coordinated with current sensing and output shutdown") is a genuine
+fault-response-philosophy decision — a new failure threshold, a new explicit-recovery mechanism,
+and (if ever attempted) a cross-module ADC-reinit sequencing design, none of which exist today and
+none of which this pass invents. Logged as an Owner decision, same category as
+SW-008/SW-019/SW-020/SW-035.
+
+**Build:** `cmake --build --preset Debug` (incremental) — clean, zero warnings, zero errors, link
+succeeds. No new host test — a plain retained-state accessor, not algorithmic logic. 56/56 existing
+tests still pass.
+
+**Confidence:** Very High (99%) — directly confirmed the discarded detail; the fix is a minimal,
+uncontroversial retain-and-expose addition, with the larger policy question explicitly deferred
+rather than guessed at.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/bus_voltage.h`, `Core/Src/bus_voltage.c` only; no
+`.ioc`/CubeMX file touched.

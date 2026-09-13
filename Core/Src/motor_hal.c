@@ -322,23 +322,16 @@ uint8_t MotorHAL_checkFreshnessTracked(MotorHAL_FreshnessTracker *tracker, uint3
   return (tracker->stale_ticks <= max_stale_ticks) ? 1U : 0U;
 }
 
-uint32_t MotorHAL_getBusVoltageMaxSampleAgeCycles(void) {
-  return (SystemCoreClock / 1000U) * BUS_VOLTAGE_MAX_SAMPLE_AGE_MS;
+uint32_t MotorHAL_getBusVoltageSampleTickCycles(void) {
+  /* *** NEW (2026-09-12, independent verification finding SW-033, see docs/decisions.md) ***: see
+   * this function's doc comment in motor_hal.h. Replaces the removed SW-026
+   * MotorHAL_isBusVoltageFresh()/MotorHAL_getBusVoltageMaxSampleAgeCycles() plain-age-check pair,
+   * which reintroduced the exact SW-025 wraparound periodicity bug for bus voltage. */
+  return BusVoltage_getLastSampleTickCycles();
 }
 
-uint8_t MotorHAL_isBusVoltageFresh(void) {
-  /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
-   * plain wrap-safe age check against BUS_VOLTAGE_MAX_SAMPLE_AGE_MS -- the same primitive already
-   * used before the SW-025 tracker existed. This inherits the same narrow, documented SW-025
-   * periodicity limitation in principle (a v_bus acquisition frozen for a full DWT wrap, ~26.8s,
-   * could theoretically read "fresh" again) -- not fitted with the SW-025 saturating tracker here,
-   * since finding #4 did not identify that failure mode for this call site and a 26.8s-continuous
-   * bus-voltage acquisition stall is already accompanied by far more immediately-visible symptoms
-   * (main-loop-driven MotorHAL_serviceBusVoltage() itself would be reporting ERROR_GENERAL every
-   * call throughout). Logged as a residual limitation, not solved here -- see
-   * docs/hardware_validation_issues.md. */
-  return MotorHAL_isSampleFresh(BusVoltage_getLastSampleTickCycles(), MotorHAL_getCycleCount(),
-                                 MotorHAL_getBusVoltageMaxSampleAgeCycles());
+uint8_t MotorHAL_hasBusVoltageEverBeenMeasured(void) {
+  return BusVoltage_hasEverSucceeded();
 }
 
 uint8_t MotorHAL_serviceBusVoltage(void) {

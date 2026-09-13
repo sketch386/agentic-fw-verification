@@ -157,6 +157,31 @@ uint8_t ModeStateMachine_isEnergized(void);
 uint8_t ModeStateMachine_beginFlashOp(void);
 void ModeStateMachine_endFlashOp(void);
 
+/* *** NEW (2026-09-12, independent verification finding "calibration's flash save does not
+ * acquire the new reservation"/SW-032, see docs/decisions.md) ***: `ModeStateMachine_beginFlashOp()`
+ * above requires `!ModeStateMachine_isEnergized()`, which MODE_CALIBRATION itself always fails --
+ * so `runCalibrationSequence()` (foc_controller.c) cannot use it directly for its own end-of-
+ * sequence `ConfigStore_save()` call, and previously called that function with NO reservation held
+ * at all. The disable-PWM-then-save tail has no re-check of its own between disabling PWM and
+ * calling `ConfigStore_save()` (the abort checks earlier in the sweep are stale by the time this
+ * point is reached) -- a racing CAN mode-change request landing in that window (or, since
+ * MODE_CALIBRATION is not an allowed source for MODE_DAMPING/the closed-loop group, TWO racing
+ * requests landing back-to-back -- the first forced to MODE_IDLE via the illegal-transition path,
+ * the second then legally entering from MODE_IDLE) could re-enable PWM before or during the flash
+ * write, with nothing to stop it.
+ *
+ * This function atomically, in ONE PRIMASK critical section: verifies `s_mode` is STILL
+ * MODE_CALIBRATION (i.e. nothing raced in since the caller's last check), transitions it to
+ * MODE_IDLE, and reserves the flash-op inhibit -- closing the gap between "decided to persist" and
+ * "the reservation that blocks a racing PWM-enable is actually held" entirely, rather than leaving
+ * any window between a separate mode-set call and a separate reserve call. Returns 1 on success
+ * (mode is now MODE_IDLE, flash op reserved -- caller MUST call ModeStateMachine_endFlashOp() on
+ * every subsequent exit path, success or failure), or 0 if `s_mode` had already changed away from
+ * MODE_CALIBRATION (a race already won before this call). On 0, the caller must treat this exactly
+ * like its own `calibrationAborted()` returning true: discard the computed result, do not persist,
+ * do not touch mode or PWM further -- whoever already changed the mode owns that transition. */
+uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(void);
+
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);
 void ModeStateMachine_setErrorBits(uint32_t bits);

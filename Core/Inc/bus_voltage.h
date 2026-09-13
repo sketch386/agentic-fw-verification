@@ -114,9 +114,34 @@ BusVoltage_Result BusVoltage_service(void);
 /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: raw
  * DWT cycle count captured at the moment of the most recent BUSVOLTAGE_RESULT_OK measurement --
  * mirrors motor_hal.h's MotorHAL_getEncoderSnapshot() tick_cycles field/subtract-before-convert
- * contract exactly. 0 (DWT's own reset value) if BusVoltage_service() has never yet succeeded.
- * Used by motor_hal.c's MotorHAL_isBusVoltageFresh() -- see that function's doc comment. */
+ * contract exactly. 0 (DWT's own reset value) if BusVoltage_service() has never yet succeeded --
+ * see BusVoltage_hasEverSucceeded() below to distinguish that case from a genuine (if
+ * astronomically unlikely) sample landing exactly on cycle 0. Used by motor_hal.c's
+ * MotorHAL_getBusVoltageSampleTickCycles(), feeding foc_controller.c's freshness tracker. */
 uint32_t BusVoltage_getLastSampleTickCycles(void);
+
+/* *** NEW (2026-09-12, independent verification finding "bus-voltage freshness reaccepts a frozen
+ * reading after counter wrap"/SW-033, see docs/decisions.md) ***: true once BusVoltage_service()
+ * has returned BUSVOLTAGE_RESULT_OK at least once since BusVoltage_init(). A freshness TRACKER's
+ * own "first call is always fresh" rule (MotorHAL_checkFreshnessTracked(), motor_hal.c) would
+ * otherwise report v_bus as "fresh" the very first time it's evaluated, even if that happens before
+ * any real measurement has ever succeeded -- this closes that gap; a caller ANDs this in alongside
+ * the tracker result, same pattern as encoder_healthy gating the encoder's own tracker call. */
+uint8_t BusVoltage_hasEverSucceeded(void);
+
+/* *** NEW (2026-09-12, independent verification finding "ADC recovery failure is distinguished
+ * internally but still has no persistent recovery state"/SW-036, see docs/decisions.md) ***: the
+ * detailed outcome of the most recent BusVoltage_service() call, retained past that single call --
+ * previously, MotorHAL_serviceBusVoltage() (motor_hal.c) collapsed this into a plain
+ * success/failure boolean with nothing keeping the detail (e.g. BUSVOLTAGE_RESULT_RECOVERY_FAILED,
+ * meaning the regular-group recovery itself just failed and ADSTART may still be stuck) around for
+ * a caller/log/debugger to inspect after the fact -- every subsequent failure looked identical
+ * (just "not OK") regardless of its actual cause. Deliberately NOT re-exposed through
+ * motor_hal.h's public API (matching SW-015/SW-016's existing layering choice to keep
+ * BusVoltage_Result's detail out of that layer) -- this accessor is for whoever needs the deeper
+ * diagnostic (a future logging/debug path, or bus_voltage.c's own future recovery logic), not for
+ * ordinary FocController-level consumers, which only ever needed success/failure. */
+BusVoltage_Result BusVoltage_getLastResult(void);
 
 /* TODO (OPEN, decisions.md D-2026-09-10-03 / docs/open_gaps.md): no over/undervoltage threshold
  * check or fault response is implemented anywhere in this module. Do NOT invent threshold values
