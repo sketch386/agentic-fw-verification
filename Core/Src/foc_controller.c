@@ -20,15 +20,12 @@
 #define FOC_DT_S                   (1.f / FOC_COMMUTATION_FREQ_HZ)
 #define FOC_POSITION_LOOP_DECIM    5U       /* nominal 2kHz label -- see foc_controller.h caveat */
 
-/* Bootstrap/low-side-sampling duty clamp -- structurally adapted from
- * reference/BHL_Recoil/powerstage.c's PowerStage_setOutputVoltage clamp (0.02/0.98). This is a
- * generic technique (minimum on-time margin for a bootstrap-supplied high-side gate driver and
- * for low-side current-sense settling), not a board-specific electrical constant -- reused as the
- * same structural choice, not a blindly-copied literal tied to BHL's own hardware. Worth a bench
- * check against STDRIVE101TR's actual bootstrap capacitor sizing once hardware exists (not in
- * evidence anywhere in this project's docs/). */
-#define FOC_DUTY_MIN               0.02f
-#define FOC_DUTY_MAX               0.98f
+/* *** MOVED (2026-09-13, independent verification finding "controller voltage limit does not
+ * account for the final duty clamp"/SW-047, see docs/decisions.md) ***: FOC_DUTY_MIN_F/
+ * FOC_DUTY_MAX_F (the bootstrap/low-side-sampling duty clamp) now live in foc_math.h, alongside
+ * the new FOC_REALIZABLE_VOLTAGE_FRACTION_F this fix introduces -- current_controller.c needs the
+ * same duty-range values to keep its own v_limit consistent with the clamp applyPhaseVoltages()
+ * below actually enforces. See foc_math.h for the full rationale. */
 
 /* Phase-order placeholder, mirrors reference/BHL_Recoil's MOTOR_PHASE_ORDER concept. Default +1
  * (identity -- no A/C swap), matching current_sense.c's and motor_hal.c's own already-identity,
@@ -145,9 +142,9 @@ static void applyPhaseVoltages(float v_a, float v_b, float v_c, float v_bus) {
   float duty_b = 0.5f + (v_b / v_bus);
   float duty_c = 0.5f + (v_c / v_bus);
 
-  duty_a = FOC_clampf(duty_a, FOC_DUTY_MIN, FOC_DUTY_MAX);
-  duty_b = FOC_clampf(duty_b, FOC_DUTY_MIN, FOC_DUTY_MAX);
-  duty_c = FOC_clampf(duty_c, FOC_DUTY_MIN, FOC_DUTY_MAX);
+  duty_a = FOC_clampf(duty_a, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
+  duty_b = FOC_clampf(duty_b, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
+  duty_c = FOC_clampf(duty_c, FOC_DUTY_MIN_F, FOC_DUTY_MAX_F);
 
   if (FOC_PHASE_ORDER < 0) {
     float t = duty_a;
@@ -683,22 +680,54 @@ static void runCalibrationSequence(uint32_t my_generation) {
     }
   }
 
-  /* Release the motor regardless of outcome. */
-  MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
-  MotorHAL_setPolePairs(pole_pairs);
+  /* *** FIX (2026-09-12, independent verification finding "superseded calibration still changes
+   * the replacement session's outputs"/SW-045, see docs/decisions.md) ***: this used to be
+   * `MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f); MotorHAL_setPolePairs(pole_pairs);` run
+   * UNCONDITIONALLY here ("release the motor regardless of outcome"), with the cal_aborted/
+   * cal_failed branches below EACH separately, ALSO unconditionally, restoring
+   * `prior_flux_offset` -- none of these gated on whether this attempt still owns
+   * MODE_CALIBRATION. A racing CAN request handing MODE_CALIBRATION to a brand-new attempt B
+   * (generation advances, PWM re-enabled for B's own sweep) at any point before this line would
+   * let THIS unconditional cleanup silently clobber B's live duty/pole_pairs/flux_offset, even
+   * though the flash-persistence race (SW-037/038) was already closed. A plain ownership check
+   * followed by these same writes, done separately, would still leave a race window for exactly
+   * that same kind of interleaving to land in between -- so the check and every write are now ONE
+   * atomic step (ModeStateMachine_releaseCalibrationOutputsIfCurrent(), mode_state_machine.c),
+   * called FIRST, before anything else in this tail touches PWM/duty/pole_pairs/flux_offset.
+   * `prior_flux_offset` is passed as the restore value unconditionally here -- correct as-is for
+   * the cal_aborted/cal_failed paths below, and a safe placeholder for the success path (which, on
+   * confirmed ownership via ModeStateMachine_completeCalibrationAndReserveFlash() further down,
+   * explicitly overwrites it with the real computed `flux_offset` -- never before that
+   * confirmation, matching finding #5/SW-037's "stage results locally until ownership is
+   * confirmed" precedent). */
+  if (!ModeStateMachine_releaseCalibrationOutputsIfCurrent(my_generation, pole_pairs,
+                                                            prior_flux_offset)) {
+    /* Not our attempt anymore -- whoever changed the mode away (or took over MODE_CALIBRATION
+     * under a later generation) already owns the motor now. No duty, no error bits, no forced
+     * mode, no persistence attempt from here -- matches this function's own long-standing
+     * cal_aborted principle ("whoever changed the mode away already owns that transition"), now
+     * enforced uniformly for every exit path instead of only the ones that happened to already
+     * check it.
+     *
+     * *** NOTE (2026-09-13, independent verification finding "rejected completion can leave the
+     * temporary zero flux offset active"/SW-046, see docs/decisions.md) ***: pole_pairs/
+     * flux_offset MAY still have just been restored by the call above, INSIDE its own atomic
+     * step, even though it returned 0 here -- see its own doc comment (mode_state_machine.c) for
+     * exactly when. Nothing further is needed from this function either way. */
+    return;
+  }
 
   if (cal_aborted) {
     /* Mode changed out from under us mid-sweep -- discard whatever partial sweep data was
      * collected (it was measured against a rotor that may already be coasting/uncontrolled once
-     * the mode changed), restore the pre-calibration flux offset, and bail out WITHOUT persisting
-     * anything to flash. Deliberately do not call ModeStateMachine_setMode()/setErrorBits() here:
-     * whoever changed the mode away from MODE_CALIBRATION already owns that transition. */
-    MotorHAL_setFluxOffsetRad(prior_flux_offset);
+     * the mode changed) and bail out WITHOUT persisting anything to flash. The motor was already
+     * released (neutral duty, pole_pairs/flux_offset restored) atomically, gated on ownership,
+     * above. Deliberately do not call ModeStateMachine_setMode()/setErrorBits() here: whoever
+     * changed the mode away from MODE_CALIBRATION already owns that transition. */
     return;
   }
 
   if (cal_failed) {
-    MotorHAL_setFluxOffsetRad(prior_flux_offset);
     ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
     ModeStateMachine_setMode(MODE_IDLE);
     return;
@@ -714,30 +743,21 @@ static void runCalibrationSequence(uint32_t my_generation) {
    * return" (the `!ModeStateMachine_completeCalibrationAndReserveFlash(...)` branch below) had
    * ALREADY overwritten live MotorHAL state and staged ConfigStore fields with its own
    * possibly-invalid result before that check ever ran. Moved below the ownership confirmation --
-   * see the reviewer's own "stage calibration results locally until ownership is confirmed" point. */
-  /* *** FIX (2026-09-12, independent verification finding SW-006, see docs/decisions.md; hardened
-   * 2026-09-12, independent verification finding D/SW-019) ***: physically disable PWM (clears
-   * BDTR.MOE -- gate driver outputs forced off) BEFORE the ~22-24.5ms flash erase/program below.
-   * Previously the motor was only held at neutral duty (0.5,0.5,0.5, set above) with PWM/MOE still
-   * enabled from MODE_CALIBRATION's entry -- physically zero differential voltage in the
-   * fault-free case, but not the same guarantee as outputs actually being forced off.
+   * see the reviewer's own "stage calibration results locally until ownership is confirmed" point.
    *
-   * The D/SW-019 hardening: MotorHAL_disablePWM()'s return is now checked. On failure, this
-   * function cannot prove PWM is actually off, so it must NOT proceed into the flash write with
-   * the power stage in an unconfirmed state -- skip persistence entirely, force a guaranteed
-   * output-off via MotorHAL_emergencyDisableOutputs() (a single unconditional BDTR.MOE clear,
-   * independent of whatever inconsistent channel-enable state the failed Stop calls left behind),
-   * report ERROR_POWERSTAGE_ERROR, and go to MODE_IDLE (not MODE_DAMPING -- MODE_DAMPING
-   * re-enables PWM, which is wrong immediately after failing to prove PWM can be disabled).
-   * Whether ERROR_POWERSTAGE_ERROR should latch out all energized modes until an explicit
-   * reset/acknowledgement is an Owner fault-response-philosophy decision, same category as
-   * SW-008 -- not decided or invented here. */
-  if (MotorHAL_disablePWM() != HAL_OK) {
-    MotorHAL_emergencyDisableOutputs();
-    ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
-    ModeStateMachine_setMode(MODE_IDLE);
-    return;
-  }
+   * *** FIX (2026-09-12, independent verification finding "superseded calibration still changes
+   * the replacement session's outputs"/SW-045, see docs/decisions.md) ***: the standalone, EARLY
+   * `MotorHAL_disablePWM()` call that used to run here -- BEFORE
+   * ModeStateMachine_completeCalibrationAndReserveFlash()'s own atomic ownership check just below
+   * -- is REMOVED entirely, not fenced: it was always redundant with that function's own internal,
+   * atomic, ownership-gated disablePWM() (added by SW-037's hardening), and being itself
+   * unprotected, it was the exact mechanism the reviewer's "still disables PWM before the
+   * generation-aware ownership check" finding describes -- a stale attempt A disabling PWM that a
+   * new attempt B had only just re-enabled for its own sweep, before A's ownership check ever ran
+   * to refuse the persist. ModeStateMachine_completeCalibrationAndReserveFlash() below already
+   * performs the disable-and-check as one atomic step and already handles a disablePWM failure
+   * (emergency output-off, ERROR_POWERSTAGE_ERROR, forced MODE_IDLE) -- nothing here needs to
+   * duplicate that. */
   /* *** FIX (2026-09-12, independent verification finding "calibration's flash save does not
    * acquire the new reservation"/SW-032, see docs/decisions.md) ***: this tail previously called
    * ConfigStore_save() below with NO reservation held at all -- ModeStateMachine_beginFlashOp()
@@ -759,10 +779,10 @@ static void runCalibrationSequence(uint32_t my_generation) {
    * a different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: now passes
    * `my_generation` (captured by FocController_service() at the moment it dispatched THIS call) so
    * this check can tell "still my attempt" apart from "a different attempt that also happens to be
-   * sitting in MODE_CALIBRATION" -- plain mode equality alone could not. Also re-confirms PWM is
-   * disabled inside the same atomic step, rather than trusting the separate MotorHAL_disablePWM()
-   * call just above to still hold by the time this runs -- see this function's own doc comment
-   * (mode_state_machine.c) for the full race trace. */
+   * sitting in MODE_CALIBRATION" -- plain mode equality alone could not. Also disables PWM as part
+   * of this SAME atomic step (SW-045 removed the separate, unprotected early disablePWM() call
+   * that used to precede this function -- see the doc comment above and this function's own doc
+   * comment in mode_state_machine.c for the full race trace). */
   if (!ModeStateMachine_completeCalibrationAndReserveFlash(my_generation)) {
     /* Not our attempt anymore (or PWM couldn't be re-confirmed disabled, in which case this
      * function has already forced MODE_IDLE and reported ERROR_POWERSTAGE_ERROR itself) --
@@ -1204,9 +1224,11 @@ void FocController_tick(void) {
       break;
 
     case MODE_VQD_OVERRIDE: {
-      /* Same v_bus/sqrt(3) magnitude ceiling as the closed-loop current controller -- see the
-       * FOC_clampVectorMagnitude() doc comment above (finding #5/5 fix). */
-      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+      /* Same realizable-voltage magnitude ceiling as the closed-loop current controller -- see the
+       * FOC_clampVectorMagnitude() doc comment above (finding #5/5 fix) and
+       * FOC_REALIZABLE_VOLTAGE_FRACTION_F's own doc comment (foc_math.h, SW-047) for why this is
+       * v_bus/sqrt(3) scaled by the duty-clamp margin, not the raw v_bus/sqrt(3) ceiling alone. */
+      float v_limit = fb.v_bus * FOC_REALIZABLE_VOLTAGE_FRACTION_F;
       float vq = s_vq_override, vd = s_vd_override;
       FOC_clampVectorMagnitude(&vq, &vd, v_limit);
       float v_alpha, v_beta, v_a, v_b, v_c;
@@ -1217,7 +1239,9 @@ void FocController_tick(void) {
     }
 
     case MODE_VALPHABETA_OVERRIDE: {
-      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+      /* See MODE_VQD_OVERRIDE's own comment just above / FOC_REALIZABLE_VOLTAGE_FRACTION_F's doc
+       * comment (foc_math.h, SW-047). */
+      float v_limit = fb.v_bus * FOC_REALIZABLE_VOLTAGE_FRACTION_F;
       float valpha = s_valpha_override, vbeta = s_vbeta_override;
       FOC_clampVectorMagnitude(&valpha, &vbeta, v_limit);
       float v_a, v_b, v_c;
@@ -1241,8 +1265,9 @@ void FocController_tick(void) {
        * FOC_invClarkSVPWM(), like the other two modes) deliberately preserves this mode's "raw ABC
        * voltages, no space-vector reshaping" semantics -- invClarkSVPWM's third-harmonic injection
        * would change the actual commanded waveform shape, defeating the point of a raw-phase-
-       * voltage debug mode. */
-      float v_limit = fb.v_bus * FOC_ONE_OVER_SQRT3_F;
+       * voltage debug mode. See FOC_REALIZABLE_VOLTAGE_FRACTION_F's doc comment (foc_math.h,
+       * SW-047) for why this uses the duty-clamp-corrected fraction, not raw v_bus/sqrt(3). */
+      float v_limit = fb.v_bus * FOC_REALIZABLE_VOLTAGE_FRACTION_F;
       float va = s_va_override, vb = s_vb_override, vc = s_vc_override;
       /* *** FIX (2026-09-11, code-review finding, "missing sign-guard on v_limit", see
        * docs/decisions.md and FOC_clampVectorMagnitude()'s matching fix in foc_math.h) ***: guard

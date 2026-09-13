@@ -1353,3 +1353,53 @@ after a detected failure is a defect regardless. Fixed by adding the missing `!c
 forward loop's condition, matching its sibling. **RESOLVED:** SW-044. **PIN REMAPPING: NONE**
 (`foc_controller.c` only). Clean full rebuild (46/46 objects); 82/82 host tests unaffected (no new
 pure logic -- reuses SW-023's existing energize-guard characterization).
+
+## NEW (2026-09-12): Fifteenth follow-up fix -- superseded calibration could still change the replacement session's outputs (previously reported, still open after SW-037/SW-038) -- see decisions.md D-FW-2026-09-12-20 / docs/software_issues.md SW-045
+
+SW-037/SW-038 closed the ownership race for flash persistence and the redundant controller reset,
+but the completion tail's OTHER output-affecting writes -- the unconditional duty/pole_pairs
+release, the cal_aborted/cal_failed flux_offset restore, and a separate, unprotected early
+MotorHAL_disablePWM() call that ran before the ownership check -- remained ungated, letting a
+superseded attempt A still corrupt a genuinely active attempt B's PWM/duty/parameters. Per the
+reviewer's own point that a separate check-then-write would retain the race, fixed with a new
+ModeStateMachine_releaseCalibrationOutputsIfCurrent() that makes the ownership check and every
+output write one atomic step, called first in the tail; the redundant early disablePWM() call is
+removed entirely. **Explicitly bounded, not eliminated:** the cal_failed path's error/mode-force
+calls still run a few instructions after the atomic release, a residual few-instruction-scale (not
+sweep- or flash-write-scale) window, logged not silently accepted. **RESOLVED:** SW-045. **PIN
+REMAPPING: NONE** (`mode_state_machine.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c`
+only). Clean full rebuild (46/46 objects); 86/86 host characterization tests pass, including a
+bug-reproduction case.
+
+## NEW (2026-09-13): Sixteenth follow-up fix -- rejected calibration completion could leave the temporary zero flux offset active (previously reported, still open after SW-045) -- see decisions.md D-FW-2026-09-13-01 / docs/software_issues.md SW-046
+
+`runCalibrationSequence()` temporarily overrides live pole_pairs/flux_offset to (1, 0.0) for its
+whole sweep. SW-045's release function only restored the originals when ownership was confirmed
+still current, reasoning the new owner would handle its own state -- true only when the new owner
+is ANOTHER calibration attempt. If the mode changed to something that is not calibration at all,
+nothing else in this codebase ever restores those values, leaving live flux offset stuck at 0
+indefinitely while calibration_valid still claims a good persisted record exists -- a subsequently
+entered closed-loop mode would then commutate using the wrong values undetected. Fixed by having
+ModeStateMachine_releaseCalibrationOutputsIfCurrent() distinguish three outcomes atomically: own
+session (restore everything), superseded by a new calibration attempt (restore nothing, that
+attempt owns its own setup), or lost to a non-calibration mode (restore pole_pairs/flux_offset,
+not duty). **RESOLVED:** SW-046. **PIN REMAPPING: NONE** (`mode_state_machine.h`/`.c`,
+`foc_controller.c`, `tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 92/92 host
+characterization tests pass, including a bug-reproduction case.
+
+## NEW (2026-09-13): Seventeenth follow-up fix -- controller voltage limit did not account for the final duty clamp (newly identified, pre-existing) -- see decisions.md D-FW-2026-09-13-02 / docs/software_issues.md SW-047
+
+current_controller.c's v_limit (v_bus/sqrt(3)) and three matching voltage-override ceilings in
+foc_controller.c assumed the final PWM stage could realize any duty in [0,1], but
+applyPhaseVoltages() actually clamps duty to [0.02, 0.98]. Reproduced the reviewer's own numerical
+example exactly with the real production formulas: a 30-degree vector at the old ceiling clips
+from a requested 24V to a realized 23.04V, and the anti-windup saturation check (using the same
+uncorrected ceiling) never recognized this actuator-stage clipping as saturation. Fixed by adopting
+the reviewer's own conservative, angle-independent bound: new FOC_REALIZABLE_VOLTAGE_FRACTION_F
+(= (DUTY_MAX-DUTY_MIN) * v_bus/sqrt(3)) in foc_math.h, applied at every v_bus/sqrt(3) ceiling in
+the codebase. **Explicitly not implemented:** an exact angle-dependent limit, or feeding real
+modulation saturation back into anti-windup -- logged as possible future refinements.
+**RESOLVED:** SW-047. **PIN REMAPPING: NONE** (`foc_math.h`, `current_controller.c`,
+`foc_controller.c`, `tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 96/96 host
+characterization tests pass, including a 360-degree vector-angle sweep through the real production
+modulation formulas.

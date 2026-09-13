@@ -4895,3 +4895,123 @@ rule is already characterized by SW-023's existing `test_calibration_failed_bloc
 pattern one loop away in the same function.
 
 **PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-20 — Follow-up fix: superseded calibration could still change the replacement session's outputs (previously reported, still open after SW-037/SW-038)
+
+**Scope:** SW-037/SW-038 closed the ownership race for flash persistence and for the redundant
+controller reset, but the reviewer identified that the completion tail's other output-affecting
+writes remained ungated: the unconditional "release the motor" neutral duty/pole_pairs restore, the
+`cal_aborted`/`cal_failed` paths' flux_offset restore, and a separate, unprotected early
+`MotorHAL_disablePWM()` call that ran BEFORE `ModeStateMachine_completeCalibrationAndReserveFlash()`'s
+own ownership check. A superseded attempt A could therefore still corrupt a genuinely active
+attempt B's PWM/duty/parameters, even though persistence itself was already correctly refused. Full
+evidence: `docs/software_issues.md` SW-045.
+
+**Fix:** the reviewer's own closing point — "a separate ownership check followed by an unprotected
+write would retain the race" — ruled out a plain guard-then-write shortcut. A new
+`ModeStateMachine_releaseCalibrationOutputsIfCurrent()` makes the ownership check and every
+output write (neutral duty, pole_pairs/flux_offset restore) ONE atomic step, called first, before
+anything else in the tail. The separate early `MotorHAL_disablePWM()` call is removed entirely —
+redundant with `ModeStateMachine_completeCalibrationAndReserveFlash()`'s own atomic, ownership-gated
+disablePWM(), and it was the specific mechanism enabling "disables PWM before the ownership check."
+
+**Explicitly bounded, not eliminated:** the `cal_failed` path's `ModeStateMachine_setErrorBits()`/
+`setMode(MODE_IDLE)` calls run a few instructions after the atomic release, not inside the same
+critical section — a residual, few-instruction-scale window remains there, qualitatively different
+from the sweep- or flash-write-duration windows this fix closes. Logged, not silently accepted.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_calibration_release_outputs_guards_against_session_confusion()` (including a
+bug-reproduction case reconstructing the A/B interleaving) — 86/86 tests pass.
+
+**Confidence:** High (98%) — directly traced the exact interleaving and confirmed every unguarded
+write by reading `runCalibrationSequence()`'s full tail; not bench-verified against a real induced
+replacement-session transition at each completion-tail output operation.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-01 — Follow-up fix: rejected calibration completion could leave the temporary zero flux offset active (previously reported, still open after SW-045)
+
+**Scope:** `runCalibrationSequence()` temporarily overrides the live pole_pairs/flux_offset to
+`(1, 0.0)` for its entire sweep (a raw-mechanical-angle substitute). SW-045's
+`ModeStateMachine_releaseCalibrationOutputsIfCurrent()` restores the original values only when
+ownership is confirmed still current, reasoning that "whoever now owns the transition owns the
+resulting state" — correct only when the new owner is ANOTHER calibration attempt (which
+overwrites these values itself, unconditionally, before ever using them). If the mode changed to
+something that is not calibration at all, nothing else in this codebase ever restores them, so the
+live flux offset stays stuck at 0 indefinitely while `calibration_valid` still correctly claims a
+good persisted record exists — a subsequently-entered closed-loop mode would then commutate using
+the wrong (temporary) values with nothing detecting the mismatch. Full evidence:
+`docs/software_issues.md` SW-046.
+
+**Fix:** `ModeStateMachine_releaseCalibrationOutputsIfCurrent()` now distinguishes three outcomes,
+still inside the same atomic step as before: (1) ownership confirmed — restore everything
+including duty; (2) superseded by a DIFFERENT calibration attempt (mode still MODE_CALIBRATION,
+generation mismatched) — restore nothing, that attempt owns its own setup; (3) mode is no longer
+MODE_CALIBRATION at all — restore pole_pairs/flux_offset (not duty, which the new mode already
+owns), since nothing else ever will.
+
+**Explicitly considered and declined:** the recommendation's alternative option ("prefer local
+calibration parameters rather than temporarily changing live commutation parameters") would mean
+redesigning the sweep's own open-loop angle computation, not just its cleanup path — out of
+proportion to a missing-restore defect; the restore-based fix was chosen instead, extending
+SW-045's existing mechanism exactly as recommended.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_calibration_release_restores_parameters_even_when_superseded()` (including a
+bug-reproduction case) — 92/92 tests pass.
+
+**Confidence:** Very High (99%) — directly confirmed via `runCalibrationSequence()`'s own
+unconditional top-of-function override and a full read of every `ModeStateMachine_setMode()` case
+showing none of the non-calibration modes touch pole_pairs/flux_offset; not bench-verified against
+a real induced rejection with a subsequent closed-loop mode entry.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/mode_state_machine.h`, `Core/Src/mode_state_machine.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-13-02 — Fix: controller voltage limit did not account for the final duty clamp (newly identified, pre-existing)
+
+**Scope:** `current_controller.c`'s `v_limit = v_bus * FOC_ONE_OVER_SQRT3_F` (and three matching
+voltage-override ceilings in `foc_controller.c`) implicitly assume the final PWM stage can realize
+any duty in `[0, 1]`, but `applyPhaseVoltages()` clamps duty to `[0.02, 0.98]` — a real, physically
+enforced margin. Reproduced the reviewer's own numerical example exactly with the actual
+production formulas: `v_bus=24V`, a 30-degree vector at the old ceiling produces centered phase
+commands `+12V/0V/-12V`, clipped by the duty clamp to a realized `23.04V` of the requested `24V`.
+The anti-windup saturation check uses the SAME uncorrected ceiling, so it never recognized this
+actuator-stage clipping as saturation. Full evidence: `docs/software_issues.md` SW-047.
+
+**Fix:** adopted the recommendation's conservative, angle-independent bound directly: new
+`FOC_DUTY_MARGIN_FACTOR_F` (`= FOC_DUTY_MAX_F - FOC_DUTY_MIN_F` = 0.96) and
+`FOC_REALIZABLE_VOLTAGE_FRACTION_F` (`= FOC_ONE_OVER_SQRT3_F * FOC_DUTY_MARGIN_FACTOR_F`) in
+`foc_math.h` (the duty-clamp constants moved there from `foc_controller.c` so
+`current_controller.c` can share them). Every `v_bus * FOC_ONE_OVER_SQRT3_F` ceiling in the
+codebase — `current_controller.c`'s `v_limit` (both the anti-windup check and the output clamp
+already shared this one field, so consistency follows automatically) and `foc_controller.c`'s
+three voltage-override modes — now uses the corrected fraction.
+
+**Explicitly not implemented (logged as future refinement):** an exact angle-dependent realizable-
+voltage limit, and feeding real modulation saturation back into anti-windup — both more precise
+than the conservative bound but requiring additional design work disproportionate to this Medium-
+severity finding; the conservative bound already closes the actual defect.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_voltage_limit_accounts_for_duty_clamp()` reproduces the reviewer's exact worked example via
+the real production `FOC_invParkTransform()`/`FOC_invClarkSVPWM()` formulas, confirms the fix at
+that angle, and sweeps a full 360-degree rotation confirming no angle requires duty clipping at the
+new ceiling — 96/96 tests pass.
+
+**Confidence:** High (98%) — directly reproduced the reviewer's numerical example with the actual
+production math and confirmed the fix across a full angular sweep, not just the single example.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Inc/foc_math.h`, `Core/Src/current_controller.c`,
+`Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no `.ioc`/CubeMX file touched.

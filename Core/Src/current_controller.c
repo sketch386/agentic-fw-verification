@@ -81,8 +81,23 @@ void CurrentController_update(CurrentController *cc, float sin_theta, float cos_
   FOC_clampVectorMagnitude(&cc->i_q_target, &cc->i_d_target, cc->i_limit);
 
   /* Linear (non-overmodulated) SVPWM voltage-magnitude ceiling: v_bus/sqrt(3). Recomputed every
-   * call since v_bus is a live measurement, not a constant. */
-  cc->v_limit = v_bus * FOC_ONE_OVER_SQRT3_F;
+   * call since v_bus is a live measurement, not a constant.
+   *
+   * *** FIX (2026-09-13, independent verification finding "controller voltage limit does not
+   * account for the final duty clamp"/SW-047, see docs/decisions.md) ***: was
+   * `v_bus * FOC_ONE_OVER_SQRT3_F` -- the raw linear-SVPWM ceiling assumes the final PWM stage can
+   * realize any duty in [0, 1], but foc_controller.c's applyPhaseVoltages() clamps duty to
+   * [FOC_DUTY_MIN_F, FOC_DUTY_MAX_F] (a narrower range, for bootstrap/current-sense-settling
+   * margin). A vector sitting exactly at the old ceiling could still be clipped at that later duty
+   * stage (confirmed numerically: a 30-degree vector at the old ceiling produces centered phase
+   * commands whose duty stage clips to 96% of the requested A-C voltage) -- and since this same
+   * v_limit also gates the anti-windup saturation check below (`v_mag_unclamped > cc->v_limit`),
+   * that check never recognized the clipping as saturation and let the integrator keep winding up
+   * as though the full commanded voltage were actually delivered.
+   * FOC_REALIZABLE_VOLTAGE_FRACTION_F (foc_math.h) folds in the reviewer's own recommended
+   * conservative, angle-independent correction -- see its doc comment for the full derivation and
+   * why every v_bus/sqrt(3) ceiling in this codebase needed the same fix. */
+  cc->v_limit = v_bus * FOC_REALIZABLE_VOLTAGE_FRACTION_F;
 
   float error_q = cc->i_q_target - cc->i_q_measured;
   float error_d = cc->i_d_target - cc->i_d_measured;

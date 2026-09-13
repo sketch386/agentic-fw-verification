@@ -191,6 +191,95 @@ uint32_t ModeStateMachine_getCalibrationGeneration(void) {
   return s_calibration_generation;
 }
 
+/* *** NEW (2026-09-12, independent verification finding "superseded calibration still changes the
+ * replacement session's outputs"/SW-045, see docs/decisions.md) ***: SW-037/SW-038 closed the
+ * ownership race for FLASH PERSISTENCE (ModeStateMachine_completeCalibrationAndReserveFlash()
+ * above) and for the redundant main-loop-context controller reset, but a further reviewer finding
+ * caught that `runCalibrationSequence()`'s tail still performed several OTHER output-affecting
+ * writes -- the unconditional "release the motor" neutral duty + pole_pairs restore, and (in the
+ * cal_aborted/cal_failed paths) the flux_offset restore -- completely UNGATED by session
+ * ownership, and a SEPARATE, unprotected `MotorHAL_disablePWM()` call that ran BEFORE
+ * ModeStateMachine_completeCalibrationAndReserveFlash()'s own atomic ownership check even got a
+ * chance to run. Concretely: attempt A reaches its tail; a racing CAN request(s) hand
+ * MODE_CALIBRATION to a brand-new attempt B (generation advances, PWM re-enabled for B's own
+ * sweep); A resumes and unconditionally sets neutral duty / restores pole_pairs / (on the
+ * cal_aborted/cal_failed path) restores flux_offset, or (on the path toward persistence) calls
+ * MotorHAL_disablePWM() -- ALL of which corrupt B's now-active session's outputs/parameters, even
+ * though the LATER, already-correct generation check would have refused persistence. The
+ * reviewer's own closing point ("a separate ownership check followed by an unprotected write would
+ * retain the race") rules out simply adding a plain `if
+ * (ModeStateMachine_getCalibrationGeneration() == expected) {...}` guard immediately before these
+ * writes -- that leaves a fresh (if narrower) TOCTOU window in the gap between the check and the
+ * write, into which the exact same kind of racing CAN-triggered mode transition can land.
+ *
+ * This function closes it by making the check AND every output write ONE atomic step, exactly
+ * like ModeStateMachine_completeCalibrationAndReserveFlash() already does for the persist step,
+ * so runCalibrationSequence() now calls it FIRST, before anything else in its tail: verifies
+ * `s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation` and, only if
+ * true, atomically sets neutral duty and restores pole_pairs/flux_offset to the caller-supplied
+ * values -- all inside the SAME PRIMASK critical section as the check (matching this file's
+ * established precedent of calling MotorHAL_* register/scalar writes from inside a critical
+ * section: fast, non-blocking, no HAL call that can stall). Returns 0 immediately, having touched
+ * NOTHING, if ownership has already been lost -- the caller (runCalibrationSequence()) must then
+ * return without any further action: no error bits, no forced mode, no persistence attempt --
+ * matching this function's own long-standing cal_aborted principle ("whoever changed the mode away
+ * already owns that transition"), now enforced for every exit path, not just the ones that
+ * happened to already check it.
+ *
+ * Deliberately does NOT itself call MotorHAL_disablePWM() -- that stays exclusively inside
+ * ModeStateMachine_completeCalibrationAndReserveFlash(), called separately, only on the path toward
+ * persistence (the cal_aborted/cal_failed paths never disabled PWM even before this fix, only set
+ * neutral duty -- preserving that existing, unrelated behavior rather than changing it as a side
+ * effect of this race fix). The standalone, EARLY `MotorHAL_disablePWM()` call that used to run in
+ * runCalibrationSequence() BEFORE reaching ModeStateMachine_completeCalibrationAndReserveFlash() is
+ * removed entirely by this fix (not replaced) -- it was always redundant with that function's own
+ * internal, atomic, ownership-gated disablePWM(), and being unprotected, it was the specific
+ * mechanism the reviewer's "still disables PWM before the generation-aware ownership check"
+ * framing describes. */
+uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_generation,
+                                                             uint32_t restore_pole_pairs,
+                                                             float restore_flux_offset_rad) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  uint8_t mode_is_calibration = (s_mode == MODE_CALIBRATION);
+  uint8_t ok = mode_is_calibration && (s_calibration_generation == expected_generation);
+  if (ok) {
+    MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
+    MotorHAL_setPolePairs(restore_pole_pairs);
+    MotorHAL_setFluxOffsetRad(restore_flux_offset_rad);
+  } else if (!mode_is_calibration) {
+    /* *** FIX (2026-09-13, independent verification finding "rejected completion can leave the
+     * temporary zero flux offset active"/SW-046, see docs/decisions.md) ***: `runCalibrationSequence()`
+     * temporarily sets pole_pairs=1/flux_offset=0 (a raw-mechanical-angle substitute) for the
+     * ENTIRE duration of its sweep, long before this function is ever called. If ownership was
+     * lost to a DIFFERENT calibration attempt (the `ok` branch's false case, mode STILL
+     * MODE_CALIBRATION but generation mismatched), that attempt's own `runCalibrationSequence()`
+     * call has not run yet (it cannot start until this main-loop-blocking call returns, per
+     * FocController_service()'s dispatch model) but WILL, unconditionally, set its own
+     * pole_pairs=1/flux_offset=0 at its own very first lines before doing anything else -- so
+     * leaving these untouched here is safe; that attempt will overwrite them regardless.
+     *
+     * But if ownership was lost to something that is NOT another calibration attempt at all
+     * (mode is IDLE, DAMPING, or a closed-loop mode) -- NOTHING else in this codebase ever writes
+     * pole_pairs/flux_offset (confirmed: no other ModeStateMachine_setMode() case touches either).
+     * Skipping the restore in that case, as the `ok`-only version of this function originally did,
+     * left the LIVE commutation parameters stuck at the temporary raw-angle values indefinitely --
+     * `calibration_valid` stays true (untouched, still correctly reflecting the LAST GOOD
+     * persisted record), so a subsequently-entered closed-loop mode would pass
+     * mode_state_machine.c's readiness gate and commutate using pole_pairs=1/flux_offset=0
+     * instead of the actual calibrated values, with nothing detecting the mismatch. Restoring here
+     * (pole_pairs/flux_offset only -- NOT duty, which stays this now-different mode's own
+     * responsibility, exactly like the `ok` branch already respects for duty) closes that gap
+     * without reintroducing the race this function exists to prevent: this is still one atomic
+     * step with the ownership determination, so no separate, unprotected check-then-write window
+     * reopens for a still-hypothetical interleaving. */
+    MotorHAL_setPolePairs(restore_pole_pairs);
+    MotorHAL_setFluxOffsetRad(restore_flux_offset_rad);
+  }
+  __set_PRIMASK(primask);
+  return ok;
+}
+
 /* *** NEW (2026-09-12, independent verification finding "calibration's flash save does not
  * acquire the new reservation"/SW-032, see this function's doc comment in mode_state_machine.h and
  * docs/decisions.md) ***: mode-set and flash-reserve as ONE atomic step, so there is no window

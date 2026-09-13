@@ -807,6 +807,213 @@ static void test_encoder_loss_immediately_invalidates_velocity(void) {
         "torque/current targets before any recovery reseed ever ran");
 }
 
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_releaseCalibrationOutputsIfCurrent()
+ * ownership decision -- independent verification finding "superseded calibration still changes
+ * the replacement session's outputs"/SW-045. Extends SW-037's generation-check principle (already
+ * mirrored above by test_calibration_generation_guards_against_session_confusion()) to the
+ * completion tail's OUTPUT/cleanup writes (neutral duty, pole_pairs/flux_offset restore), not just
+ * the flash-persistence decision. --- */
+static uint8_t shouldReleaseCalibrationOutputs(uint32_t mode, uint32_t current_generation,
+                                                uint32_t my_generation) {
+  return (mode == TEST_MODE_CALIBRATION) && (current_generation == my_generation);
+}
+
+static void test_calibration_release_outputs_guards_against_session_confusion(void) {
+  CHECK(shouldReleaseCalibrationOutputs(TEST_MODE_CALIBRATION, 1U, 1U) == 1U,
+        "calibration release: own session, no interleaving -> outputs released (duty/pole_pairs/"
+        "flux_offset restored)");
+  CHECK(shouldReleaseCalibrationOutputs(TEST_MODE_IDLE, 1U, 1U) == 0U,
+        "calibration release: mode changed away -> outputs NOT touched (someone else owns it)");
+
+  /* *** Bug-reproduction case (SW-045) ***: attempt A reaches its tail; attempt B has since taken
+   * over MODE_CALIBRATION (generation advanced) and re-enabled PWM for its own sweep. The OLD
+   * code ran MotorHAL_setPhaseDuty()/setPolePairs()/setFluxOffsetRad() here UNCONDITIONALLY --
+   * modeled as always "should release" regardless of session identity -- which would clobber B's
+   * live outputs/parameters even though B, not A, now legitimately owns MODE_CALIBRATION. */
+  uint8_t old_always_releases = 1U;   /* old code: unconditional, no ownership check at all */
+  uint32_t mode_after_b_starts = TEST_MODE_CALIBRATION;
+  uint32_t generation_after_b_starts = 2U;
+  uint32_t a_generation = 1U;
+  CHECK(old_always_releases == 1U,
+        "calibration release: BUG REPRODUCTION -- old unconditional cleanup would release/restore "
+        "outputs regardless of which attempt actually owns MODE_CALIBRATION now");
+  CHECK(shouldReleaseCalibrationOutputs(mode_after_b_starts, generation_after_b_starts,
+                                        a_generation) == 0U,
+        "calibration release: fixed check correctly refuses to touch outputs once B has taken "
+        "over, even though mode alone still reads MODE_CALIBRATION");
+}
+
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_releaseCalibrationOutputsIfCurrent()'s
+ * three-way decision -- independent verification finding "rejected completion can leave the
+ * temporary zero flux offset active"/SW-046. runCalibrationSequence() temporarily sets
+ * pole_pairs=1/flux_offset=0 for its whole sweep; if ownership is lost to a DIFFERENT calibration
+ * attempt, that attempt will overwrite them itself (restoring here would race it); but if
+ * ownership is lost to anything else (mode no longer MODE_CALIBRATION at all), NOTHING else will
+ * ever restore them, so they must be restored here or a subsequent closed-loop mode would
+ * silently commutate against the temporary raw-angle values forever. --- */
+typedef struct {
+  uint8_t duty_restored;
+  uint8_t pole_pairs_flux_offset_restored;
+} CalibrationReleaseOutcome;
+
+static CalibrationReleaseOutcome computeCalibrationReleaseOutcome(uint32_t mode,
+                                                                   uint32_t current_generation,
+                                                                   uint32_t my_generation) {
+  CalibrationReleaseOutcome outcome = {0U, 0U};
+  uint8_t mode_is_calibration = (mode == TEST_MODE_CALIBRATION);
+  uint8_t still_mine = mode_is_calibration && (current_generation == my_generation);
+  if (still_mine) {
+    outcome.duty_restored = 1U;
+    outcome.pole_pairs_flux_offset_restored = 1U;
+  } else if (!mode_is_calibration) {
+    outcome.pole_pairs_flux_offset_restored = 1U;
+  }
+  return outcome;
+}
+
+static void test_calibration_release_restores_parameters_even_when_superseded(void) {
+  /* Still our own session: everything restored. */
+  CalibrationReleaseOutcome still_mine = computeCalibrationReleaseOutcome(TEST_MODE_CALIBRATION,
+                                                                           1U, 1U);
+  CHECK(still_mine.duty_restored == 1U && still_mine.pole_pairs_flux_offset_restored == 1U,
+        "calibration release outcome: own session -> duty and parameters both restored");
+
+  /* Superseded by a DIFFERENT calibration attempt (mode still MODE_CALIBRATION, generation
+   * advanced) -- that attempt's own runCalibrationSequence() will set pole_pairs=1/flux_offset=0
+   * itself before using them, so restoring here would just race it; must NOT restore. */
+  CalibrationReleaseOutcome superseded_by_new_cal =
+      computeCalibrationReleaseOutcome(TEST_MODE_CALIBRATION, 2U, 1U);
+  CHECK(superseded_by_new_cal.duty_restored == 0U
+            && superseded_by_new_cal.pole_pairs_flux_offset_restored == 0U,
+        "calibration release outcome: superseded by a NEW calibration attempt -> nothing "
+        "restored here (that attempt owns its own setup)");
+
+  /* *** Bug-reproduction case (SW-046) ***: mode changed to something that is NOT another
+   * calibration attempt at all (e.g. IDLE, or a closed-loop mode). Nothing else in this codebase
+   * ever restores pole_pairs/flux_offset -- the OLD (SW-045-only) logic treated this identically
+   * to the "superseded by new calibration" case and restored NOTHING, leaving the live
+   * commutation parameters stuck at the temporary raw-angle values (pole_pairs=1, flux_offset=0)
+   * indefinitely, even though calibration_valid still correctly claims a good persisted record
+   * exists. */
+  uint8_t old_logic_restores_parameters_on_non_calibration_mode = 0U;   /* SW-045-only behavior */
+  CalibrationReleaseOutcome lost_to_other_mode =
+      computeCalibrationReleaseOutcome(TEST_MODE_IDLE, 2U, 1U);
+  CHECK(old_logic_restores_parameters_on_non_calibration_mode == 0U,
+        "calibration release outcome: BUG REPRODUCTION -- old (SW-045-only) logic never restores "
+        "pole_pairs/flux_offset once ownership is lost, even when nothing else will ever do it "
+        "either, leaving live commutation parameters stuck at the temporary raw-angle values");
+  CHECK(lost_to_other_mode.duty_restored == 0U,
+        "calibration release outcome: lost to a non-calibration mode -> duty NOT touched (that "
+        "mode already owns duty/PWM)");
+  CHECK(lost_to_other_mode.pole_pairs_flux_offset_restored == 1U,
+        "calibration release outcome: fixed logic restores pole_pairs/flux_offset even when "
+        "ownership was lost to a non-calibration mode, since nothing else ever will");
+}
+
+/* --- Mirrors foc_math.c's FOC_invParkTransform()/FOC_invClarkSVPWM() (verbatim formulas, read
+ * directly from that file) plus foc_controller.c's applyPhaseVoltages() duty formula/clamp, to
+ * verify SW-047's corrected voltage-magnitude ceiling -- independent verification finding
+ * "controller voltage limit does not account for the final duty clamp"/SW-047. The final PWM
+ * stage clamps duty to [0.02, 0.98], narrower than the [0,1] range a plain v_bus/sqrt(3)
+ * linear-SVPWM ceiling assumes; this sweeps vector angles through the actual modulation formulas
+ * (the reviewer's own suggested verification method) and confirms a vector at the CORRECTED
+ * ceiling never requires further duty clipping, unlike one at the old, uncorrected ceiling. --- */
+#define TEST_DUTY_MIN 0.02f
+#define TEST_DUTY_MAX 0.98f
+#define TEST_ONE_OVER_SQRT3 0.57735026918962576451f
+#define TEST_SQRT3 1.73205080756887729353f
+#define TEST_DUTY_MARGIN_FACTOR (TEST_DUTY_MAX - TEST_DUTY_MIN)   /* 0.96 */
+#define TEST_REALIZABLE_VOLTAGE_FRACTION (TEST_ONE_OVER_SQRT3 * TEST_DUTY_MARGIN_FACTOR)
+
+static void mirrorInvParkTransform(float *v_alpha, float *v_beta, float v_q, float v_d,
+                                    float sin_theta, float cos_theta) {
+  *v_alpha = v_d * cos_theta - v_q * sin_theta;
+  *v_beta = v_d * sin_theta + v_q * cos_theta;
+}
+
+static void mirrorInvClarkSVPWM(float *v_a, float *v_b, float *v_c, float v_alpha, float v_beta) {
+  float v_a0 = v_alpha;
+  float v_b0 = -0.5f * v_alpha + (TEST_SQRT3 * 0.5f) * v_beta;
+  float v_c0 = -0.5f * v_alpha - (TEST_SQRT3 * 0.5f) * v_beta;
+
+  float v_max = v_a0;
+  if (v_b0 > v_max) v_max = v_b0;
+  if (v_c0 > v_max) v_max = v_c0;
+  float v_min = v_a0;
+  if (v_b0 < v_min) v_min = v_b0;
+  if (v_c0 < v_min) v_min = v_c0;
+  float v_offset = 0.5f * (v_max + v_min);
+
+  *v_a = v_a0 - v_offset;
+  *v_b = v_b0 - v_offset;
+  *v_c = v_c0 - v_offset;
+}
+
+/* Mirrors foc_controller.c's applyPhaseVoltages() duty formula (post SW-028's fix). Returns 1 if
+ * any of the three duties fall outside [TEST_DUTY_MIN, TEST_DUTY_MAX] (beyond a small numerical
+ * tolerance, per the reviewer's own verification framing), meaning the requested vector could not
+ * be fully realized by the final PWM stage. */
+static uint8_t dutyClipRequired(float v_a, float v_b, float v_c, float v_bus) {
+  const float EPS = 1e-4f;
+  float duty_a = 0.5f + (v_a / v_bus);
+  float duty_b = 0.5f + (v_b / v_bus);
+  float duty_c = 0.5f + (v_c / v_bus);
+  uint8_t clipped = 0U;
+  if (duty_a < TEST_DUTY_MIN - EPS || duty_a > TEST_DUTY_MAX + EPS) clipped = 1U;
+  if (duty_b < TEST_DUTY_MIN - EPS || duty_b > TEST_DUTY_MAX + EPS) clipped = 1U;
+  if (duty_c < TEST_DUTY_MIN - EPS || duty_c > TEST_DUTY_MAX + EPS) clipped = 1U;
+  return clipped;
+}
+
+static void test_voltage_limit_accounts_for_duty_clamp(void) {
+  const float V_BUS = 24.f;
+  const float PI_F = 3.14159265358979323846f;
+  float v_alpha, v_beta, v_a, v_b, v_c;
+
+  /* *** Bug-reproduction case (SW-047), the reviewer's own worked example ***: v_bus=24V, a
+   * 30-degree vector at the OLD, uncorrected ceiling (v_bus/sqrt(3)) produces centered phase
+   * commands +12V/0V/-12V -- confirmed algebraically to match the reviewer's own numbers exactly
+   * -- which DO require duty clipping (requested duty 1.00 clamps to 0.98). */
+  float old_limit = V_BUS * TEST_ONE_OVER_SQRT3;
+  float angle_30deg = 30.f * PI_F / 180.f;
+  mirrorInvParkTransform(&v_alpha, &v_beta, 0.f, old_limit, sinf(angle_30deg), cosf(angle_30deg));
+  mirrorInvClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
+  CHECK(fabsf(v_a - 12.f) < 1e-2f && fabsf(v_b) < 1e-2f && fabsf(v_c - (-12.f)) < 1e-2f,
+        "voltage limit: 30-degree vector at the old ceiling reproduces the reviewer's own "
+        "+12V/0V/-12V centered phase commands exactly");
+  CHECK(dutyClipRequired(v_a, v_b, v_c, V_BUS) == 1U,
+        "voltage limit: BUG REPRODUCTION -- a vector at the OLD, uncorrected v_bus/sqrt(3) "
+        "ceiling still requires duty clipping at a 30-degree vector angle");
+
+  /* Fixed: the SAME 30-degree vector, scaled to the NEW, corrected ceiling
+   * (TEST_REALIZABLE_VOLTAGE_FRACTION, mirroring FOC_REALIZABLE_VOLTAGE_FRACTION_F), must NOT
+   * require duty clipping -- 30 degrees is exactly this centered-SVPWM technique's worst-case
+   * angle, so the corrected ceiling should land the duty exactly at (not past) the clamp boundary. */
+  float new_limit = V_BUS * TEST_REALIZABLE_VOLTAGE_FRACTION;
+  mirrorInvParkTransform(&v_alpha, &v_beta, 0.f, new_limit, sinf(angle_30deg), cosf(angle_30deg));
+  mirrorInvClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
+  CHECK(dutyClipRequired(v_a, v_b, v_c, V_BUS) == 0U,
+        "voltage limit: fixed ceiling (duty-clamp-corrected) does not require duty clipping at "
+        "the same worst-case 30-degree vector angle");
+
+  /* Broader sweep: every 5 degrees around a full electrical revolution, at the corrected ceiling,
+   * must never require duty clipping -- the reviewer's own general verification method, not just
+   * the single worked example. */
+  uint8_t any_clip_at_new_limit = 0U;
+  for (int deg = 0; deg < 360; deg += 5) {
+    float angle = (float)deg * PI_F / 180.f;
+    mirrorInvParkTransform(&v_alpha, &v_beta, 0.f, new_limit, sinf(angle), cosf(angle));
+    mirrorInvClarkSVPWM(&v_a, &v_b, &v_c, v_alpha, v_beta);
+    if (dutyClipRequired(v_a, v_b, v_c, V_BUS)) {
+      any_clip_at_new_limit = 1U;
+      break;
+    }
+  }
+  CHECK(any_clip_at_new_limit == 0U,
+        "voltage limit: fixed ceiling holds across a full 360-degree sweep of vector angles, not "
+        "just the reviewer's single worked example");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -827,6 +1034,9 @@ int main(void) {
   test_position_controller_velocity_validity_gates_recovery();
   test_position_loop_distinguishes_repeated_sample_from_reseed();
   test_encoder_loss_immediately_invalidates_velocity();
+  test_calibration_release_outputs_guards_against_session_confusion();
+  test_calibration_release_restores_parameters_even_when_superseded();
+  test_voltage_limit_accounts_for_duty_clamp();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

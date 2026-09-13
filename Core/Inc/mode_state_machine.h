@@ -214,6 +214,39 @@ uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(uint32_t expected_ge
  * runs inside ModeStateMachine_setMode()'s existing critical section. */
 uint32_t ModeStateMachine_getCalibrationGeneration(void);
 
+/* *** NEW (2026-09-12, independent verification finding "superseded calibration still changes the
+ * replacement session's outputs"/SW-045, see docs/decisions.md and this function's definition in
+ * mode_state_machine.c for the full race trace) ***: `runCalibrationSequence()`'s tail must call
+ * this FIRST, before touching PWM/duty/pole_pairs/flux_offset in any way -- it atomically verifies
+ * `expected_generation` still owns MODE_CALIBRATION and, ONLY if so, applies neutral duty and
+ * restores `restore_pole_pairs`/`restore_flux_offset_rad`, all inside ONE critical section. A plain
+ * ownership check followed by a separate, unprotected write would still leave a race window for a
+ * different attempt's mode transition to land in between -- this function exists specifically so
+ * that window does not exist. Returns 1 if it was still the caller's attempt (duty, pole_pairs, and
+ * flux_offset all restored/applied as requested), or 0 if a different attempt now owns
+ * MODE_CALIBRATION or the mode changed to something else entirely -- either way the caller must
+ * return immediately without setting error bits, forcing a mode, or attempting persistence, exactly
+ * like `calibrationAborted()` returning true. Does NOT disable PWM itself -- that stays the
+ * exclusive responsibility of ModeStateMachine_completeCalibrationAndReserveFlash() on the path
+ * toward persistence; this function's job is only the duty/parameter restore common to every exit
+ * path.
+ *
+ * *** HARDENED (2026-09-13, independent verification finding "rejected completion can leave the
+ * temporary zero flux offset active"/SW-046, see docs/decisions.md and this function's definition
+ * in mode_state_machine.c) ***: on a 0 return, `restore_pole_pairs`/`restore_flux_offset_rad` are
+ * STILL applied (duty is not) unless the mode is STILL MODE_CALIBRATION (i.e. a different
+ * calibration attempt now owns it, and that attempt's own upcoming `runCalibrationSequence()` call
+ * will overwrite these itself before using them) -- otherwise NOTHING else in this codebase ever
+ * restores the temporary raw-angle pole_pairs=1/flux_offset=0 values `runCalibrationSequence()`
+ * applies for its whole sweep, and a subsequently-entered closed-loop mode would silently
+ * commutate against them forever, with `calibration_valid` still (correctly) claiming a good
+ * persisted record exists. The caller's 0/1 return-value CONTRACT is unchanged by this hardening --
+ * only whether pole_pairs/flux_offset get restored on the 0 path differs, based on why ownership
+ * was lost. */
+uint8_t ModeStateMachine_releaseCalibrationOutputsIfCurrent(uint32_t expected_generation,
+                                                             uint32_t restore_pole_pairs,
+                                                             float restore_flux_offset_rad);
+
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);
 void ModeStateMachine_setErrorBits(uint32_t bits);
