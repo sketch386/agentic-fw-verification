@@ -80,6 +80,7 @@ void PositionController_init(PositionController *pc) {
   pc->n_rotations = 0;
   pc->prev_mech_angle_rad = 0.f;
   pc->initialized = 0U;
+  pc->velocity_valid = 0U;
 }
 
 void PositionController_reset(PositionController *pc) {
@@ -90,6 +91,15 @@ void PositionController_reset(PositionController *pc) {
   pc->torque_target = 0.f;
   pc->velocity_target = 0.f;
   pc->position_target = pc->position_measured;
+  /* *** NOTE (2026-09-12, independent verification finding SW-040, see docs/decisions.md) ***:
+   * deliberately does NOT touch velocity_valid -- this function resyncs SETPOINTS to current
+   * MEASUREMENTS (preventing a setpoint-jump/torque-spike on mode entry), it does not assert
+   * anything new about whether velocity_measured itself is currently trustworthy. That is
+   * PositionController_update()'s own concern (see velocity_valid's doc comment,
+   * position_controller.h): if a real second post-gap sample already made it true, an ordinary mode
+   * switch should not need to re-earn that; if it's still false (e.g. right at boot, before any
+   * decimated update has ever run), leaving it false correctly keeps output suppressed until one
+   * does, rather than this function silently vouching for a measurement it never actually took. */
 }
 
 static float clampRange(float value, float lo, float hi) {
@@ -124,8 +134,18 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
    * low-pass-by-subsampling). Flagged in position_controller.h: real freshness is bounded by
    * this board's AS5600L I2C polling rate, not the nominal decimation label -- a known,
    * documented limitation, not silently hidden. --- */
+  /* *** FIX (2026-09-12, independent verification finding "encoder recovery avoids the false delta
+   * but resumes control using stale velocity and integrators"/SW-040, see docs/decisions.md) ***:
+   * dt_s <= 1e-6f (the very first sample ever, or a post-encoder-gap reseed -- see
+   * foc_controller.c) already correctly skipped computing a new velocity_measured (SW-035), but
+   * left the OLD value in place with nothing marking it stale -- the cascade below then used it
+   * immediately as though it were current. velocity_valid now tracks exactly that: true only right
+   * after a REAL finite-difference computation, false on every dt_s<=1e-6f call. */
   if (dt_s > 1e-6f) {
     pc->velocity_measured = (new_position_measured - pc->position_measured) / dt_s;
+    pc->velocity_valid = 1U;
+  } else {
+    pc->velocity_valid = 0U;
   }
   pc->position_measured = new_position_measured;
   /* See position_controller.h's doc comment on position_measured_reported: kept in sync here so
@@ -145,7 +165,19 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
                                         -pc->velocity_limit, pc->velocity_limit);
   }
 
-  if (mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) {
+  /* *** FIX (2026-09-12, independent verification finding "encoder recovery avoids the false delta
+   * but resumes control using stale velocity and integrators"/SW-040, see docs/decisions.md) ***:
+   * added `&& pc->velocity_valid`. Previously this ran unconditionally for these two modes even on
+   * a dt_s==0 call, computing velocity_error/torque_setpoint (and accumulating into
+   * velocity_integrator) from whatever velocity_measured happened to be left over from before a
+   * gap -- e.g. a genuine 20 rad/s right before an encoder dropout, still 20 rad/s (not zero, not
+   * garbage -- just STALE) the instant the encoder recovers, immediately fed into a torque
+   * computation as if it were a fresh measurement. Skipping this entire block while velocity_valid
+   * is false freezes torque_setpoint (and velocity_integrator, since its own update is inside this
+   * same block) at their last values instead -- the same zero-order-hold convention already used
+   * for every other kind of stale feedback in this codebase, not a synthetic "assume zero velocity"
+   * substitution the reviewer's recommendation specifically warned against. */
+  if ((mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) && pc->velocity_valid) {
     float velocity_error = pc->velocity_setpoint - pc->velocity_measured;
     float torque_unclamped = pc->velocity_kp * velocity_error + pc->velocity_integrator;
     uint8_t saturated = (torque_unclamped > pc->torque_limit) || (torque_unclamped < -pc->torque_limit);

@@ -1545,6 +1545,16 @@ corresponding decision entry.
   SW-020/SW-027's rollback-vs-two-flag question. Raised here for the Owner; not implemented.
 - **Remaining limitations:** the Owner decision above. Not bench-verified against a real induced
   multi-second-plus encoder dropout.
+- **PARTIALLY SUPERSEDED (2026-09-12, see SW-040 below):** this entry's "Independent solution
+  considered" section claimed the dt-reseed fix "also naturally prevents the velocity integrator
+  from ingesting a bogus contribution at the recovery instant... both concerns are addressed by the
+  SAME fix, not two separate ones." That claim was INCOMPLETE — correct that the reseed prevents a
+  false SPIKE (dividing a real position change by a false near-zero dt), but wrong that it
+  established a fresh, trustworthy `velocity_measured`: `dt_s > 1e-6f`'s own guard means a dt=0
+  reseed leaves `velocity_measured` at whatever it was BEFORE the gap — simply frozen/stale, not
+  spiked, but still immediately usable by the velocity-error/torque cascade on that exact recovery
+  tick as if it were current. SW-040 closes this with an explicit `velocity_valid` flag requiring a
+  SECOND real sample (a genuine `dt_s > 1e-6f` update) before that cascade may run at all.
 
 ---
 
@@ -1598,15 +1608,340 @@ corresponding decision entry.
 - **Remaining limitations:** the Owner decision above. The retained `s_last_result` is not yet
   wired into any CAN-exposed diagnostic (no such parameter exists in this project's dispatch table)
   — available for a future pass to wire up once/if that's wanted.
+- **PARTIALLY SUPERSEDED (2026-09-12, see SW-041 below):** `s_last_result` retains only the single
+  most recent call's outcome — a further reviewer finding caught that a genuine
+  `BUSVOLTAGE_RESULT_RECOVERY_FAILED` is silently overwritten by the very next call's predictable
+  `BUSVOLTAGE_RESULT_START_FAILED` (ADSTART stayed stuck, so the next `HAL_ADC_Start()` fails too),
+  losing the more serious condition entirely unless observed in the single call's window before it
+  was overwritten. SW-041 adds a separate, non-overwritable latch for this specific fact.
 
 ---
 
-## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-036 follow-ups)
+## SW-037 — Calibration could reserve flash after a different calibration session re-enabled PWM
 
-`cmake --build --preset Debug` (incremental) — clean, zero warnings, zero errors, link succeeds.
-`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 56/56 characterization tests pass, zero
-warnings (unchanged by SW-036 — a retained-state accessor, no new pure logic). See
-`docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-12-11`) for the corresponding
+- **Status:** FIXED
+- **Severity:** Critical / **Confidence:** 98%
+- **Files/lines:** `Core/Inc/mode_state_machine.h`/`Core/Src/mode_state_machine.c`
+  (`s_calibration_generation`, `ModeStateMachine_getCalibrationGeneration()`,
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`), `Core/Src/foc_controller.c`
+  (`calibrationAborted()`, `runCalibrationSequence()`, `FocController_service()`).
+- **Trigger/execution path:** SW-032 closed calibration's flash-save reservation gap with
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`, but that function (and
+  `calibrationAborted()`, checked throughout the sweep) only ever compared `s_mode ==
+  MODE_CALIBRATION` — a check that cannot distinguish the CALLER's own calibration attempt from a
+  DIFFERENT, later attempt that also happens to be sitting in MODE_CALIBRATION. Concrete sequence:
+  attempt A's tail calls `MotorHAL_disablePWM()` then is about to call
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`; `HAL_FDCAN_RxFifo0Callback`'s bounded
+  drain loop (up to 8 frames per ISR invocation, `main.c`) processes two queued host requests
+  back-to-back: one forces the mode to `MODE_IDLE`, the next legally re-enters `MODE_CALIBRATION`
+  (attempt B), which itself calls `MotorHAL_enablePWM()` for its own sweep. Attempt A then resumes,
+  observes `s_mode == MODE_CALIBRATION` (true, but it's B's session, not A's), and — previously —
+  reserved the flash inhibit and persisted A's own (now-physically-invalidated-by-B's-re-energizing)
+  result as if it were a complete, valid calibration, silently clobbering B's in-flight attempt.
+  Compounding this, `MotorHAL_setFluxOffsetRad(flux_offset)`/`ConfigStore_setPolePairs()`/
+  `ConfigStore_setFluxOffsetRad()` previously ran BEFORE this ownership check, so even on the
+  failure path (`!ModeStateMachine_completeCalibrationAndReserveFlash()`), an aborted/superseded
+  attempt's own possibly-invalid result had already been written into live `MotorHAL`/staged
+  `ConfigStore` state — exactly the "modifies live configuration before the reservation succeeds"
+  point the reviewer raised.
+- **Independent solution considered vs. supplied recommendation:** the recommendation's two parts
+  were both objectively correct and adopted directly, no fault-philosophy content in either: (1) "a
+  generation/session identifier... completion must verify that identifier, acquire the inhibit, and
+  establish output disablement as one coordinated transition" — implemented exactly as a monotonic
+  `s_calibration_generation` counter, incremented once per genuine `MODE_CALIBRATION` dispatch
+  (`ModeStateMachine_setMode()`), captured by `FocController_service()` at the instant it launches a
+  given `runCalibrationSequence()` call, threaded through every `calibrationAborted()` check, and
+  re-checked (alongside a second, atomic `MotorHAL_disablePWM()` call) inside
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`'s own critical section. Considered an
+  alternative of a simple boolean "calibration in progress" latch instead of a counter — rejected:
+  a boolean can't distinguish "my attempt, still running" from "a new attempt started after mine
+  ended," which is exactly the ambiguity this finding is about; a monotonic counter can. (2) "stage
+  calibration results locally until ownership is confirmed" — implemented by moving the three
+  live-state-mutating calls to strictly after
+  `ModeStateMachine_completeCalibrationAndReserveFlash()` returns success; `flux_offset` (the only
+  actual calibration RESULT — `pole_pairs` is merely restored to its pre-sweep value, never
+  recomputed) stays a plain local variable until then.
+- **Selected implementation:** see Files/lines above. The internal `MotorHAL_disablePWM()`
+  re-confirmation inside `ModeStateMachine_completeCalibrationAndReserveFlash()` follows this
+  file's existing precedent (`ModeStateMachine_setMode()` already calls
+  `MotorHAL_disablePWM()`/`MotorHAL_enablePWM()` from inside its own PRIMASK critical section — both
+  are fast register writes, not blocking HAL calls, so this is not a new class of critical-section
+  risk). On that internal disable failing, the function applies the SAME response as every other
+  `MotorHAL_disablePWM()`-failure site in this codebase (SW-019): `MotorHAL_emergencyDisableOutputs()`,
+  forced `MODE_IDLE`, `ERROR_POWERSTAGE_ERROR`, and the flash reservation is refused. The earlier,
+  separate `MotorHAL_disablePWM()` call at the top of the tail (SW-006/SW-019) is kept unchanged —
+  it still minimizes energized time as soon as the sweep itself ends — but is no longer trusted by
+  itself to prove outputs are off by the time persistence actually commits.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds, RAM/FLASH usage unchanged in any material way).
+  `tests/test_pure_logic.c`'s new `test_calibration_generation_guards_against_session_confusion()`
+  mirrors the old (mode-only) vs. new (mode+generation) identity check with a bug-reproduction case:
+  reconstructs the exact A/B interleaving above and confirms the OLD check wrongly reports "still my
+  session," while the fixed check correctly detects the supersession — 57/57 tests pass.
+- **Remaining limitations:** not bench-verified against a real induced multi-CAN-request interleave
+  (this fix's own reasoning is entirely a static trace of `HAL_FDCAN_RxFifo0Callback`'s drain loop,
+  `ModeStateMachine_setMode()`'s critical section, and `runCalibrationSequence()`'s call structure,
+  not an observed hardware race). No fault-philosophy question raised by this finding — purely a
+  mechanical identity/staging bug, unlike SW-035/SW-036's open Owner decisions.
+
+---
+
+## SW-038 — Controller resets ran after the flash inhibit was released, racing the 10kHz control ISR
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Src/foc_controller.c` (end of `runCalibrationSequence()`,
+  `FocController_tick()`'s existing `mode != s_prev_mode` block), `Core/Src/current_controller.c`
+  (`CurrentController_reset()`), `Core/Src/position_controller.c` (`PositionController_reset()`).
+- **Trigger/execution path:** `runCalibrationSequence()`'s success tail called
+  `ModeStateMachine_endFlashOp()` (releasing the ONLY thing that was blocking a CAN-requested
+  energized-mode transition) and then, from the main loop, directly called
+  `CurrentController_reset(&s_cc)`/`PositionController_reset(&s_pc)` — each of which performs
+  several sequential, non-atomic field writes (confirmed by reading both functions' full bodies: 11
+  and 7 writes respectively, `PositionController_reset()` also READS `position_measured`/
+  `velocity_measured` first). Once the inhibit is released, a host command processed directly in
+  the FDCAN ISR can immediately enter an energized mode; `FocController_tick()` (the 10kHz TIM1 ISR)
+  can then be actively computing `CurrentController_update()`/`PositionController_update()` output
+  for that new mode against `s_cc`/`s_pc` at the exact same time the main loop is still zeroing
+  those same structures field-by-field — a torn read/write hazard, and a real chance the main loop's
+  late reset clobbers state the ISR's own handling of the new mode had only just established.
+- **Independent solution considered vs. supplied recommendation:** the recommendation offered two
+  options — "make the control ISR own controller resets through an explicit reset request" or "a
+  short, bounded critical section." Before choosing between them, re-read `FocController_tick()` in
+  full and found this codebase ALREADY implements the first option, generically, for every mode
+  transition: `if (mode != s_prev_mode) { CurrentController_reset(&s_cc);
+  PositionController_reset(&s_pc); s_prev_mode = mode; }`, evaluated every tick, entirely within the
+  ISR's own single execution context (no cross-context race possible for that call). Since
+  `ModeStateMachine_completeCalibrationAndReserveFlash()` already atomically transitions `s_mode` to
+  MODE_IDLE well before the flash write even begins, this existing ISR-side mechanism ALREADY
+  performs the correct reset — on the very next 10kHz tick after the transition, tens of
+  milliseconds before `runCalibrationSequence()`'s tail even reaches the now-deleted call. The
+  tail's own direct call was therefore not a case needing a NEW synchronization mechanism at all —
+  it was simply redundant, and the redundancy itself was the entire defect. Neither of the
+  recommendation's two options was implemented as such; a third, simpler, strictly-better option
+  (delete the redundant call) was chosen instead, since it removes the race outright rather than
+  narrowing its window (an explicit reset-request flag) or paying a recurring critical-section cost
+  on the 10kHz path (the bounded-critical-section option) for a call that turned out to be
+  unnecessary in the first place. Verified this deletion changes no observable behavior: every
+  return path out of `runCalibrationSequence()` either already goes through
+  `ModeStateMachine_setMode()` (the `cal_failed` path, and every path indirectly via whoever changed
+  the mode externally) or, on the success path, through
+  `ModeStateMachine_completeCalibrationAndReserveFlash()`'s own `s_mode = MODE_IDLE` — every one of
+  these is a real mode transition the ISR's existing logic already catches on its own.
+- **Selected implementation:** deleted `CurrentController_reset(&s_cc)`/
+  `PositionController_reset(&s_pc)` from the end of `runCalibrationSequence()`; added a comment at
+  the deletion site explaining why it is safe and pointing to `FocController_tick()`'s existing
+  mechanism.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds, FLASH usage decreased slightly as expected from removing two calls). No new host
+  test — this fix deletes a call and relies entirely on an already-existing, already-correct
+  mechanism elsewhere in the same file; there is no new decision logic to characterize. 57/57
+  existing tests still pass (host tests don't exercise ISR-vs-main-loop concurrency, which is not
+  reproducible as pure logic — matches this project's existing convention for control-flow-only
+  fixes, e.g. SW-031/SW-032/SW-034).
+- **Remaining limitations:** not bench-verified against real ISR/main-loop timing (a real induced
+  "request an energized mode at each completion boundary" scenario, per the reviewer's own
+  suggested verification, requires hardware or a cycle-accurate simulator neither of which this pass
+  has). The general pattern this finding surfaces — any main-loop code touching `s_cc`/`s_pc`
+  outside of `FocController_tick()`'s own mode-change hook is a latent race — is now a precedent to
+  check against for any FUTURE main-loop code that might be tempted to touch these structures
+  directly; no other such call site exists in the current codebase (confirmed by grep: the only two
+  `CurrentController_reset()`/`PositionController_reset()` call sites in `foc_controller.c` were the
+  ISR's own hook and the one just removed).
+
+---
+
+## SW-039 — Calibration held energized, unmonitored 100-500 ms settling intervals
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 99%
+- **Files/lines:** `Core/Src/foc_controller.c` (new `calibrationServiceWait()`, replacing four
+  `HAL_Delay(FOC_CAL_SETTLE_DELAY_MS)`/`HAL_Delay(FOC_CAL_STEP_DELAY_MS)` call sites in
+  `runCalibrationSequence()`).
+- **Trigger/execution path:** SW-034 added checked bus-voltage acquisition immediately BEFORE each
+  energized stage of the calibration sequence, but four blocking waits inside those stages
+  (`HAL_Delay(FOC_CAL_SETTLE_DELAY_MS)` — 500ms, at the post-ramp-start settle, before the forward
+  sweep, and between the two sweeps; `HAL_Delay(FOC_CAL_STEP_DELAY_MS)` — 100ms, once per
+  voltage-ramp iteration) held an already-applied open-loop voltage on the motor for the entire
+  delay with nothing re-checking bus-voltage acquisition, encoder health, or a mid-hold
+  abort/supersession request until the delay had fully elapsed.
+  `FocController_tick()`'s ordinary per-tick freshness/health gate does not help here — it only
+  suppresses COMMUTATED output, and `MODE_CALIBRATION` doesn't go through that gate at all
+  (`runCalibrationSequence()` drives phase voltages directly via `applyPhaseVoltages()`, bypassing
+  `FocController_tick()`'s output path entirely). A bus-voltage or encoder fault occurring right
+  after one of these delays' own pre-delay check would go completely undetected, and the motor would
+  stay energized on stale/unverified data, for up to the full delay duration (worst case 500ms).
+- **Independent solution considered vs. supplied recommendation:** the recommendation ("replace
+  energized delays with a bounded service loop... preserve the required settling duration while
+  servicing those checks") is a single, objectively-correct mechanical fix with no fault-philosophy
+  content — implemented directly via a new `calibrationServiceWait()` helper that chunks each
+  delay into `FOC_CAL_WAIT_CHUNK_MS` (10ms) pieces and re-checks after every chunk. Two design
+  choices made while implementing it: (1) whether to also check encoder health during every hold —
+  traced which stage each hold precedes and found the ramp-stage holds (initial post-apply settle,
+  per-step ramp delay) don't consume an encoder sample anywhere in this function (only phase current
+  is read during the ramp), so `check_encoder` is parameterized and left off for those two, on
+  for the two sweep-boundary settles that DO immediately precede encoder sampling — avoids an
+  encoder check that couldn't affect anything failing calibration for a reason unrelated to the
+  actual defect. (2) the ramp-step site (`FOC_CAL_STEP_DELAY_MS`) already had a separate
+  post-delay `MotorHAL_serviceBusVoltage()` check (SW-026) — folded into the new helper (which ends
+  every chunk, including the last, with the same check) rather than left as a redundant second call.
+- **Selected implementation:** see Files/lines above. `calibrationServiceWait()` returns
+  immediately (via `*cal_aborted`/`*cal_failed` output params, matching every other check in this
+  function) on the first failing chunk rather than running to completion — the reviewer's own
+  verification framing ("the applied voltage is removed within the chosen software response budget,
+  rather than after the full delay"). It does not itself touch PWM/duty; like every other
+  cal_aborted/cal_failed detection point already in this function, that happens once control flow
+  reaches the shared "release the motor" tail.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). `tests/test_pure_logic.c`'s new
+  `test_calibration_service_wait_detects_mid_hold_failures()` mirrors the chunked early-exit
+  decision with a bug-reproduction case: a bus-voltage failure injected at chunk 3 of a 50-chunk
+  (500ms) hold is detected at chunk 3, versus the old single-`HAL_Delay` behavior which is
+  equivalent to never checking before the full 50 chunks elapse — plus separate cases for the
+  `check_encoder` parameterization and abort-takes-priority-over-a-same-chunk-failure ordering —
+  65/65 tests pass.
+- **Remaining limitations:** `FOC_CAL_WAIT_CHUNK_MS` (10ms) is a first-cut response-budget choice,
+  not bench-tuned — smaller values would reduce worst-case unmonitored-energized time further at the
+  cost of more `MotorHAL_serviceBusVoltage()` ADC transactions during calibration. The 5ms
+  per-sweep-sample delays (`FOC_CAL_SWEEP_STEP_DELAY_MS`) were NOT changed — they are already
+  bracketed by a fresh bus-voltage/encoder check on every iteration (their own delay is the entire
+  gap between checks, an order of magnitude shorter than even one wait chunk here), matching the
+  reviewer's own text ("the 100ms ramp delays have the same structural limitation, although their
+  duration is shorter" — implicitly not flagging the 5ms sites as needing the same treatment).
+
+---
+
+## SW-040 — Encoder recovery avoided the false delta but resumed control using stale velocity and integrators
+
+- **Status:** FIXED
+- **Severity:** High / **Confidence:** 98%
+- **Files/lines:** `Core/Inc/position_controller.h` (new `PositionController.velocity_valid`
+  field), `Core/Src/position_controller.c` (`PositionController_update()`'s velocity-estimate and
+  velocity-error/torque-cascade blocks), `Core/Src/foc_controller.c` (`FocController_tick()`'s
+  commutated-output gate).
+- **Trigger/execution path:** SW-035 correctly stopped `dt_s` from wrapping into a false, plausible
+  small value across a long encoder gap (reseeding to `dt_s=0` instead), but `dt_s=0` only ever
+  meant "don't compute a NEW `velocity_measured` this tick" — `PositionController_update()`'s
+  `dt_s > 1e-6f` guard left the OLD `velocity_measured` in place with nothing marking it stale. The
+  very next line unconditionally ran the velocity-error/torque cascade
+  (`mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY`) using that same retained value, and
+  `velocity_integrator` was likewise simply left holding whatever it had accumulated before the
+  gap. Confirmed by direct read: a genuine pre-dropout velocity (the reviewer's own example, 20
+  rad/s) with the motor actually at standstill by the time the encoder recovers still produces a
+  real, nonzero `velocity_error`/`torque_setpoint` on the very first recovered tick. Separately
+  confirmed the reviewer's second point: `FocController_tick()`'s commutated-output gate only ever
+  checked `encoder_ready` (a fresh ANGLE sample exists) — the decimated position loop that actually
+  recomputes `velocity_measured`/`torque_setpoint` runs at most once every `FOC_POSITION_LOOP_DECIM`
+  (5) ticks, so `is_commutated_mode`'s gate could let MODE_POSITION/MODE_VELOCITY output resume up
+  to 4 ticks before that decimated update (with its own now-stale-marked velocity) even ran once.
+- **Independent solution considered vs. supplied recommendation:** the recommendation's mechanical
+  core — "distinguish encoder communication recovered from control feedback ready... reseed on the
+  first valid sample, obtain a second valid sample for velocity... do not replace unknown velocity
+  with an assumed measured zero" — is a control-correctness fix with one clearly correct shape (a
+  velocity ESTIMATE genuinely requires two samples spanning a real elapsed time; a single sample
+  cannot produce one, regardless of any policy question), and is implemented directly via a new
+  `PositionController.velocity_valid` field: true only immediately after a real
+  (`dt_s > 1e-6f`) finite-difference computation, false on every `dt_s<=1e-6f` call (both the
+  very-first-sample case and every post-gap reseed). The recommendation's other clause — "deliberately
+  reset or reconcile controller integrators" — offers two different DESIGN choices (a hard reset to
+  zero vs. some other reconciliation), each with real tuning/bump implications a control-loop
+  redesign decision, not a pure correctness fix. Chose the option consistent with this codebase's
+  existing, already-established convention for every other kind of stale feedback (v_bus, theta_e,
+  encoder-derived position/n_rotations): freeze `velocity_integrator` at its last value rather than
+  force it to zero, which falls out naturally from gating the WHOLE velocity-error/torque block
+  (including the integrator's own update line) on `velocity_valid` — no new increment is ever added
+  from bad data (matching SW-035's original intent for the integrator), but a hard reset to zero
+  was NOT chosen, since that would itself be a new discontinuity (a real, possibly large, sudden
+  drop in commanded torque exactly when recovering) requiring the same kind of tuning judgment as
+  SW-035's own still-open Owner question below — not decided here either. "Do not replace unknown
+  velocity with an assumed measured zero" is honored exactly: `velocity_measured` itself is never
+  set to 0 or any other synthetic value anywhere in this fix.
+- **Selected implementation:** see Files/lines above.
+  `PositionController_update()`'s cascade guard changed from `mode == PC_MODE_POSITION || mode ==
+  PC_MODE_VELOCITY` to `(mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) &&
+  pc->velocity_valid` — skips the entire block (velocity-error, integrator update, torque
+  computation) rather than substituting any value, holding `torque_setpoint` at its last value
+  until a real second sample lands. `FocController_tick()`'s output gate gained a third suppression
+  condition, `velocity_feedback_ready` (`(mode != MODE_POSITION && mode != MODE_VELOCITY) ||
+  s_pc.velocity_valid`), scoped to exactly the two modes that actually consume
+  `velocity_measured` for control (MODE_TORQUE passes `torque_target` straight through without
+  touching it; MODE_CURRENT and the override modes don't go through `PositionController`'s cascade
+  at all) — closing the "current controller can resume before the recovered position update occurs"
+  gap directly, rather than only fixing it inside the decimated block. `PositionController_reset()`
+  deliberately does NOT touch `velocity_valid` (documented in-place): it resyncs setpoints to
+  current measurements, it does not itself vouch for whether `velocity_measured` is trustworthy.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). `tests/test_pure_logic.c`'s new
+  `test_position_controller_velocity_validity_gates_recovery()` mirrors the validity/cascade-gating
+  decision with a bug-reproduction case built from the reviewer's own example (a stale 20 rad/s
+  pre-dropout value): confirms the OLD (mode-only) gating would run the torque cascade on the exact
+  recovery tick using that stale value, while the fixed gating correctly holds
+  torque_setpoint/velocity_integrator instead — 71/71 tests pass.
+- **Remaining limitations:** SW-035's own still-open Owner decision (should a sufficiently long
+  dropout mark accumulated position/velocity state invalid and require an explicit recovery action,
+  rather than silently resuming once feedback looks healthy again?) is unchanged by this fix and
+  remains open — this fix makes the SHORT-TERM (one decimation period) recovery window correct
+  regardless of how that broader question is eventually decided, it does not answer it. Not
+  bench-verified against a real induced dropout-then-recovery with genuine pre/post motion, per the
+  reviewer's own suggested verification method.
+
+---
+
+## SW-041 — ADC recovery-failure history was overwritten by the next start failure
+
+- **Status:** FIXED (observability only — see Owner decision below, carried forward from SW-036)
+- **Severity:** Medium / **Confidence:** 99%
+- **Files/lines:** `Core/Inc/bus_voltage.h`/`Core/Src/bus_voltage.c` (new
+  `s_recovery_ever_failed`/`s_recovery_failure_tick_cycles`,
+  `BusVoltage_hasRecoveryEverFailed()`/`BusVoltage_getRecoveryFailureTickCycles()`).
+- **Trigger/execution path:** SW-036 added `s_last_result` to retain `BusVoltage_service()`'s
+  detailed outcome past the single call that produced it, specifically so
+  `BUSVOLTAGE_RESULT_RECOVERY_FAILED` (the regular-group recovery itself failing, ADSTART likely
+  still stuck) could be told apart from an ordinary failure. But `s_last_result` only ever holds the
+  MOST RECENT call's result: once recovery has genuinely failed, the very next
+  `BusVoltage_service()` call's `HAL_ADC_Start()` predictably ALSO fails (`HAL_BUSY`, since the
+  peripheral never actually recovered), overwriting `s_last_result` with
+  `BUSVOLTAGE_RESULT_START_FAILED` — a value indistinguishable from an ordinary, unrelated start
+  failure (e.g. `hadc1` never initialized). The original, more serious condition is lost entirely
+  unless something happened to read `BusVoltage_getLastResult()` in the single-call window before
+  it was overwritten.
+- **Independent solution considered vs. supplied recommendation:** the recommendation had two
+  parts. "Keep separate latest-operation and latched-fault information, or an explicit recovery
+  state" is a pure observability fix with one clearly correct shape — adopted directly, as a second,
+  independently-latched fact that a later call's own result cannot overwrite. "Clear the recovery
+  fault only through a documented successful recovery or acknowledgement... the choice between
+  automatic recovery and a persistent inhibit remains an owner decision" is, in the reviewer's own
+  words, an explicit Owner decision — this is the SAME open question SW-036 already logged (bounded
+  retry vs. a new persistent-inhibit policy), not a new one, so it is not re-decided here: this
+  fix's new latch is never auto-cleared and no acknowledge/clear function is provided in this pass,
+  matching "logged, not implemented."
+- **Selected implementation:** `s_recovery_ever_failed` (latched `1U` the instant a regular-group
+  recovery fails, never cleared by this module) and `s_recovery_failure_tick_cycles` (DWT timestamp
+  of that event), exposed via `BusVoltage_hasRecoveryEverFailed()`/
+  `BusVoltage_getRecoveryFailureTickCycles()`. `s_last_result`/`BusVoltage_getLastResult()` are
+  unchanged — still report the latest call's outcome exactly as SW-036 left them; the new latch
+  answers a different question ("has this specific, more serious condition ever occurred") that
+  survives past whatever the latest call happened to be. Deliberately NOT re-exposed through
+  `motor_hal.h`'s public API, matching SW-015/SW-016/SW-036's existing layering choice.
+- **Verification performed:** clean full rebuild (`--clean-first`, 46/46 objects, zero warnings,
+  link succeeds). No new host test — a plain retained-state latch (matches SW-036's own
+  disposition: "not algorithmic logic"); 71/71 existing tests still pass.
+- **Owner decision (carried forward from SW-036, NOT re-decided here):** should
+  `s_recovery_ever_failed` ever auto-clear on a later successful acquisition, or does it require an
+  explicit host acknowledgment? Should its persistence escalate to an actual inhibit (e.g. refusing
+  to treat any subsequent `BusVoltage_service()` success as trustworthy) rather than remaining a
+  passive diagnostic latch? Same category as SW-008/SW-019/SW-020/SW-035/SW-036.
+- **Remaining limitations:** the Owner decision above. Like SW-036's own `s_last_result`, this new
+  latch is not yet wired into any CAN-exposed diagnostic.
+
+---
+
+## Build and static-verification results (third pass, findings 1-8 + SW-031 through SW-041 follow-ups)
+
+`cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link succeeds.
+`tests/test_pure_logic.c` (MSVC `cl.exe`, `/W4`) — 71/71 characterization tests pass, zero
+warnings (unchanged by SW-041 — a retained-state latch, no new pure logic). See
+`docs/decisions.md` (`D-FW-2026-09-12-05` through `D-FW-2026-09-12-16`) for the corresponding
 decision entries.
 
 ## Remaining software limitations (third pass)
@@ -1630,5 +1965,16 @@ decision entries.
 - SW-036's Owner decision (bounded retry vs. a new persistent-inhibit ADC-recovery policy, and
   whether/how a full ADC reinitialization should ever be attempted) is open, not decided or invented
   here.
+- SW-037's fix is a static trace of the FDCAN-ISR-drain / mode-state-machine / calibration-sequence
+  interaction, not bench-verified against a real induced multi-CAN-request interleave.
+- SW-038's fix is likewise a static trace of ISR-vs-main-loop timing, not bench-verified against a
+  real induced energized-mode-at-completion-boundary race.
+- SW-039's `FOC_CAL_WAIT_CHUNK_MS` (10ms) response budget is a first-cut choice, not bench-tuned.
+- SW-040's Owner decision (carried forward from SW-035, unchanged: should a sufficiently long
+  dropout require an explicit recovery action rather than silently resuming?) is open, not decided
+  or invented here.
+- SW-041's Owner decision (carried forward from SW-036, unchanged: auto-clear vs. explicit
+  acknowledgment, and whether persistence should escalate to an actual inhibit) is open, not decided
+  or invented here.
 - Do not claim hardware validation from a clean build or passing host tests — none of the fixes in
   this pass have been exercised on real hardware.

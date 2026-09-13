@@ -95,6 +95,23 @@ typedef struct {
   int32_t n_rotations;
   float prev_mech_angle_rad;     /* [0, 2*pi), for unwrap edge detection */
   uint8_t initialized;           /* guards the first-sample unwrap edge case */
+  /* *** NEW (2026-09-12, independent verification finding "encoder recovery avoids the false delta
+   * but resumes control using stale velocity and integrators"/SW-040, see docs/decisions.md) ***:
+   * true only immediately after PositionController_update() has actually computed
+   * velocity_measured from a REAL (dt_s > 1e-6f) finite difference; false on every call where dt_s
+   * is 0 (the very first sample ever, AND every post-encoder-gap reseed -- see
+   * foc_controller.c's s_encoder_gap_since_last_position_update). "Encoder communication recovered"
+   * (a fresh angle sample exists) is NOT the same fact as "control feedback ready" (a velocity
+   * derivative needs TWO samples spanning a real dt, not one) -- this flag distinguishes them.
+   * velocity_measured itself is intentionally left at its last value (NOT zeroed -- an assumed
+   * standstill would be exactly as unfounded as the stale value it would replace) while this is
+   * false; PositionController_update()'s own velocity_error/torque cascade below is skipped
+   * entirely (not run against a value known to be stale/undefined) whenever this is false, which
+   * also means velocity_integrator does not accumulate and torque_setpoint is simply held at its
+   * last value until a real second sample lands -- foc_controller.c additionally uses this to
+   * suppress commutated output for MODE_POSITION/MODE_VELOCITY specifically, so a resumed command
+   * cannot reach the motor before that second sample exists either. */
+  uint8_t velocity_valid;
 } PositionController;
 
 void PositionController_init(PositionController *pc);

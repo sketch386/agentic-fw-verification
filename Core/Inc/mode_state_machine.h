@@ -162,25 +162,57 @@ void ModeStateMachine_endFlashOp(void);
  * above requires `!ModeStateMachine_isEnergized()`, which MODE_CALIBRATION itself always fails --
  * so `runCalibrationSequence()` (foc_controller.c) cannot use it directly for its own end-of-
  * sequence `ConfigStore_save()` call, and previously called that function with NO reservation held
- * at all. The disable-PWM-then-save tail has no re-check of its own between disabling PWM and
- * calling `ConfigStore_save()` (the abort checks earlier in the sweep are stale by the time this
- * point is reached) -- a racing CAN mode-change request landing in that window (or, since
- * MODE_CALIBRATION is not an allowed source for MODE_DAMPING/the closed-loop group, TWO racing
- * requests landing back-to-back -- the first forced to MODE_IDLE via the illegal-transition path,
- * the second then legally entering from MODE_IDLE) could re-enable PWM before or during the flash
- * write, with nothing to stop it.
+ * at all.
+ *
+ * *** HARDENED (2026-09-12, independent verification finding "calibration can reserve flash after
+ * a different calibration session re-enables PWM"/SW-037, see docs/decisions.md and this
+ * function's definition in mode_state_machine.c for the full race trace) ***: a plain `s_mode ==
+ * MODE_CALIBRATION` check (this function's original SW-032 form) cannot tell the caller's own
+ * calibration attempt apart from a DIFFERENT, later attempt that also happens to be sitting in
+ * MODE_CALIBRATION -- two queued CAN mode-change requests can be processed back-to-back in one
+ * FDCAN ISR invocation (HAL_FDCAN_RxFifo0Callback's drain loop), taking the mode IDLE then back to
+ * CALIBRATION (a brand-new attempt) while the ORIGINAL attempt is still paused between its own
+ * MotorHAL_disablePWM() call and this function. This function now additionally requires the exact
+ * calibration-generation the caller captured when its OWN request was dispatched
+ * (ModeStateMachine_getCalibrationGeneration(), below) to still match, and re-disables PWM itself
+ * inside the same atomic step (rather than trusting the caller's separate, earlier
+ * MotorHAL_disablePWM() call to still hold) -- see the .c file for the full reasoning on both
+ * points, including the SW-019-matching failure response if that internal disable itself fails.
  *
  * This function atomically, in ONE PRIMASK critical section: verifies `s_mode` is STILL
- * MODE_CALIBRATION (i.e. nothing raced in since the caller's last check), transitions it to
- * MODE_IDLE, and reserves the flash-op inhibit -- closing the gap between "decided to persist" and
- * "the reservation that blocks a racing PWM-enable is actually held" entirely, rather than leaving
- * any window between a separate mode-set call and a separate reserve call. Returns 1 on success
- * (mode is now MODE_IDLE, flash op reserved -- caller MUST call ModeStateMachine_endFlashOp() on
- * every subsequent exit path, success or failure), or 0 if `s_mode` had already changed away from
- * MODE_CALIBRATION (a race already won before this call). On 0, the caller must treat this exactly
- * like its own `calibrationAborted()` returning true: discard the computed result, do not persist,
- * do not touch mode or PWM further -- whoever already changed the mode owns that transition. */
-uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(void);
+ * MODE_CALIBRATION AND the generation still matches (i.e. this is genuinely still the caller's own
+ * attempt, not a same-mode different attempt), confirms PWM is disabled, transitions to MODE_IDLE,
+ * and reserves the flash-op inhibit -- closing the gap between "decided to persist" and "the
+ * reservation that blocks a racing PWM-enable is actually held, against the actual attempt that
+ * earned it" entirely. Returns 1 on success (mode is now MODE_IDLE, PWM confirmed disabled, flash
+ * op reserved -- caller MUST call ModeStateMachine_endFlashOp() on every subsequent exit path,
+ * success or failure), or 0 otherwise (session mismatch, a flash op was already in progress, or the
+ * internal PWM-disable confirmation failed -- in the last of these, this function has already
+ * forced MODE_IDLE and reported ERROR_POWERSTAGE_ERROR itself). On 0, the caller must treat this
+ * exactly like its own `calibrationAborted()` returning true: discard the computed result, do not
+ * persist, do not touch mode or PWM further.
+ *
+ * Per the reviewer's "stage results locally until ownership is confirmed" point: the caller
+ * (runCalibrationSequence()) must not call MotorHAL_setFluxOffsetRad()/ConfigStore_setPolePairs()/
+ * ConfigStore_setFluxOffsetRad() until AFTER this function returns 1 -- this function does not do
+ * so itself, so an aborted/superseded attempt's locally-computed result never reaches live
+ * MotorHAL/ConfigStore state. */
+uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(uint32_t expected_generation);
+
+/* *** NEW (2026-09-12, independent verification finding "calibration can reserve flash after a
+ * different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: a monotonic
+ * counter incremented once per genuine MODE_CALIBRATION dispatch (see
+ * ModeStateMachine_setMode()'s MODE_CALIBRATION case) -- the calibration-attempt "session ID" this
+ * finding's fix needs. FocController_service() reads this at the exact moment it consumes the
+ * request flag that launches a given runCalibrationSequence() call, and that value is threaded
+ * through the whole sequence (replacing the old bare `ModeStateMachine_getMode() ==
+ * MODE_CALIBRATION` identity check in calibrationAborted() and in
+ * ModeStateMachine_completeCalibrationAndReserveFlash() above) so this specific attempt can always
+ * tell whether MODE_CALIBRATION still means ITS attempt or a different one that started later.
+ * Single 32-bit volatile read -- atomic on this Cortex-M4 target, no critical section needed to
+ * READ it (matches this file's existing volatile-scalar precedent); the increment itself already
+ * runs inside ModeStateMachine_setMode()'s existing critical section. */
+uint32_t ModeStateMachine_getCalibrationGeneration(void);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);

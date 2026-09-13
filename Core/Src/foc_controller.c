@@ -207,8 +207,17 @@ static void openLoopSetAngleVoltage(float angle_rad, float voltage_v, float v_bu
  * step instead of only after the whole multi-second sequence finishes. Pure local logic-correctness
  * fix -- no BHL precedent checked/needed (this is this board's own calibration-sequence structure,
  * not a ported routine). */
-static uint8_t calibrationAborted(void) {
-  return ModeStateMachine_getMode() != MODE_CALIBRATION;
+/* *** FIX (2026-09-12, independent verification finding "calibration can reserve flash after a
+ * different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: `s_mode ==
+ * MODE_CALIBRATION` alone cannot distinguish THIS call's own calibration attempt from a different,
+ * later attempt that also happens to be sitting in MODE_CALIBRATION (see
+ * ModeStateMachine_getCalibrationGeneration()'s doc comment, mode_state_machine.h, for the full
+ * race). `my_generation` is the value FocController_service() captured at the exact moment it
+ * dispatched THIS runCalibrationSequence() call -- a mismatch here means a different attempt now
+ * owns MODE_CALIBRATION, which must be treated exactly like "mode changed out from under us." */
+static uint8_t calibrationAborted(uint32_t my_generation) {
+  return ModeStateMachine_getMode() != MODE_CALIBRATION
+      || ModeStateMachine_getCalibrationGeneration() != my_generation;
 }
 
 /* *** NEW (2026-09-12, independent verification finding C/SW-018, see docs/decisions.md) ***:
@@ -235,7 +244,54 @@ static uint8_t pollEncoderAndCheckFresh(void) {
   return healthy_after && (tick_after != tick_before);
 }
 
-static void runCalibrationSequence(void) {
+/* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+ * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: replaces a single
+ * blocking `HAL_Delay(total_ms)` call -- during which an open-loop voltage stays applied to the
+ * motor with NOTHING re-checking bus-voltage acquisition, encoder health, or a mid-hold
+ * abort/supersession request -- with a loop that re-checks all of those every
+ * FOC_CAL_WAIT_CHUNK_MS instead, without changing the total held duration on the healthy path.
+ * `check_encoder` is 0 for holds that precede a stage which doesn't consume an encoder sample (the
+ * initial post-ramp-start settle, the ramp's own per-step delay -- neither reads
+ * MotorHAL_getMechanicalAngleRad()/pollEncoderAndCheckFresh() anywhere in this function) and 1 for
+ * the two sweep-boundary settles, which immediately precede sweep sampling that DOES need a fresh,
+ * healthy encoder reading.
+ *
+ * On the first failing check, sets *cal_aborted or *cal_failed (mirroring every other check in this
+ * function) and returns immediately -- "the applied voltage is removed within the chosen software
+ * response budget (FOC_CAL_WAIT_CHUNK_MS), rather than after the full delay," the reviewer's own
+ * verification framing. Does not itself remove the applied voltage or touch PWM -- exactly like
+ * every other cal_aborted/cal_failed detection point in this function, that happens once control
+ * flow reaches the shared "release the motor" tail. Returns 0 if the full duration elapsed with
+ * every check passing, nonzero if it stopped early (caller does not need to inspect this return
+ * value beyond that -- *cal_aborted / *cal_failed already record which). */
+#define FOC_CAL_WAIT_CHUNK_MS   10U
+
+static uint8_t calibrationServiceWait(uint32_t total_ms, uint32_t my_generation,
+                                       uint8_t check_encoder, uint8_t *cal_aborted,
+                                       uint8_t *cal_failed) {
+  uint32_t remaining_ms = total_ms;
+  while (remaining_ms > 0U) {
+    uint32_t chunk_ms = (remaining_ms < FOC_CAL_WAIT_CHUNK_MS) ? remaining_ms : FOC_CAL_WAIT_CHUNK_MS;
+    HAL_Delay(chunk_ms);
+    remaining_ms -= chunk_ms;
+
+    if (calibrationAborted(my_generation)) {
+      *cal_aborted = 1U;
+      return 1U;
+    }
+    if (!MotorHAL_serviceBusVoltage()) {
+      *cal_failed = 1U;
+      return 1U;
+    }
+    if (check_encoder && !pollEncoderAndCheckFresh()) {
+      *cal_failed = 1U;
+      return 1U;
+    }
+  }
+  return 0U;
+}
+
+static void runCalibrationSequence(uint32_t my_generation) {
   uint32_t pole_pairs = MotorHAL_getPolePairs();
   float prior_flux_offset = MotorHAL_getFluxOffsetRad();
   uint8_t cal_aborted = 0U;
@@ -266,7 +322,7 @@ static void runCalibrationSequence(void) {
   MotorHAL_getFeedback(&fb);
   while ((!bus_voltage_ok || fb.v_bus < FOC_CAL_MIN_BUS_V)
          && waited_ms < FOC_CAL_BUS_WAIT_TIMEOUT_MS) {
-    if (calibrationAborted()) {
+    if (calibrationAborted(my_generation)) {
       /* Mode already changed out from under us before any voltage was ever applied -- nothing to
        * release/restore, and whoever changed the mode owns that transition; don't fight it with
        * our own setMode()/error bits. */
@@ -282,7 +338,7 @@ static void runCalibrationSequence(void) {
     ModeStateMachine_setMode(MODE_IDLE);
     return;
   }
-  if (calibrationAborted()) {
+  if (calibrationAborted(my_generation)) {
     return;
   }
 
@@ -331,7 +387,7 @@ static void runCalibrationSequence(void) {
    * mode-state-machine knowledge into current_sense.c's driver-layer code, which would break this
    * codebase's existing layering -- bracketing before/after is the appropriately-scoped fix here. */
   uint8_t cal_failed = 0U;
-  if (calibrationAborted()) {
+  if (calibrationAborted(my_generation)) {
     cal_aborted = 1U;
   } else {
     /* *** NEW (2026-09-12, independent verification finding F/SW-021, see docs/decisions.md) ***:
@@ -342,7 +398,7 @@ static void runCalibrationSequence(void) {
     if (!MotorHAL_calibrateCurrentOffsets()) {
       cal_failed = 1U;
     }
-    if (calibrationAborted()) {
+    if (calibrationAborted(my_generation)) {
       cal_aborted = 1U;
     }
   }
@@ -367,7 +423,14 @@ static void runCalibrationSequence(void) {
     } else {
       MotorHAL_getFeedback(&fb);
       openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
-      HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+      /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+       * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
+       * HAL_Delay(FOC_CAL_SETTLE_DELAY_MS) -- the motor stayed energized at this open-loop voltage
+       * for the full 500ms with nothing checking bus-voltage acquisition or a mid-hold abort
+       * request. See calibrationServiceWait()'s own doc comment. No encoder check here -- the ramp
+       * stage that follows doesn't consume an encoder sample. */
+      (void)calibrationServiceWait(FOC_CAL_SETTLE_DELAY_MS, my_generation, 0U, &cal_aborted,
+                                    &cal_failed);
     }
   }
 
@@ -398,7 +461,7 @@ static void runCalibrationSequence(void) {
    * above. Without it, a current-offset-calibration failure detected before this loop started
    * (phase_current==0 < target) let the ramp run to completion anyway. */
   while (!cal_aborted && !cal_failed && phase_current < FOC_CAL_TARGET_CURRENT_A) {
-    if (calibrationAborted()) {
+    if (calibrationAborted(my_generation)) {
       cal_aborted = 1U;
       break;
     }
@@ -408,14 +471,16 @@ static void runCalibrationSequence(void) {
       break;
     }
     openLoopSetAngleVoltage(0.f, voltage, fb.v_bus);
-    HAL_Delay(FOC_CAL_STEP_DELAY_MS);
-    /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
-     * check the result -- previously discarded. A failed bus-voltage acquisition mid-ramp must not
-     * let this loop silently keep computing phase_current/voltage-ceiling decisions from a stale
-     * `fb.v_bus` while pretending the reading is current; same "don't proceed on data you know is
-     * bad" convention already applied to the encoder/current-offset checks in this function. */
-    if (!MotorHAL_serviceBusVoltage()) {
-      cal_failed = 1U;
+    /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+     * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
+     * HAL_Delay(FOC_CAL_STEP_DELAY_MS) followed by a single post-delay bus-voltage check (the
+     * finding's "100 ms ramp delays have the same structural limitation, although their duration is
+     * shorter") -- replaced with the same chunked, monitored wait as the other calibration settle
+     * delays, which subsumes that post-delay check (calibrationServiceWait() ends every chunk,
+     * including the last, with a MotorHAL_serviceBusVoltage() call). No encoder check -- the ramp
+     * doesn't consume an encoder sample. */
+    if (calibrationServiceWait(FOC_CAL_STEP_DELAY_MS, my_generation, 0U, &cal_aborted,
+                                &cal_failed)) {
       break;
     }
     MotorHAL_getFeedback(&fb);
@@ -425,7 +490,13 @@ static void runCalibrationSequence(void) {
   float flux_offset = prior_flux_offset;
 
   if (!cal_failed && !cal_aborted) {
-    HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+    /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+     * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
+     * HAL_Delay(FOC_CAL_SETTLE_DELAY_MS) -- see calibrationServiceWait()'s own doc comment. Encoder
+     * checked here (unlike the two ramp-stage sites above) because the forward sweep immediately
+     * following this settle DOES consume an encoder sample on its very first iteration. */
+    (void)calibrationServiceWait(FOC_CAL_SETTLE_DELAY_MS, my_generation, 1U, &cal_aborted,
+                                  &cal_failed);
 
     /* *** FIX (2026-09-11, independent verification finding #7, see docs/decisions.md) ***:
      * replaced a plain scalar `sum`/`n` arithmetic average of FOC_wrapToPi()-wrapped per-sample
@@ -456,7 +527,7 @@ static void runCalibrationSequence(void) {
      * bound change below) makes every physical position get exactly 2 samples (one per direction),
      * uniformly. */
     for (uint32_t i = 0U; i < FOC_CAL_SWEEP_STEPS && !cal_aborted; i++) {
-      if (calibrationAborted()) {
+      if (calibrationAborted(my_generation)) {
         cal_aborted = 1U;
         break;
       }
@@ -498,7 +569,13 @@ static void runCalibrationSequence(void) {
       sum_sin += sinf(error);
     }
     if (!cal_aborted && !cal_failed) {
-      HAL_Delay(FOC_CAL_SETTLE_DELAY_MS);
+      /* *** FIX (2026-09-12, independent verification finding "calibration still has energized,
+       * unmonitored 500 ms settling intervals"/SW-039, see docs/decisions.md) ***: was a plain
+       * HAL_Delay(FOC_CAL_SETTLE_DELAY_MS) -- see calibrationServiceWait()'s own doc comment.
+       * Encoder checked here for the same reason as the pre-forward-sweep settle above: the
+       * backward sweep immediately following consumes an encoder sample on its first iteration. */
+      (void)calibrationServiceWait(FOC_CAL_SETTLE_DELAY_MS, my_generation, 1U, &cal_aborted,
+                                    &cal_failed);
       /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) *** -- matching bound
        * change to the forward loop's above: starts at i=FOC_CAL_SWEEP_STEPS (idx=FOC_CAL_SWEEP_STEPS-1)
        * instead of i=FOC_CAL_SWEEP_STEPS+1 (idx=FOC_CAL_SWEEP_STEPS), dropping this loop's own
@@ -506,7 +583,7 @@ static void runCalibrationSequence(void) {
        * either. Now covers idx=FOC_CAL_SWEEP_STEPS-1 down to idx=0 -- the same FOC_CAL_SWEEP_STEPS
        * distinct positions the forward loop covers, each sampled exactly once per direction. */
       for (uint32_t i = FOC_CAL_SWEEP_STEPS; i > 0U && !cal_aborted && !cal_failed; i--) {
-        if (calibrationAborted()) {
+        if (calibrationAborted(my_generation)) {
           cal_aborted = 1U;
           break;
         }
@@ -613,9 +690,17 @@ static void runCalibrationSequence(void) {
     return;
   }
 
-  MotorHAL_setFluxOffsetRad(flux_offset);
-  ConfigStore_setPolePairs(pole_pairs);
-  ConfigStore_setFluxOffsetRad(flux_offset);
+  /* *** FIX (2026-09-12, independent verification finding "calibration can reserve flash after a
+   * different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: `flux_offset`
+   * is this attempt's newly COMPUTED, not-yet-ownership-confirmed result -- it stays a plain local
+   * float here. Previously MotorHAL_setFluxOffsetRad()/ConfigStore_setPolePairs()/
+   * ConfigStore_setFluxOffsetRad() ran unconditionally at this exact point, BEFORE either the
+   * disable-PWM confirmation or the ModeStateMachine_completeCalibrationAndReserveFlash() ownership
+   * check below -- so an attempt that was about to be told "not your session anymore, discard and
+   * return" (the `!ModeStateMachine_completeCalibrationAndReserveFlash(...)` branch below) had
+   * ALREADY overwritten live MotorHAL state and staged ConfigStore fields with its own
+   * possibly-invalid result before that check ever ran. Moved below the ownership confirmation --
+   * see the reviewer's own "stage calibration results locally until ownership is confirmed" point. */
   /* *** FIX (2026-09-12, independent verification finding SW-006, see docs/decisions.md; hardened
    * 2026-09-12, independent verification finding D/SW-019) ***: physically disable PWM (clears
    * BDTR.MOE -- gate driver outputs forced off) BEFORE the ~22-24.5ms flash erase/program below.
@@ -654,11 +739,27 @@ static void runCalibrationSequence(void) {
    * failure (mode already changed), treat this exactly like the cal_aborted path above: discard the
    * computed flux offset and return without touching mode/PWM further -- whoever already changed
    * the mode owns that transition. ModeStateMachine_endFlashOp() (below) MUST run on every path past
-   * this point. */
-  if (!ModeStateMachine_completeCalibrationAndReserveFlash()) {
-    MotorHAL_setFluxOffsetRad(prior_flux_offset);
+   * this point.
+   *
+   * *** HARDENED (2026-09-12, independent verification finding "calibration can reserve flash after
+   * a different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: now passes
+   * `my_generation` (captured by FocController_service() at the moment it dispatched THIS call) so
+   * this check can tell "still my attempt" apart from "a different attempt that also happens to be
+   * sitting in MODE_CALIBRATION" -- plain mode equality alone could not. Also re-confirms PWM is
+   * disabled inside the same atomic step, rather than trusting the separate MotorHAL_disablePWM()
+   * call just above to still hold by the time this runs -- see this function's own doc comment
+   * (mode_state_machine.c) for the full race trace. */
+  if (!ModeStateMachine_completeCalibrationAndReserveFlash(my_generation)) {
+    /* Not our attempt anymore (or PWM couldn't be re-confirmed disabled, in which case this
+     * function has already forced MODE_IDLE and reported ERROR_POWERSTAGE_ERROR itself) --
+     * `flux_offset` was never applied to any live MotorHAL/ConfigStore state (staged as a local
+     * only, see above), so there is nothing here left to roll back. */
     return;
   }
+
+  MotorHAL_setFluxOffsetRad(flux_offset);
+  ConfigStore_setPolePairs(pole_pairs);
+  ConfigStore_setFluxOffsetRad(flux_offset);
   /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: marks
    * this persisted record as a real, complete calibration -- mode_state_machine.c's readiness gate
    * refuses closed-loop/override mode entry until this is set. Set only on this success path (not
@@ -718,8 +819,33 @@ static void runCalibrationSequence(void) {
    * ModeStateMachine_setMode(MODE_IDLE) call this tail used to end with is no longer needed. */
   ModeStateMachine_endFlashOp();
 
-  CurrentController_reset(&s_cc);
-  PositionController_reset(&s_pc);
+  /* *** FIX (2026-09-12, independent verification finding "controller resets occur after the flash
+   * inhibit is released"/SW-038, see docs/decisions.md) ***: this used to call
+   * CurrentController_reset(&s_cc)/PositionController_reset(&s_pc) directly from here (main-loop
+   * context) -- AFTER the line above releases the flash-op inhibit that was the only thing blocking
+   * a CAN-requested energized-mode transition. A host command processed by the FDCAN ISR in that
+   * window can enable PWM and start actively driving the new mode (FocController_tick(), the 10kHz
+   * TIM1 ISR, computing CurrentController_update()/PositionController_update() output every tick)
+   * WHILE this main-loop call is still in the middle of zeroing the same s_cc/s_pc structures --
+   * both reset functions perform multiple sequential field writes with no atomicity of their own.
+   * The ISR could observe (or write into) a partially-reset struct mid-tick, or have this call
+   * clobber state the ISR's own reset+first-update for the new mode had only just established --
+   * exactly the "resets occur after the flash inhibit is released" race the reviewer traced.
+   *
+   * Fixed by DELETING this call rather than fencing it: it was always redundant.
+   * FocController_tick() (below) already resets s_cc/s_pc itself, from inside its own single ISR
+   * context (no cross-context race possible), the instant it observes `mode != s_prev_mode` -- and
+   * ModeStateMachine_completeCalibrationAndReserveFlash() (above) already transitioned s_mode to
+   * MODE_IDLE atomically, well before this point, so that ISR-owned reset has already run (on the
+   * very next 10kHz tick after the transition, long before this ~22-24.5ms flash write even
+   * finishes) by the time this function reaches here. This is the SAME general-purpose mechanism
+   * every other mode transition in this codebase already relies on for a clean controller-state
+   * reset -- calibration's own tail duplicating it via a second, unsynchronized, main-loop-context
+   * call was never necessary and is what created this race. No critical section is needed: removing
+   * the redundant write eliminates the race entirely rather than narrowing its window, and avoids
+   * adding a multi-field-struct-copy critical section that would otherwise briefly block the 10kHz
+   * ISR this same tick, which the reviewer's "short, bounded critical section" alternative would
+   * have required trading off. */
 }
 
 /* --------------------------------------------------------------------------------------------
@@ -977,7 +1103,22 @@ void FocController_tick(void) {
   uint8_t is_commutated_mode = (mode == MODE_CURRENT || mode == MODE_TORQUE
       || mode == MODE_VELOCITY || mode == MODE_POSITION || mode == MODE_VQD_OVERRIDE
       || mode == MODE_VALPHABETA_OVERRIDE || mode == MODE_VABC_OVERRIDE);
-  if (is_commutated_mode && (!encoder_ready || !bus_voltage_fresh)) {
+  /* *** FIX (2026-09-12, independent verification finding "encoder recovery avoids the false delta
+   * but resumes control using stale velocity and integrators"/SW-040, see docs/decisions.md) ***:
+   * `encoder_ready` alone proves a fresh ANGLE sample exists -- it says nothing about whether
+   * PositionController's velocity_measured is itself trustworthy yet, since a velocity estimate
+   * needs two samples spanning a real dt, not one (see PositionController.velocity_valid's own doc
+   * comment, position_controller.h). Without this, MODE_POSITION/MODE_VELOCITY could resume
+   * commutated output the instant encoder_ready flips true after a dropout -- up to
+   * FOC_POSITION_LOOP_DECIM-1 ticks before the decimated position loop even runs its own
+   * dt-reseed/revalidation logic below -- using whatever i_q_target the LAST (pre-dropout)
+   * decimated update had computed from a torque_setpoint PositionController_update() itself now
+   * refuses to recompute from stale velocity. Only meaningful for MODE_POSITION/MODE_VELOCITY:
+   * MODE_TORQUE passes torque_target straight through without touching velocity_measured, and
+   * MODE_CURRENT/the override modes don't go through PositionController's cascade at all. */
+  uint8_t velocity_feedback_ready = (mode != MODE_POSITION && mode != MODE_VELOCITY)
+      || s_pc.velocity_valid;
+  if (is_commutated_mode && (!encoder_ready || !bus_voltage_fresh || !velocity_feedback_ready)) {
     MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
     return;
   }
@@ -1083,7 +1224,14 @@ void FocController_tick(void) {
 void FocController_service(void) {
   if (s_calibration_requested && ModeStateMachine_getMode() == MODE_CALIBRATION) {
     s_calibration_requested = 0U;
-    runCalibrationSequence();
+    /* *** NEW (2026-09-12, independent verification finding "calibration can reserve flash after a
+     * different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: captured
+     * here, at the exact moment this request's flag is consumed and its sequence is launched, so
+     * runCalibrationSequence() can tell its own attempt apart from any later one that also lands in
+     * MODE_CALIBRATION while this call is still running -- see
+     * ModeStateMachine_getCalibrationGeneration()'s doc comment (mode_state_machine.h). */
+    uint32_t my_generation = ModeStateMachine_getCalibrationGeneration();
+    runCalibrationSequence(my_generation);
   }
 }
 

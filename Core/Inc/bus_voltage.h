@@ -143,6 +143,40 @@ uint8_t BusVoltage_hasEverSucceeded(void);
  * ordinary FocController-level consumers, which only ever needed success/failure. */
 BusVoltage_Result BusVoltage_getLastResult(void);
 
+/* *** NEW (2026-09-12, independent verification finding "ADC recovery-failure history is
+ * overwritten by the next start failure"/SW-041, see docs/decisions.md) ***:
+ * BusVoltage_getLastResult() above retains only the SINGLE most recent call's outcome -- if a
+ * regular-group recovery fails (BUSVOLTAGE_RESULT_RECOVERY_FAILED, meaning ADSTART likely stayed
+ * stuck), the very next BusVoltage_service() call's HAL_ADC_Start() then predictably ALSO fails
+ * (HAL_BUSY, since the peripheral genuinely never recovered), overwriting the recorded result with
+ * the indistinguishable-looking BUSVOLTAGE_RESULT_START_FAILED -- silently losing the fact that
+ * this is a persistent, already-failed-recovery condition rather than a fresh, ordinary start
+ * failure, unless something happened to observe BusVoltage_getLastResult() in the single call's
+ * window before it was overwritten.
+ *
+ * This is a separate, LATCHED fact from BusVoltage_getLastResult()'s per-call detail: true once a
+ * regular-group recovery has EVER failed, and stays true regardless of what any later call's own
+ * result is -- BusVoltage_getLastResult() keeps reporting the latest call's outcome exactly as
+ * before (still useful for "what just happened"), this reports "has THIS specific, more serious
+ * condition ever occurred" (useful for "should I still be worried, even if the last call looked
+ * like an ordinary failure or even succeeded").
+ *
+ * Deliberately does NOT auto-clear on a later successful BusVoltage_service() call, and this module
+ * provides no explicit acknowledge/clear function -- per the reviewer's own recommendation ("clear
+ * the recovery fault only through a documented successful recovery or acknowledgement... the choice
+ * between automatic recovery and a persistent inhibit remains an owner decision"), which is
+ * unimplemented fault-response POLICY, not a mechanical fix -- same open question already logged
+ * under SW-036 (docs/software_issues.md), not re-decided here. This accessor only makes the fact
+ * durably OBSERVABLE; it does not act on it. Deliberately NOT re-exposed through motor_hal.h's
+ * public API, matching SW-015/SW-016/SW-036's existing layering choice. */
+uint8_t BusVoltage_hasRecoveryEverFailed(void);
+
+/* Raw DWT cycle count of the most recent regular-group recovery failure (0 if
+ * BusVoltage_hasRecoveryEverFailed() is still false) -- same "0 = never happened, check the
+ * boolean to distinguish from an astronomically-unlikely genuine cycle-0 event" convention as
+ * BusVoltage_getLastSampleTickCycles()/BusVoltage_hasEverSucceeded(). */
+uint32_t BusVoltage_getRecoveryFailureTickCycles(void);
+
 /* TODO (OPEN, decisions.md D-2026-09-10-03 / docs/open_gaps.md): no over/undervoltage threshold
  * check or fault response is implemented anywhere in this module. Do NOT invent threshold values
  * or a response action here -- BHL defines the PARAM_POWERSTAGE_UNDERVOLTAGE_THRESHOLD/

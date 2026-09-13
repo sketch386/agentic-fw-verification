@@ -1239,3 +1239,79 @@ reinit should ever be attempted (needs cross-module coordination with current se
 Owner fault-philosophy question, same category as SW-008/SW-019/SW-020/SW-035, logged not invented.
 **RESOLVED (partial):** SW-036. **PIN REMAPPING: NONE**. Incremental rebuild clean; 56/56 host tests
 still pass (no new pure logic -- a retained-state accessor).
+
+## NEW (2026-09-12): Seventh follow-up fix -- calibration could reserve flash after a different calibration session re-enabled PWM -- see decisions.md D-FW-2026-09-12-12 / docs/software_issues.md SW-037
+
+SW-032's flash-reservation fix checked only `s_mode == MODE_CALIBRATION`, which cannot distinguish
+a calibration attempt's OWN session from a DIFFERENT, later attempt also sitting in
+MODE_CALIBRATION -- two queued CAN requests processed back-to-back in one FDCAN ISR invocation
+(`HAL_FDCAN_RxFifo0Callback`'s drain loop) can take the mode IDLE then back to CALIBRATION while
+the original attempt is still paused mid-tail, letting it persist its own stale result under the
+new attempt's identity. Also, live `MotorHAL`/`ConfigStore` state was mutated with the computed
+result BEFORE this ownership check even ran. Fixed with a monotonic
+`ModeStateMachine_getCalibrationGeneration()` counter, captured at dispatch time and re-verified
+(alongside a second atomic PWM-disable confirmation) inside
+`ModeStateMachine_completeCalibrationAndReserveFlash()`; the computed `flux_offset` now stays a
+local variable until that ownership check succeeds. **RESOLVED:** SW-037. **PIN REMAPPING: NONE**
+(`mode_state_machine.h`/`.c`, `foc_controller.c` only). Clean full rebuild (46/46 objects); 57/57
+host characterization tests pass, including a bug-reproduction case.
+
+## NEW (2026-09-12): Eighth follow-up fix -- controller resets ran after the flash inhibit was released, racing the 10kHz control ISR -- see decisions.md D-FW-2026-09-12-13 / docs/software_issues.md SW-038
+
+Calibration's completion tail released the flash-op inhibit and then directly called
+`CurrentController_reset()`/`PositionController_reset()` from the main loop -- each several
+sequential, non-atomic field writes -- with nothing stopping a CAN-requested energized mode from
+being entered in between and `FocController_tick()` (10kHz TIM1 ISR) actively computing output
+against the same structures mid-reset. Found on inspection that `FocController_tick()` already
+resets these structures itself, safely, from within its own ISR context, the instant it observes a
+mode change -- and the calibration tail's own mode transition (already atomic, via
+`ModeStateMachine_completeCalibrationAndReserveFlash()`) triggers that existing mechanism well
+before the tail's own duplicate call was ever reached. Fixed by deleting the redundant call rather
+than adding a new synchronization primitive. **RESOLVED:** SW-038. **PIN REMAPPING: NONE**
+(`foc_controller.c` only). Clean full rebuild (46/46 objects); 57/57 host tests unaffected (no new
+pure logic -- a redundant-call deletion).
+
+## NEW (2026-09-12): Ninth follow-up fix -- calibration held energized, unmonitored 100-500 ms settling intervals -- see decisions.md D-FW-2026-09-12-14 / docs/software_issues.md SW-039
+
+Four blocking `HAL_Delay()` calls in `runCalibrationSequence()` (three 500ms settles, one 100ms
+per-ramp-step delay) held an already-applied open-loop voltage with nothing re-checking bus-voltage
+acquisition, encoder health, or a mid-hold abort request until the full delay elapsed --
+`MODE_CALIBRATION` bypasses `FocController_tick()`'s ordinary per-tick freshness gate entirely, so
+none of that monitoring happened any other way. Fixed with a new `calibrationServiceWait()` helper
+that chunks each delay into 10ms pieces and re-checks after every chunk, stopping immediately on
+the first failure. **RESOLVED:** SW-039. **PIN REMAPPING: NONE** (`foc_controller.c`,
+`tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 65/65 host characterization
+tests pass, including a bug-reproduction case.
+
+## NEW (2026-09-12): Tenth follow-up fix -- encoder recovery avoided the false delta but resumed control using stale velocity and integrators -- see decisions.md D-FW-2026-09-12-15 / docs/software_issues.md SW-040
+
+SW-035's dt=0 reseed correctly stopped a false velocity SPIKE across an encoder gap, but left
+`velocity_measured` frozen at its pre-dropout value with nothing marking it stale --
+`PositionController_update()`'s velocity-error/torque cascade used that stale value immediately on
+the recovery tick, and `velocity_integrator` was left untouched. `FocController_tick()`'s output
+gate also only checked `encoder_ready`, letting MODE_POSITION/MODE_VELOCITY output resume before
+the decimated update that re-evaluates velocity even ran. This corrects an earlier claim in
+SW-035's own write-up that both concerns were already solved by the same fix -- see
+`docs/software_issues.md` SW-035's new "PARTIALLY SUPERSEDED" note. Fixed with a new
+`PositionController.velocity_valid` flag requiring a genuine second sample before the
+velocity/torque cascade may run or commutated output may resume for those two modes; velocity is
+never replaced with an assumed zero, and torque_setpoint/velocity_integrator simply hold their last
+values in the meantime. **Explicitly NOT decided:** SW-035's still-open Owner question (explicit
+recovery action after a long-enough dropout) is unchanged. **RESOLVED:** SW-040. **PIN REMAPPING:
+NONE** (`position_controller.h`/`.c`, `foc_controller.c`, `tests/test_pure_logic.c` only). Clean
+full rebuild (46/46 objects); 71/71 host characterization tests pass, including a bug-reproduction
+case built from the reviewer's own 20 rad/s example.
+
+## NEW (2026-09-12): Eleventh follow-up fix -- ADC recovery-failure history was overwritten by the next start failure -- see decisions.md D-FW-2026-09-12-16 / docs/software_issues.md SW-041
+
+SW-036's `s_last_result` retains only the single most recent `BusVoltage_service()` call's outcome
+-- a genuine regular-group recovery failure is silently overwritten by the very next call's
+predictable, indistinguishable-looking start failure (ADSTART stayed stuck), losing the more
+serious condition entirely unless observed in a short window. Fixed with a second,
+independently-latched fact (`s_recovery_ever_failed`/`s_recovery_failure_tick_cycles`) that a later
+call's own result cannot overwrite; `BusVoltage_getLastResult()` is unchanged. **Explicitly NOT
+decided:** the reviewer's own recommendation named the clear/acknowledge and
+auto-recovery-vs-persistent-inhibit question an Owner decision -- the SAME one SW-036 already
+logged, not re-decided here. **RESOLVED (observability only):** SW-041. **PIN REMAPPING: NONE**
+(`bus_voltage.h`/`.c` only). Clean full rebuild (46/46 objects); 71/71 host tests unaffected (no new
+pure logic -- a retained-state latch).

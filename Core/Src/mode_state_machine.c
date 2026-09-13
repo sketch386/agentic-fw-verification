@@ -27,6 +27,18 @@ static uint32_t s_watchdog_timeout_ms = 1000U;   /* BHL app.c's own default */
  * ModeStateMachine_beginFlashOp()'s doc comment in mode_state_machine.h. */
 static volatile uint8_t s_flash_op_in_progress = 0U;
 
+/* *** NEW (2026-09-12, independent verification finding "calibration can reserve flash after a
+ * different calibration session re-enables PWM"/SW-037, see docs/decisions.md and
+ * ModeStateMachine_getCalibrationGeneration()'s doc comment in mode_state_machine.h) ***:
+ * incremented every time this function actually dispatches a MODE_CALIBRATION entry (see the
+ * MODE_CALIBRATION case below). Lets runCalibrationSequence() (foc_controller.c) tell "the mode is
+ * still MODE_CALIBRATION because it's still MY attempt" apart from "the mode is MODE_CALIBRATION
+ * again because a DIFFERENT attempt started after mine ended" -- a plain `s_mode == MODE_CALIBRATION`
+ * check can't distinguish those, since both look identical from the outside. Monotonic, never reset;
+ * a 32-bit counter incremented only on an actual calibration-entry event (not every tick) will not
+ * wrap in the lifetime of this device. */
+static volatile uint32_t s_calibration_generation = 0U;
+
 /* Matches BHL's `autoreload = watchdog_timeout_ms * 10 - 1` formula (decisions.md
  * D-2026-09-10-01), i.e. a 10 ticks/ms = 10kHz TIM2 tick rate. */
 #define WATCHDOG_TICK_HZ   10000U
@@ -175,18 +187,77 @@ void ModeStateMachine_endFlashOp(void) {
   __set_PRIMASK(primask);
 }
 
+uint32_t ModeStateMachine_getCalibrationGeneration(void) {
+  return s_calibration_generation;
+}
+
 /* *** NEW (2026-09-12, independent verification finding "calibration's flash save does not
  * acquire the new reservation"/SW-032, see this function's doc comment in mode_state_machine.h and
  * docs/decisions.md) ***: mode-set and flash-reserve as ONE atomic step, so there is no window
- * between them for a racing ModeStateMachine_setMode() call to slip through. */
-uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(void) {
+ * between them for a racing ModeStateMachine_setMode() call to slip through.
+ *
+ * *** FIX (2026-09-12, independent verification finding "calibration can reserve flash after a
+ * different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***: `s_mode ==
+ * MODE_CALIBRATION` alone cannot tell the caller's OWN calibration attempt apart from a DIFFERENT,
+ * later attempt that also happens to be sitting in MODE_CALIBRATION -- the exact race the reviewer
+ * described: attempt A disables PWM and reaches this call; before it gets here, two queued CAN
+ * requests (processed back-to-back in one FDCAN ISR invocation, see
+ * HAL_FDCAN_RxFifo0Callback's drain loop) take the mode IDLE then back to CALIBRATION, starting a
+ * brand-new attempt B (which re-enables PWM for its own sweep, per the MODE_CALIBRATION case
+ * above); A then resumes, sees MODE_CALIBRATION, and -- previously -- reserved flash and persisted
+ * A's own (stale, possibly now-physically-invalidated-by-B's-re-energizing) result as if it were a
+ * valid completed calibration, silently discarding B's in-flight attempt in the process.
+ *
+ * Now takes the exact generation the caller captured when ITS OWN request was dispatched
+ * (ModeStateMachine_getCalibrationGeneration(), read by FocController_service() at the same moment
+ * it consumes the request flag that launched this specific runCalibrationSequence() call) and
+ * requires it still match. Since the generation only advances on a genuine new MODE_CALIBRATION
+ * dispatch, a match here proves nobody else's attempt has taken over MODE_CALIBRATION in the
+ * meantime -- mode alone could never prove that.
+ *
+ * Also establishes output disablement as part of this SAME atomic transition (the reviewer's
+ * second point) instead of relying solely on the caller's own earlier, separate
+ * MotorHAL_disablePWM() call staying in effect -- that earlier call is still valuable (it minimizes
+ * energized time as soon as the sweep itself ends), but by itself it can't prove outputs are STILL
+ * off by the time this function actually commits, since exactly the same race window that can hand
+ * MODE_CALIBRATION to a different attempt can also have that different attempt's own
+ * MotorHAL_enablePWM() call re-energize the outputs in between. On a generation/mode match, this
+ * function disables PWM again, inside the same critical section as the mode/generation check --
+ * matching ModeStateMachine_setMode()'s own established precedent of calling
+ * MotorHAL_disablePWM()/enablePWM() from inside a PRIMASK section (both are fast register writes,
+ * not blocking HAL calls). If THAT disable fails, this function cannot prove outputs are off, so it
+ * must not proceed into a flash reservation with the power stage in an unconfirmed state: same
+ * response as every other "MotorHAL_disablePWM() failed" site in this codebase (SW-019) --
+ * MotorHAL_emergencyDisableOutputs() (unconditional BDTR.MOE clear), ERROR_POWERSTAGE_ERROR, forced
+ * to MODE_IDLE, and refuse the flash reservation (ok=0U). The caller's existing "0 means someone
+ * else owns this transition now, don't touch mode/PWM further" handling is still correct for this
+ * sub-case too: this function has already forced MODE_IDLE and reported the error itself, so there
+ * is nothing left for the caller to do.
+ *
+ * Returns 1 on success (mode is now MODE_IDLE, PWM confirmed disabled, flash op reserved -- caller
+ * MUST call ModeStateMachine_endFlashOp() on every subsequent exit path), or 0 otherwise (session
+ * mismatch, a flash op was already in progress, or the internal disable-PWM confirmation failed).
+ *
+ * Per the reviewer's third point ("stage calibration results locally until ownership is
+ * confirmed"): this function intentionally does NOT touch MotorHAL_setFluxOffsetRad()/
+ * ConfigStore_setPolePairs()/ConfigStore_setFluxOffsetRad() itself -- runCalibrationSequence() now
+ * calls those only AFTER this function returns 1, never before, so an aborted/superseded attempt's
+ * locally-computed result can never reach live MotorHAL/ConfigStore state in the first place. */
+uint8_t ModeStateMachine_completeCalibrationAndReserveFlash(uint32_t expected_generation) {
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
   uint8_t ok = 0U;
-  if (s_mode == MODE_CALIBRATION && !s_flash_op_in_progress) {
-    s_mode = MODE_IDLE;
-    s_flash_op_in_progress = 1U;
-    ok = 1U;
+  if (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation
+      && !s_flash_op_in_progress) {
+    if (MotorHAL_disablePWM() == HAL_OK) {
+      s_mode = MODE_IDLE;
+      s_flash_op_in_progress = 1U;
+      ok = 1U;
+    } else {
+      MotorHAL_emergencyDisableOutputs();
+      s_mode = MODE_IDLE;
+      ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
+    }
   }
   __set_PRIMASK(primask);
   return ok;
@@ -286,6 +357,12 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
         ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
         goto critical_section_exit;
       }
+      /* *** NEW (2026-09-12, independent verification finding "calibration can reserve flash after
+       * a different calibration session re-enables PWM"/SW-037, see docs/decisions.md) ***:
+       * incremented ONLY on this genuine dispatch path (not on the ERROR_POWERSTAGE_ERROR bailout
+       * just above, which never notifies FocController at all) -- see
+       * ModeStateMachine_getCalibrationGeneration()'s doc comment (mode_state_machine.h). */
+      s_calibration_generation++;
       FocController_notifyCalibrationRequested();
       break;
 

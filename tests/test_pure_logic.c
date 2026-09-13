@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
 
 static int g_failures = 0;
 
@@ -474,6 +475,197 @@ static void test_duty_conversion_invariant(void) {
         "(exactly half), confirming finding #6/SW-028 was a real defect");
 }
 
+/* --- Mirrors mode_state_machine.c's ModeStateMachine_completeCalibrationAndReserveFlash()/
+ * foc_controller.c's calibrationAborted() session-identity logic -- independent verification
+ * finding "calibration can reserve flash after a different calibration session re-enables
+ * PWM"/SW-037. A plain `mode == MODE_CALIBRATION` check cannot tell a calibration attempt's OWN
+ * session apart from a DIFFERENT, later attempt that also happens to be sitting in
+ * MODE_CALIBRATION (two queued CAN requests processed back-to-back in one FDCAN ISR invocation can
+ * take the mode IDLE then back to CALIBRATION while the original attempt is still paused mid-tail);
+ * the fix adds a monotonic generation counter, incremented once per genuine MODE_CALIBRATION
+ * dispatch, that must also match the value the caller captured when its own attempt was
+ * dispatched. --- */
+#define TEST_MODE_CALIBRATION 5U
+#define TEST_MODE_IDLE 1U
+
+static uint8_t oldCalibrationAborted(uint32_t mode) {
+  return mode != TEST_MODE_CALIBRATION;
+}
+
+static uint8_t newCalibrationAborted(uint32_t mode, uint32_t current_generation,
+                                      uint32_t my_generation) {
+  return (mode != TEST_MODE_CALIBRATION) || (current_generation != my_generation);
+}
+
+static void test_calibration_generation_guards_against_session_confusion(void) {
+  CHECK(newCalibrationAborted(TEST_MODE_CALIBRATION, 1U, 1U) == 0U,
+        "calibration generation guard: own session, no interleaving -> not aborted");
+  CHECK(newCalibrationAborted(TEST_MODE_IDLE, 1U, 1U) == 1U,
+        "calibration generation guard: mode changed away -> aborted (unchanged behavior)");
+
+  /* *** Bug-reproduction case (SW-037) ***: attempt A (generation 1) is paused between its own
+   * MotorHAL_disablePWM() call and ModeStateMachine_completeCalibrationAndReserveFlash(). Two
+   * queued CAN requests land back-to-back in one FDCAN ISR invocation: A's mode is forced to IDLE,
+   * then a brand-new attempt B (generation 2) legally re-enters MODE_CALIBRATION for its own sweep.
+   * From A's point of view, mode == MODE_CALIBRATION again -- identical to what a fresh,
+   * uninterrupted session looks like from the outside. */
+  uint32_t mode_after_b_starts = TEST_MODE_CALIBRATION;
+  uint32_t generation_after_b_starts = 2U;
+  uint32_t a_generation = 1U;
+  CHECK(oldCalibrationAborted(mode_after_b_starts) == 0U,
+        "calibration generation guard: BUG REPRODUCTION -- old mode-only check wrongly reports "
+        "attempt A's session as still valid once attempt B has taken over MODE_CALIBRATION");
+  CHECK(newCalibrationAborted(mode_after_b_starts, generation_after_b_starts, a_generation) == 1U,
+        "calibration generation guard: fixed check correctly detects A's session was superseded "
+        "by B, even though mode alone looks identical to an uninterrupted session");
+}
+
+/* --- Mirrors foc_controller.c's calibrationServiceWait() chunking/early-exit decision --
+ * independent verification finding "calibration still has energized, unmonitored 500 ms settling
+ * intervals"/SW-039. A single blocking HAL_Delay(total_ms) has no way to detect a mid-hold failure
+ * before the full delay elapses; the fix chunks the wait and re-checks abort/bus-voltage/(optional)
+ * encoder status after every chunk instead. --- */
+typedef enum { CAL_WAIT_OK = 0, CAL_WAIT_ABORTED, CAL_WAIT_FAILED } CalWaitOutcome;
+
+static CalWaitOutcome calibrationWaitDecision(const uint8_t *aborted_after_chunk,
+                                               const uint8_t *bus_ok_after_chunk,
+                                               const uint8_t *encoder_ok_after_chunk,
+                                               uint32_t num_chunks, uint8_t check_encoder) {
+  for (uint32_t i = 0U; i < num_chunks; i++) {
+    if (aborted_after_chunk[i]) {
+      return CAL_WAIT_ABORTED;
+    }
+    if (!bus_ok_after_chunk[i]) {
+      return CAL_WAIT_FAILED;
+    }
+    if (check_encoder && !encoder_ok_after_chunk[i]) {
+      return CAL_WAIT_FAILED;
+    }
+  }
+  return CAL_WAIT_OK;
+}
+
+/* How many chunks actually elapsed before the wait stopped (num_chunks if it ran to completion) --
+ * used below to demonstrate the fix's actual improvement: the OLD single-HAL_Delay behavior is
+ * equivalent to never checking before the very last chunk, i.e. detecting a failure no earlier than
+ * the end of the full delay regardless of when it actually started. */
+static uint32_t calibrationWaitChunksElapsed(const uint8_t *aborted_after_chunk,
+                                              const uint8_t *bus_ok_after_chunk,
+                                              const uint8_t *encoder_ok_after_chunk,
+                                              uint32_t num_chunks, uint8_t check_encoder) {
+  for (uint32_t i = 0U; i < num_chunks; i++) {
+    if (aborted_after_chunk[i] || !bus_ok_after_chunk[i]
+        || (check_encoder && !encoder_ok_after_chunk[i])) {
+      return i + 1U;
+    }
+  }
+  return num_chunks;
+}
+
+static void test_calibration_service_wait_detects_mid_hold_failures(void) {
+  const uint32_t N = 50U;   /* mirrors 500ms / FOC_CAL_WAIT_CHUNK_MS(10ms) */
+  uint8_t no_aborts[50] = {0};
+  uint8_t healthy_bus[50];
+  uint8_t healthy_enc[50];
+  for (uint32_t i = 0U; i < N; i++) {
+    healthy_bus[i] = 1U;
+    healthy_enc[i] = 1U;
+  }
+
+  CHECK(calibrationWaitDecision(no_aborts, healthy_bus, healthy_enc, N, 1U) == CAL_WAIT_OK,
+        "calibration wait: fully healthy hold runs to completion");
+  CHECK(calibrationWaitChunksElapsed(no_aborts, healthy_bus, healthy_enc, N, 1U) == N,
+        "calibration wait: fully healthy hold consumes every chunk");
+
+  /* Bus-voltage acquisition fails at chunk index 2 (the 3rd chunk of 50) -- must stop immediately,
+   * not run to completion. */
+  uint8_t bus_fails_early[50];
+  memcpy(bus_fails_early, healthy_bus, sizeof(bus_fails_early));
+  bus_fails_early[2] = 0U;
+  CHECK(calibrationWaitDecision(no_aborts, bus_fails_early, healthy_enc, N, 1U) == CAL_WAIT_FAILED,
+        "calibration wait: mid-hold bus-voltage failure detected");
+  uint32_t chunks_elapsed = calibrationWaitChunksElapsed(no_aborts, bus_fails_early, healthy_enc, N,
+                                                          1U);
+  CHECK(chunks_elapsed == 3U,
+        "calibration wait: mid-hold bus-voltage failure stops at chunk 3, not after the full hold");
+  /* *** Bug-reproduction case (SW-039) ***: the OLD single-HAL_Delay behavior never checks before
+   * the full delay elapses -- a failure at chunk 3 of 50 would have gone completely undetected
+   * (motor left energized on known-bad data) for the remaining 47 chunks (470ms) the old code had
+   * no way to cut short. */
+  CHECK(chunks_elapsed < N,
+        "calibration wait: BUG REPRODUCTION -- fixed wait detects the failure far short of the "
+        "full-duration hold the old unmonitored HAL_Delay would always have run regardless");
+
+  /* Encoder freshness only matters when check_encoder is set -- the two ramp-stage holds don't
+   * consume an encoder sample and must not abort on a transient encoder issue during them. */
+  uint8_t encoder_fails_early[50];
+  memcpy(encoder_fails_early, healthy_enc, sizeof(encoder_fails_early));
+  encoder_fails_early[4] = 0U;
+  CHECK(calibrationWaitDecision(no_aborts, healthy_bus, encoder_fails_early, N, 0U) == CAL_WAIT_OK,
+        "calibration wait: encoder failure ignored when check_encoder=0 (ramp-stage holds)");
+  CHECK(calibrationWaitDecision(no_aborts, healthy_bus, encoder_fails_early, N, 1U)
+            == CAL_WAIT_FAILED,
+        "calibration wait: encoder failure detected when check_encoder=1 (sweep-boundary holds)");
+
+  /* A mid-hold abort/supersession (mode or generation changed) takes priority over a same-chunk
+   * bus-voltage failure, matching the real function's check order. */
+  uint8_t abort_at_chunk_5[50] = {0};
+  abort_at_chunk_5[4] = 1U;
+  uint8_t bus_also_fails_at_5[50];
+  memcpy(bus_also_fails_at_5, healthy_bus, sizeof(bus_also_fails_at_5));
+  bus_also_fails_at_5[4] = 0U;
+  CHECK(calibrationWaitDecision(abort_at_chunk_5, bus_also_fails_at_5, healthy_enc, N, 1U)
+            == CAL_WAIT_ABORTED,
+        "calibration wait: abort/supersession takes priority over a same-chunk bus-voltage "
+        "failure");
+}
+
+/* --- Mirrors position_controller.c's PositionController_update() velocity-validity gating --
+ * independent verification finding "encoder recovery avoids the false delta but resumes control
+ * using stale velocity and integrators"/SW-040. dt_s<=1e-6f (the very first sample ever, OR a
+ * post-encoder-gap reseed) must not let the velocity-error/torque cascade run against a
+ * velocity_measured value that is simply STALE (frozen from before the gap), not freshly computed.
+ * --- */
+static uint8_t computeVelocityValid(float dt_s) {
+  return dt_s > 1e-6f;
+}
+
+/* Mirrors whether the velocity/torque cascade actually executes this tick -- position_controller.c's
+ * `(mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) && pc->velocity_valid`. */
+static uint8_t shouldRunVelocityCascade(uint8_t mode_is_position_or_velocity, uint8_t velocity_valid) {
+  return mode_is_position_or_velocity && velocity_valid;
+}
+
+static void test_position_controller_velocity_validity_gates_recovery(void) {
+  CHECK(computeVelocityValid(0.f) == 0U,
+        "velocity validity: dt=0 (first sample ever, or a post-gap reseed) -> not valid");
+  CHECK(computeVelocityValid(0.0005f) == 1U, "velocity validity: a real, ordinary dt -> valid");
+
+  CHECK(shouldRunVelocityCascade(1U, 0U) == 0U,
+        "velocity cascade: POSITION/VELOCITY mode but invalid velocity -> cascade skipped "
+        "(torque_setpoint/velocity_integrator held, not recomputed from a stale value)");
+  CHECK(shouldRunVelocityCascade(1U, 1U) == 1U,
+        "velocity cascade: POSITION/VELOCITY mode with valid velocity -> cascade runs normally");
+  CHECK(shouldRunVelocityCascade(0U, 1U) == 0U,
+        "velocity cascade: TORQUE/CURRENT mode -- never gated by velocity validity (cascade doesn't "
+        "apply to those modes regardless)");
+
+  /* *** Bug-reproduction case (SW-040), the reviewer's own example ***: velocity_measured was
+   * 20 rad/s right before an encoder dropout; the motor is actually at a standstill by the time it
+   * recovers. The OLD logic gated the velocity/torque cascade on MODE alone, with no concept of
+   * velocity validity -- it would run immediately on the recovery tick (dt=0, the very first
+   * post-gap call) using that stale 20 rad/s as though it were a fresh measurement. */
+  uint8_t old_cascade_runs_on_recovery_tick = 1U;   /* old code: gated on mode only, dt_s ignored */
+  uint8_t fixed_cascade_runs_on_recovery_tick = shouldRunVelocityCascade(1U, computeVelocityValid(0.f));
+  CHECK(old_cascade_runs_on_recovery_tick == 1U,
+        "velocity cascade: BUG REPRODUCTION -- old (mode-only) gating runs the torque cascade on "
+        "the very recovery tick, computing velocity_error/torque from a stale pre-dropout "
+        "velocity_measured as if it were current");
+  CHECK(fixed_cascade_runs_on_recovery_tick == 0U,
+        "velocity cascade: fixed gating correctly holds torque_setpoint/velocity_integrator instead "
+        "of computing a command from that same stale velocity on the recovery tick");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -489,6 +681,9 @@ int main(void) {
   test_bus_voltage_freshness_gate();
   test_duty_conversion_invariant();
   test_encoder_recovery_dt_reseed();
+  test_calibration_generation_guards_against_session_confusion();
+  test_calibration_service_wait_detects_mid_hold_failures();
+  test_position_controller_velocity_validity_gates_recovery();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

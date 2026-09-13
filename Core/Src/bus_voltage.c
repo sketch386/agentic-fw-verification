@@ -44,12 +44,25 @@ static volatile uint8_t s_v_bus_ever_valid = 0U;
  * comment) so that detail survives past the single call that produced it. */
 static volatile BusVoltage_Result s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
 
+/* *** NEW (2026-09-12, independent verification finding "ADC recovery-failure history is
+ * overwritten by the next start failure"/SW-041, see docs/decisions.md and
+ * BusVoltage_hasRecoveryEverFailed()'s doc comment, bus_voltage.h) ***: latched separately from
+ * s_last_result above precisely so a later, unrelated call's result (e.g. the entirely predictable
+ * follow-up BUSVOLTAGE_RESULT_START_FAILED once ADSTART is genuinely stuck) cannot silently erase
+ * the fact that a regular-group recovery failed at some point. Never cleared by this module -- see
+ * that doc comment for why (an unimplemented, explicitly-deferred fault-response policy question,
+ * not a mechanical omission). */
+static volatile uint8_t s_recovery_ever_failed = 0U;
+static volatile uint32_t s_recovery_failure_tick_cycles = 0U;
+
 void BusVoltage_init(ADC_HandleTypeDef *hadc1) {
   s_hadc1 = hadc1;
   s_last_v_bus = 0.f;
   s_last_v_bus_tick_cycles = 0U;
   s_v_bus_ever_valid = 0U;
   s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
+  s_recovery_ever_failed = 0U;
+  s_recovery_failure_tick_cycles = 0U;
 }
 
 float BusVoltage_read(void) {
@@ -66,6 +79,14 @@ uint8_t BusVoltage_hasEverSucceeded(void) {
 
 BusVoltage_Result BusVoltage_getLastResult(void) {
   return s_last_result;
+}
+
+uint8_t BusVoltage_hasRecoveryEverFailed(void) {
+  return s_recovery_ever_failed;
+}
+
+uint32_t BusVoltage_getRecoveryFailureTickCycles(void) {
+  return s_recovery_failure_tick_cycles;
 }
 
 BusVoltage_Result BusVoltage_service(void) {
@@ -110,6 +131,14 @@ BusVoltage_Result BusVoltage_service(void) {
      * here. */
     if (ADC_ConversionStop(s_hadc1, ADC_REGULAR_GROUP) != HAL_OK) {
       s_last_result = BUSVOLTAGE_RESULT_RECOVERY_FAILED;
+      /* *** FIX (2026-09-12, independent verification finding "ADC recovery-failure history is
+       * overwritten by the next start failure"/SW-041, see docs/decisions.md) ***: latch this
+       * separately from s_last_result -- the next call's HAL_ADC_Start() failing (predictable,
+       * since ADSTART likely just stayed set) would otherwise overwrite s_last_result with
+       * BUSVOLTAGE_RESULT_START_FAILED, an indistinguishable-looking ordinary failure, losing this
+       * specific, more serious condition entirely. */
+      s_recovery_ever_failed = 1U;
+      s_recovery_failure_tick_cycles = DWT->CYCCNT;
       return s_last_result;
     }
     s_last_result = BUSVOLTAGE_RESULT_TIMEOUT;
