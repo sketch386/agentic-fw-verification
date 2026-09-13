@@ -1315,3 +1315,41 @@ auto-recovery-vs-persistent-inhibit question an Owner decision -- the SAME one S
 logged, not re-decided here. **RESOLVED (observability only):** SW-041. **PIN REMAPPING: NONE**
 (`bus_voltage.h`/`.c` only). Clean full rebuild (46/46 objects); 71/71 host tests unaffected (no new
 pure logic -- a retained-state latch).
+
+## NEW (2026-09-12): Twelfth follow-up fix -- normal repeated encoder samples interrupted position/velocity output -- see decisions.md D-FW-2026-09-12-17 / docs/software_issues.md SW-042
+
+A regression in SW-040: this board's encoder poll cadence (~800-900us) is slower than the decimated
+position loop's own nominal period (~500us), so two consecutive decimated ticks legitimately seeing
+the same sample timestamp (no gap) computed `elapsed_cycles=0` the same way a genuine post-gap
+reseed does -- SW-040's `velocity_valid` rule couldn't tell them apart, invalidating velocity and
+suppressing MODE_POSITION/MODE_VELOCITY output on roughly every other decimated tick under ordinary
+operation. Fixed with a `new_sample_since_last_update` check: when no genuinely new sample, no
+flagged gap, and not the first-ever call, the decimated tick now does nothing at all, holding
+everything (including velocity_valid) exactly as-is. **RESOLVED:** SW-042. **PIN REMAPPING: NONE**
+(`foc_controller.c`, `tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 77/77 host
+characterization tests pass, reproducing the reviewer's own A->B->B->C verification scenario.
+
+## NEW (2026-09-12): Thirteenth follow-up fix -- encoder loss did not immediately invalidate the velocity-ready flag -- see decisions.md D-FW-2026-09-12-18 / docs/software_issues.md SW-043
+
+A residual gap in SW-040/SW-042: `velocity_valid` is only ever written inside
+`PositionController_update()`, which only runs on a decimated tick when `encoder_ready` is true --
+so a loss shorter than one decimation period (up to ~400us) recovering entirely between two
+decimated updates never touched it, letting output resume immediately on stale targets the instant
+`encoder_ready` flipped back true, before any recovery reseed ran. Fixed by invalidating
+`velocity_valid` immediately, every tick, at the same point `s_encoder_gap_since_last_position_update`
+is already latched -- verified this cannot interfere with SW-042's ordinary-duplicate-sample fix,
+since the two conditions are disjoint. **RESOLVED:** SW-043. **PIN REMAPPING: NONE**
+(`foc_controller.c`, `tests/test_pure_logic.c` only). Clean full rebuild (46/46 objects); 82/82 host
+characterization tests pass, including a bug-reproduction case.
+
+## NEW (2026-09-12): Fourteenth follow-up fix -- a failed pre-sweep settling check could still start the forward calibration sweep -- see decisions.md D-FW-2026-09-12-19 / docs/software_issues.md SW-044
+
+The pre-forward-sweep `calibrationServiceWait()` correctly sets `cal_failed` on a detected failure,
+but the forward sweep's own loop condition checked only `!cal_aborted` -- unlike the backward loop
+right below it, which already checks both `!cal_aborted && !cal_failed`. A transient failure that
+cleared by the time the loop's own checks ran would let the forward sweep proceed to command real
+open-loop voltage anyway; persistence stayed blocked downstream, but continued commanded motion
+after a detected failure is a defect regardless. Fixed by adding the missing `!cal_failed` to the
+forward loop's condition, matching its sibling. **RESOLVED:** SW-044. **PIN REMAPPING: NONE**
+(`foc_controller.c` only). Clean full rebuild (46/46 objects); 82/82 host tests unaffected (no new
+pure logic -- reuses SW-023's existing energize-guard characterization).

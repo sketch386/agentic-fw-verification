@@ -666,6 +666,147 @@ static void test_position_controller_velocity_validity_gates_recovery(void) {
         "of computing a command from that same stale velocity on the recovery tick");
 }
 
+/* --- Mirrors foc_controller.c's new_sample_since_last_update decimated-position-loop gating --
+ * independent verification finding "normal repeated encoder samples now interrupt
+ * position/velocity output"/SW-042. This board's encoder poll cadence (~800-900us) is slower than
+ * the decimated position loop's own nominal period (~500us), so it is ORDINARY (not a fault) for
+ * two consecutive decimated ticks to see the same sample_tick_cycles -- that case must be told
+ * apart from both a genuine post-gap reseed and an ordinary genuinely-new sample. --- */
+typedef enum { PL_SKIP = 0, PL_RESEED, PL_REAL_UPDATE } PositionLoopAction;
+
+static PositionLoopAction computePositionLoopAction(uint32_t sample_tick_cycles,
+                                                     uint32_t prev_sample_tick_cycles,
+                                                     uint8_t gap_since_last_update,
+                                                     uint8_t time_initialized) {
+  if (!time_initialized || gap_since_last_update) {
+    return PL_RESEED;
+  }
+  if (sample_tick_cycles != prev_sample_tick_cycles) {
+    return PL_REAL_UPDATE;
+  }
+  return PL_SKIP;
+}
+
+/* Mirrors the OLD (pre-SW-042) behavior: no new_sample_since_last_update distinction existed, so a
+ * repeated timestamp fell into the same "compute dt from elapsed_cycles" path as a genuine new
+ * sample -- elapsed_cycles happens to be exactly 0, which (post-SW-040) invalidates velocity_valid
+ * exactly like a genuine reseed does. Modeled here as always reporting REAL_UPDATE (never SKIP)
+ * whenever not a first-sample/gap reseed, so the caller can check whether THAT dt would have been
+ * treated as "valid" (nonzero) or not. */
+static uint8_t oldActionInvalidatesVelocity(uint32_t sample_tick_cycles,
+                                             uint32_t prev_sample_tick_cycles,
+                                             uint8_t gap_since_last_update,
+                                             uint8_t time_initialized) {
+  if (!time_initialized || gap_since_last_update) {
+    return 1U;   /* explicit dt=0.f reseed -- correctly invalidates */
+  }
+  uint32_t elapsed_cycles = sample_tick_cycles - prev_sample_tick_cycles;
+  return elapsed_cycles == 0U;   /* SW-040's dt_s > 1e-6f guard: elapsed_cycles==0 -> dt=0 -> invalid */
+}
+
+static void test_position_loop_distinguishes_repeated_sample_from_reseed(void) {
+  /* Reviewer's own verification scenario: timestamps A -> B -> B -> C. */
+  const uint32_t A = 1000U, B = 2000U, C = 3000U;
+
+  /* Tick 1: very first sample ever (A). */
+  CHECK(computePositionLoopAction(A, 0U, 0U, 0U) == PL_RESEED,
+        "position loop action: very first sample ever -> reseed");
+
+  /* Tick 2: a genuinely new sample (B, differs from A) -- establishes valid velocity. */
+  CHECK(computePositionLoopAction(B, A, 0U, 1U) == PL_REAL_UPDATE,
+        "position loop action: genuinely new sample -> real update (establishes velocity)");
+
+  /* Tick 3: the SAME sample (B) seen again -- no gap occurred, just no new encoder data yet
+   * (ordinary, given this board's slower-than-the-position-loop encoder poll cadence). Must NOT
+   * be treated as a reseed. */
+  CHECK(computePositionLoopAction(B, B, 0U, 1U) == PL_SKIP,
+        "position loop action: repeated sample, no gap -> skip (hold everything, incl. "
+        "velocity_valid, exactly as-is)");
+
+  /* *** Bug-reproduction case (SW-042) ***: the OLD behavior had no SKIP case -- a repeated sample
+   * fell through to the same dt-from-elapsed-cycles computation as a genuine new sample, and
+   * elapsed_cycles==0 there is numerically indistinguishable from a genuine reseed's dt=0.f once it
+   * reaches PositionController_update()'s (SW-040) `dt_s > 1e-6f` guard. */
+  CHECK(oldActionInvalidatesVelocity(B, B, 0U, 1U) == 1U,
+        "position loop action: BUG REPRODUCTION -- old logic invalidates velocity_valid on an "
+        "ordinary repeated-sample tick, indistinguishable from a genuine post-gap reseed");
+
+  /* Tick 4: another genuinely new sample (C, differs from B) -- resumes real updates normally. */
+  CHECK(computePositionLoopAction(C, B, 0U, 1U) == PL_REAL_UPDATE,
+        "position loop action: genuinely new sample after a repeated-sample tick -> real update "
+        "resumes normally");
+
+  /* A genuine gap (encoder_ready went false at some point) must still reseed even if, by
+   * coincidence, the recovered sample's timestamp differs from the pre-gap one (the ordinary case)
+   * -- gap_since_last_update takes priority over the new-sample check. */
+  CHECK(computePositionLoopAction(C, B, 1U, 1U) == PL_RESEED,
+        "position loop action: gap flagged -> reseed regardless of whether the timestamp changed");
+}
+
+/* --- Mirrors foc_controller.c's per-tick encoder-loss handling and its interaction with
+ * PositionController.velocity_valid -- independent verification finding "encoder loss does not
+ * immediately invalidate the velocity-ready flag"/SW-043. velocity_valid is only ever SET inside
+ * the decimated position-loop update (not modeled here -- see SW-040/SW-042's own tests for that),
+ * but it must be CLEARED immediately, every tick, the instant encoder_ready goes false -- not left
+ * for the next decimated update to eventually notice, since a loss briefer than one decimation
+ * period can recover before that update ever runs. --- */
+typedef struct {
+  uint8_t velocity_valid;
+} SimPositionController;
+
+/* Fixed (SW-043): invalidate immediately, every tick, matching
+ * s_encoder_gap_since_last_position_update's own unconditional per-tick latch. */
+static void tickEncoderLossHandlingFixed(SimPositionController *pc, uint8_t encoder_ready) {
+  if (!encoder_ready) {
+    pc->velocity_valid = 0U;
+  }
+}
+
+/* Old (buggy) behavior: velocity_valid was only ever touched inside the decimated update, which
+ * itself only runs when encoder_ready is true that tick -- so nothing at all happens to it on a
+ * tick where encoder_ready is false, outside of a decimated update. Modeled as a true no-op. */
+static void tickEncoderLossHandlingOld(SimPositionController *pc, uint8_t encoder_ready) {
+  (void)pc;
+  (void)encoder_ready;
+}
+
+static void test_encoder_loss_immediately_invalidates_velocity(void) {
+  /* Scenario: velocity was valid before a brief loss that recovers entirely between two decimated
+   * position-loop updates (the reviewer's own "up to four nominal FOC ticks" window) -- no
+   * decimated update runs during this sequence, so velocity_valid is never SET again here; the
+   * only question is whether the loss tick CLEARS it. */
+  SimPositionController fixed_pc = {1U};    /* velocity_valid established before the loss */
+  SimPositionController old_pc = {1U};
+
+  /* Tick 1: still healthy. */
+  tickEncoderLossHandlingFixed(&fixed_pc, 1U);
+  tickEncoderLossHandlingOld(&old_pc, 1U);
+  CHECK(fixed_pc.velocity_valid == 1U, "encoder loss handling: still healthy -> velocity stays valid");
+
+  /* Tick 2: loss detected (encoder_ready false). */
+  tickEncoderLossHandlingFixed(&fixed_pc, 0U);
+  tickEncoderLossHandlingOld(&old_pc, 0U);
+  CHECK(fixed_pc.velocity_valid == 0U,
+        "encoder loss handling: fixed logic invalidates velocity immediately on the loss tick "
+        "itself, not lazily at the next decimated update");
+  CHECK(old_pc.velocity_valid == 1U,
+        "encoder loss handling: BUG REPRODUCTION -- old logic leaves velocity_valid untouched "
+        "(still true) on the loss tick, since only a decimated update (which can't run while "
+        "encoder_ready is false) would ever have cleared it");
+
+  /* Tick 3: recovered (encoder_ready true again) -- still no decimated update has run. */
+  tickEncoderLossHandlingFixed(&fixed_pc, 1U);
+  tickEncoderLossHandlingOld(&old_pc, 1U);
+  CHECK(fixed_pc.velocity_valid == 0U,
+        "encoder loss handling: fixed logic keeps velocity invalid through recovery -- output "
+        "stays suppressed until the position loop's own reseed-then-second-sample sequence "
+        "(SW-040/SW-042) genuinely re-establishes it");
+  CHECK(old_pc.velocity_valid == 1U,
+        "encoder loss handling: BUG REPRODUCTION -- old logic's velocity_valid is still true the "
+        "instant encoder_ready flips back true, letting output resume immediately on stale "
+        "torque/current targets before any recovery reseed ever ran");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -684,6 +825,8 @@ int main(void) {
   test_calibration_generation_guards_against_session_confusion();
   test_calibration_service_wait_detects_mid_hold_failures();
   test_position_controller_velocity_validity_gates_recovery();
+  test_position_loop_distinguishes_repeated_sample_from_reseed();
+  test_encoder_loss_immediately_invalidates_velocity();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

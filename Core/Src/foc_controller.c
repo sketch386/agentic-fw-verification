@@ -525,8 +525,22 @@ static void runCalibrationSequence(uint32_t my_generation) {
      * unrelated to actual motor physics.
      * Dropping the redundant i=FOC_CAL_SWEEP_STEPS sample here (see the matching backward-loop
      * bound change below) makes every physical position get exactly 2 samples (one per direction),
-     * uniformly. */
-    for (uint32_t i = 0U; i < FOC_CAL_SWEEP_STEPS && !cal_aborted; i++) {
+     * uniformly.
+     *
+     * *** FIX (2026-09-12, independent verification finding "a failed settling check can still
+     * start the forward calibration sweep"/SW-044, see docs/decisions.md) ***: added `&&
+     * !cal_failed` -- this loop's condition previously checked only `!cal_aborted`, so a failure
+     * the pre-sweep calibrationServiceWait() call just above had already detected (its return value
+     * discarded via `(void)`, but `cal_failed` itself correctly set through the `&cal_failed`
+     * output parameter) did not stop this loop from starting anyway. If the underlying condition
+     * was merely transient (e.g. one bad bus-voltage acquisition that had already cleared by the
+     * time this loop's own first-iteration checks ran), the sweep would proceed to command real
+     * open-loop voltage for its full duration -- persistence was still correctly blocked by the
+     * existing `if (!cal_aborted && !cal_failed)` gates further down, but continued commanded
+     * motion after an already-detected failure is a defect independent of whether the result is
+     * ever persisted. Matches the backward loop's own pre-existing `!cal_aborted && !cal_failed`
+     * condition just below -- this forward loop was the one inconsistent site. */
+    for (uint32_t i = 0U; i < FOC_CAL_SWEEP_STEPS && !cal_aborted && !cal_failed; i++) {
       if (calibrationAborted(my_generation)) {
         cal_aborted = 1U;
         break;
@@ -923,6 +937,33 @@ void FocController_tick(void) {
    * updates is still caught regardless of exact FOC_POSITION_LOOP_DECIM alignment. */
   if (!encoder_ready) {
     s_encoder_gap_since_last_position_update = 1U;
+    /* *** FIX (2026-09-12, independent verification finding "encoder loss does not immediately
+     * invalidate the velocity-ready flag"/SW-043, see docs/decisions.md) ***: previously
+     * s_pc.velocity_valid was left untouched here -- it is only ever written inside
+     * PositionController_update(), which only runs on a decimated tick, and only when
+     * encoder_ready is true (the outer `if (encoder_ready)` gate around the decimated block,
+     * below). That meant a loss shorter than one decimation period (up to
+     * FOC_POSITION_LOOP_DECIM-1 = 4 ticks, ~400us) could recover -- encoder_ready flipping false
+     * then true again -- entirely BETWEEN two decimated updates, with velocity_valid never once
+     * getting a chance to be cleared: output was correctly suppressed by `!encoder_ready` for the
+     * duration of the loss itself, but the instant encoder_ready flipped back true,
+     * SW-040's `velocity_feedback_ready` output-gate check found velocity_valid still true (stale
+     * from before the loss) and let MODE_POSITION/MODE_VELOCITY output resume immediately, using
+     * the previous torque/current target, up to 4 ticks before the position loop's own recovery
+     * reseed would have genuinely invalidated it. Fixed by invalidating velocity_valid HERE,
+     * immediately, in the same tick the loss is detected -- every tick this fires, not just on
+     * decimated ticks, matching s_encoder_gap_since_last_position_update's own unconditional
+     * per-tick latch immediately above. This does not touch or conflict with SW-042's
+     * new_sample_since_last_update fix: that fix's "no new sample yet" case never sets
+     * encoder_ready false in the first place (the freshness tracker tolerates a repeated-but-fresh
+     * sample within its own stale-tick budget), so this line never fires for an ordinary
+     * duplicate sample -- only for a genuine, tracked loss. Combined with SW-042's requirement
+     * that the decimated block's reseed tick (dt=0) still leaves velocity_valid false, and only a
+     * SUBSEQUENT genuinely-new sample sets it true again, this closes the window completely:
+     * output stays suppressed for the entire loss AND the recovery reseed, resuming only once a
+     * real second post-recovery sample re-establishes velocity, not merely once encoder_ready
+     * flips back true. */
+    s_pc.velocity_valid = 0U;
   }
 
   /* *** FIX (2026-09-12, independent verification finding "bus-voltage freshness reaccepts a
@@ -1000,9 +1041,9 @@ void FocController_tick(void) {
    * used (via the snapshot's sample_tick_cycles, captured in MotorHAL_pollEncoder(), which only
    * runs at the main loop's real ~1-1.1kHz rate -- see motor_hal.h), not this decimation period's
    * fixed nominal value. If MotorHAL_pollEncoder() has not produced a new sample since the last
-   * time this ran, sample_tick_cycles is unchanged, dt comes out to 0, and
-   * PositionController_update()'s own `dt_s > 1e-6f` guard holds the last velocity estimate rather
-   * than computing a spurious near-zero one. Subtraction happens in the RAW CYCLE domain (wraps
+   * time this ran, sample_tick_cycles is unchanged -- see the new_sample_since_last_update gate
+   * below (SW-042) for how that case is now handled; it no longer reaches
+   * PositionController_update() as a dt=0 call at all. Subtraction happens in the RAW CYCLE domain (wraps
    * cleanly at exactly 2^32, ~26.8s at this MCU's 160MHz core clock) and is converted to seconds
    * only AFTER subtracting -- SW-017 fixed a real regression where the previous version divided a
    * cycle count into microseconds BEFORE storing it, which wrapped at ~26,843,545 (not 2^32),
@@ -1043,38 +1084,68 @@ void FocController_tick(void) {
      * encoder_ready is false, see its own doc comment) forces this update to RESEED instead of
      * differentiate whenever a gap of ANY length was detected since the last update -- matching
      * `s_position_loop_time_initialized`'s existing very-first-sample handling exactly, rather than
-     * attempting to reconstruct how long an unbounded gap actually was. */
+     * attempting to reconstruct how long an unbounded gap actually was.
+     *
+     * *** FIX (2026-09-12, independent verification finding "normal repeated encoder samples now
+     * interrupt position/velocity output"/SW-042, see docs/decisions.md) ***: this board's AS5600L
+     * I2C poll cadence (~800-900us, main-loop-bound) is SLOWER than this decimated position loop's
+     * own nominal period (~500us at 10kHz/FOC_POSITION_LOOP_DECIM=5) -- so it is entirely ordinary,
+     * not a fault, for `sample_tick_cycles` to be UNCHANGED from the last time this block ran: no
+     * gap ever occurred (`encoder_ready` stayed continuously true the whole time), simply no new
+     * sample had arrived yet. Before this fix, that case still fell into the `else` branch below,
+     * where `elapsed_cycles` computes to exactly 0 (same timestamp subtracted from itself), giving
+     * `dt=0.0f` -- numerically IDENTICAL to a genuine post-gap reseed's explicit `dt=0.f`, with
+     * nothing to tell the two apart once dt reaches PositionController_update(). Since SW-040 added
+     * `velocity_valid = (dt_s > 1e-6f)`, this ordinary sample-and-hold case started incorrectly
+     * clearing `velocity_valid` on every occurrence -- given the timing relationship above, that
+     * meant roughly every OTHER decimated tick, turning routine slower-encoder-than-control-loop
+     * operation into near-continuous MODE_POSITION/MODE_VELOCITY output suppression.
+     * `new_sample_since_last_update` distinguishes this ordinary case explicitly (bit-exact equality
+     * on `sample_tick_cycles`, immune to the same wraparound concern the rest of this design already
+     * accounts for) from the two cases that DO need to run this block: a genuine gap/reseed
+     * (`s_encoder_gap_since_last_position_update`) or an ordinary genuinely-new sample. When NONE of
+     * the three conditions below hold, this decimated tick simply does nothing: position_measured,
+     * velocity_measured, velocity_valid, torque_setpoint, and i_q_target all stay exactly at their
+     * last values -- "retain the last valid velocity and held command without recomputing the
+     * derivative or accumulating the velocity integrator," the reviewer's own recommendation,
+     * satisfied by not calling PositionController_update() at all rather than by adding yet another
+     * flag into it. */
     if (encoder_ready) {
-      float dt;
-      if (!s_position_loop_time_initialized || s_encoder_gap_since_last_position_update) {
-        dt = 0.f;
-        s_position_loop_time_initialized = 1U;
-      } else {
-        uint32_t elapsed_cycles = sample_tick_cycles - s_position_loop_prev_sample_tick_cycles;
-        dt = (float)elapsed_cycles / (float)SystemCoreClock;
-      }
-      s_position_loop_prev_sample_tick_cycles = sample_tick_cycles;
-      s_encoder_gap_since_last_position_update = 0U;
-
-      PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
-
-      /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: skip during
-       * MODE_CALIBRATION, same reasoning as the i_q_measured/i_d_measured freeze above --
-       * torque_instant is derived from i_q_measured, which is itself frozen (not garbage) during
-       * calibration now, but explicitly skipping this update too keeps the low-pass filter state
-       * from ever seeing even a single freeze-input tick and makes the "frozen during calibration"
-       * behavior unambiguous rather than relying on the upstream freeze alone. */
-      if (mode != MODE_CALIBRATION) {
-        float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
-        s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
-      }
-
-      if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
-        float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
-        if (kt_gr > 1e-6f) {
-          s_cc.i_q_target = s_pc.torque_setpoint / kt_gr;
+      uint8_t new_sample_since_last_update =
+          (sample_tick_cycles != s_position_loop_prev_sample_tick_cycles);
+      if (new_sample_since_last_update || s_encoder_gap_since_last_position_update
+          || !s_position_loop_time_initialized) {
+        float dt;
+        if (!s_position_loop_time_initialized || s_encoder_gap_since_last_position_update) {
+          dt = 0.f;
+          s_position_loop_time_initialized = 1U;
+        } else {
+          uint32_t elapsed_cycles = sample_tick_cycles - s_position_loop_prev_sample_tick_cycles;
+          dt = (float)elapsed_cycles / (float)SystemCoreClock;
         }
-        s_cc.i_d_target = 0.f;
+        s_position_loop_prev_sample_tick_cycles = sample_tick_cycles;
+        s_encoder_gap_since_last_position_update = 0U;
+
+        PositionController_update(&s_pc, (uint8_t)mode, mech_angle, dt);
+
+        /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: skip during
+         * MODE_CALIBRATION, same reasoning as the i_q_measured/i_d_measured freeze above --
+         * torque_instant is derived from i_q_measured, which is itself frozen (not garbage) during
+         * calibration now, but explicitly skipping this update too keeps the low-pass filter state
+         * from ever seeing even a single freeze-input tick and makes the "frozen during calibration"
+         * behavior unambiguous rather than relying on the upstream freeze alone. */
+        if (mode != MODE_CALIBRATION) {
+          float torque_instant = s_pc.torque_constant * s_cc.i_q_measured * s_pc.gear_ratio;
+          s_pc.torque_measured += s_pc.torque_filter_alpha * (torque_instant - s_pc.torque_measured);
+        }
+
+        if (mode == MODE_POSITION || mode == MODE_VELOCITY || mode == MODE_TORQUE) {
+          float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
+          if (kt_gr > 1e-6f) {
+            s_cc.i_q_target = s_pc.torque_setpoint / kt_gr;
+          }
+          s_cc.i_d_target = 0.f;
+        }
       }
     }
   }

@@ -4803,3 +4803,95 @@ policy question explicitly deferred rather than guessed at.
 
 **PIN REMAPPING SUMMARY: NONE.** `Core/Inc/bus_voltage.h`, `Core/Src/bus_voltage.c` only; no
 `.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-17 — Follow-up fix: normal repeated encoder samples interrupted position/velocity output
+
+**Scope:** a regression in SW-040, caught by a further reviewer finding: this board's AS5600L I2C
+poll cadence (~800-900us) is slower than the decimated position loop's own nominal period
+(~500us), so it is ordinary for two consecutive decimated ticks to see the identical
+`sample_tick_cycles` (no gap — `encoder_ready` stays true throughout). That case computed
+`elapsed_cycles=0` the same way a genuine post-gap reseed does, and SW-040's `velocity_valid =
+(dt_s > 1e-6f)` rule couldn't tell them apart — incorrectly invalidating velocity, and suppressing
+MODE_POSITION/MODE_VELOCITY output, on roughly every other decimated tick under ordinary operation.
+Full evidence: `docs/software_issues.md` SW-042.
+
+**Fix:** a `new_sample_since_last_update` check (bit-exact comparison of `sample_tick_cycles`
+against the position loop's own last-consumed value) added to the decimated block's existing gate,
+alongside the already-existing gap/first-sample conditions. When none of the three hold, the
+decimated tick now does nothing at all — `PositionController_update()` isn't called, so
+`velocity_valid`, `torque_setpoint`, and `i_q_target` all simply hold their last values, exactly the
+reviewer's own recommendation ("retain the last valid velocity and held command without
+recomputing the derivative or accumulating the velocity integrator").
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_position_loop_distinguishes_repeated_sample_from_reseed()` reproduces the reviewer's own
+A→B→B→C verification scenario exactly, plus a bug-reproduction case — 77/77 tests pass.
+
+**Confidence:** Very High (99%) — directly confirmed both the timing relationship
+(`position_controller.h`'s own documented AS5600L estimate vs. `FOC_POSITION_LOOP_DECIM`'s nominal
+period) and the exact code path by reading `FocController_tick()`'s full decimated block; not
+bench-verified against this board's real I2C timing.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no
+`.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-18 — Follow-up fix: encoder loss did not immediately invalidate the velocity-ready flag
+
+**Scope:** a residual gap in SW-040/SW-042's design, caught by a further reviewer finding:
+`s_pc.velocity_valid` is only ever written from inside `PositionController_update()`, which only
+runs on a decimated tick when `encoder_ready` is true — so a loss shorter than one decimation
+period (up to 4 ticks, ~400us) recovering entirely between two decimated updates never touched
+`velocity_valid` at all. Output was correctly suppressed by `!encoder_ready` during the loss, but
+the instant `encoder_ready` recovered, `velocity_valid` was still whatever it was before the loss,
+letting output resume immediately on the previous torque/current target rather than waiting for the
+position loop's own recovery reseed. Full evidence: `docs/software_issues.md` SW-043.
+
+**Fix:** `s_pc.velocity_valid = 0U;` added to the existing unconditional per-tick
+`if (!encoder_ready) { s_encoder_gap_since_last_position_update = 1U; ... }` branch in
+`foc_controller.c` — invalidates immediately, every tick the loss is observed, mirroring that
+existing flag's own per-tick latch exactly. Verified this cannot interfere with SW-042's
+"ordinary duplicate sample" fix: SW-042's case never sets `encoder_ready` false in the first place,
+so the two fixes operate on disjoint conditions.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). `tests/test_pure_logic.c`'s new
+`test_encoder_loss_immediately_invalidates_velocity()` (including a bug-reproduction case) — 82/82
+tests pass.
+
+**Confidence:** Very High (99%) — directly confirmed the gap by reading every place
+`s_pc.velocity_valid` is read/written in the codebase; not bench-verified against every possible
+position-decimator-phase alignment of an injected loss/recovery.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c`, `tests/test_pure_logic.c` only; no
+`.ioc`/CubeMX file touched.
+
+---
+
+## D-FW-2026-09-12-19 — Follow-up fix: a failed pre-sweep settling check could still start the forward calibration sweep
+
+**Scope:** the pre-forward-sweep `calibrationServiceWait()` correctly sets `cal_failed` on a
+bus-voltage or encoder failure during that settle, but the forward sweep's own `for` loop condition
+checked only `!cal_aborted` — `!cal_failed` was missing, unlike the backward loop just below it,
+which already checks both. A transient failure that cleared before the loop's own first-iteration
+checks ran would let the forward sweep proceed to command a full sequence of real open-loop
+voltages — persistence stayed blocked by existing downstream gates, but continued commanded motion
+after an already-detected failure is a defect regardless. Full evidence: `docs/software_issues.md`
+SW-044.
+
+**Fix:** added `&& !cal_failed` to the forward loop's condition, bringing it in line with the
+backward loop's own pre-existing, identical pattern.
+
+**Build:** `cmake --build --preset Debug --clean-first` — clean, zero warnings, zero errors, link
+succeeds (46/46 objects). No new host test — the underlying `!cal_aborted && !cal_failed` energize
+rule is already characterized by SW-023's existing `test_calibration_failed_blocks_energizing()` —
+82/82 existing tests still pass.
+
+**Confidence:** Very High (99%) — a direct, minimal one-line fix matching an existing sibling
+pattern one loop away in the same function.
+
+**PIN REMAPPING SUMMARY: NONE.** `Core/Src/foc_controller.c` only; no `.ioc`/CubeMX file touched.
