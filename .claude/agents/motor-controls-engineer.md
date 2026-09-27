@@ -29,8 +29,10 @@ for anything that needs hardware evidence you don't already have in `docs/`.
   finalize current-loop limits or bus-voltage thresholds until those are confirmed; use clearly
   marked placeholder values in the meantime and say so explicitly.
 
-Before designing any control loop, read `docs/firmware_design_kickoff.md` in full — section 4
+Before designing any control loop, read the relevant sections of `docs/firmware_design_kickoff.md` (find them with `grep -n '^#'`; don't read the whole file) — section 4
 gives the reference firmware's timing constants as a starting reference point only (10 kHz
 commutation, 2 kHz position loop), explicitly not guaranteed correct for this board's actual
 switching devices and motor. Validate against real hardware rather than assuming these transfer
 directly.
+
+Look up decisions by ID in `docs/decisions_index.md` and read only the matching entry in `docs/decisions/`. Open issues: `docs/software_issues_index.md`, `docs/hardware_validation_issues_index.md`.

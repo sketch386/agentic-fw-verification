@@ -11,7 +11,7 @@ git config core.hooksPath hooks
 
 ## What's here
 
-- `pre-commit` — blocks a commit that adds a `docs/decisions.md` entry not using the
+- `pre-commit` — blocks a commit that adds a `docs/decisions/*.md` entry not using the
   `D-FW-YYYY-MM-DD-NN` ID format. Only checks newly added lines, so existing history (including
   the known pre-2026-09-11 `D-2026-09-11-01` ID collision, kept as-is per
   `HumanoidSkillLibrary/02_standards/knowledge_sync.md`) is never retroactively flagged. Bypass

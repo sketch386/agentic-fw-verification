@@ -13,7 +13,7 @@ driver, PWM, current-sense, or CAN code.
   TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3, PC13/PA12/PB1 =
   CH1N/CH2N/CH3N), TIM1 = CenterAligned1/Period=3999/RepetitionCounter=3/CH4 driving TRGO=OC4REF,
   matching BHL's reference values exactly — implement this, don't re-derive it. One open
-  bench-check (HumanoidSkillLibrary `04_projects/Custom_Motor_Controller/decisions.md`
+  bench-check (HumanoidSkillLibrary `04_projects/Custom_Motor_Controller/decisions_index.md`
   D-2026-09-10-04 — hardware finding, lives in the knowledge library per the
   `02_standards/knowledge_sync.md` split, not in this repo's own `docs/decisions_index.md`):
   PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very likely fine at this board's ~20kHz
