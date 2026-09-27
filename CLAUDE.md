@@ -9,13 +9,13 @@ driver, PWM, current-sense, or CAN code.
 ## Hardware quick reference
 - MCU: STM32G431CBU6
 - Gate driver: STDRIVE101TR, 6 independent input lines (UH/VH/WH, UL/VL/WL). PWM scheme is
-  DECIDED (`docs/decisions.md` D-2026-09-07-13/-14): PC13 supports TIM1_CH1N, all 6 lines run on
+  DECIDED (`docs/decisions_index.md` D-2026-09-07-13/-14): PC13 supports TIM1_CH1N, all 6 lines run on
   TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3, PC13/PA12/PB1 =
   CH1N/CH2N/CH3N), TIM1 = CenterAligned1/Period=3999/RepetitionCounter=3/CH4 driving TRGO=OC4REF,
   matching BHL's reference values exactly — implement this, don't re-derive it. One open
   bench-check (HumanoidSkillLibrary `04_projects/Custom_Motor_Controller/decisions.md`
   D-2026-09-10-04 — hardware finding, lives in the knowledge library per the
-  `02_standards/knowledge_sync.md` split, not in this repo's own `docs/decisions.md`):
+  `02_standards/knowledge_sync.md` split, not in this repo's own `docs/decisions_index.md`):
   PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very likely fine at this board's ~20kHz
   switching frequency, but confirm against STDRIVE101TR's input spec or scope it once boards
   arrive.
@@ -46,12 +46,12 @@ Orin Nano Super over SocketCAN (`can0`).
 - Safety/fault philosophy is a fresh design decision for this board, not inherited from the
   reference — flag any fault-handling change for review rather than assuming a default. As of
   2026-09-10 this is PARTIALLY decided: watchdog timeout and active-fault-reporting policy are
-  settled (`docs/decisions.md` D-2026-09-10-01/02), bus over/undervoltage response is still
+  settled (`docs/decisions_index.md` D-2026-09-10-01/02), bus over/undervoltage response is still
   OPEN (D-2026-09-10-03) — do not invent threshold values or a response action for that one.
 - One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
   anywhere in the org) — don't hardcode final current-loop limit numbers until that's confirmed;
   placeholder/conservative values with a clear TODO are fine in the meantime. Battery
-  voltage/chemistry IS confirmed (6S1P LiPo, 19.2V min / 25.2V max, `docs/decisions.md`
+  voltage/chemistry IS confirmed (6S1P LiPo, 19.2V min / 25.2V max, `docs/decisions_index.md`
   D-2026-09-07-08) and the bus-voltage divider is fully characterized (D-2026-09-07-21) — safe to
   use those numbers now.
 - `reference/BHL_Recoil/` (added 2026-09-10) is background reading only, not part of the build —
@@ -63,15 +63,17 @@ Orin Nano Super over SocketCAN (`can0`).
   strong starting point to adapt into `Core/Src`/`Core/Inc`, not as finished code to drop in
   verbatim — see its own `README.md` for exactly what it does and doesn't cover.
 
-## Knowledge sync (added 2026-09-11 — read this before touching docs/decisions.md or open_gaps.md)
-This repo's `docs/decisions.md`/`open_gaps.md` forked from the HumanoidSkillLibrary project's
+## Knowledge sync (added 2026-09-11 — read this before touching docs/decisions_index.md or open_gaps.md)
+This repo's `docs/decisions_index.md`/`open_gaps.md` forked from the HumanoidSkillLibrary project's
 copy after 2026-09-03 and had already collided on ID `D-2026-09-11-01` (two unrelated entries,
 same ID, two different files) before anyone noticed. Full rule, ownership map, and the new
 `D-FW-`/`D-KB-` ID-namespacing convention: see the HumanoidSkillLibrary project's
-`02_standards/knowledge_sync.md`. Short version: this repo's `docs/decisions.md`/`open_gaps.md`
+`02_standards/knowledge_sync.md`. Short version: this repo's `docs/decisions_index.md`/`open_gaps.md`
 are authoritative for firmware-implementation decisions (this file included) — don't let
 `docs/firmware_design_kickoff.md` here be treated as current; it's a static snapshot, possibly
 stale versus the library's own copy. New decision IDs in this repo use `D-FW-YYYY-MM-DD-NN` from
 2026-09-11 forward.
 - `drafts/2026-09-07_can_dispatch/` is now SUPERSEDED (integrated into `Core/Src`/`Core/Inc` on
   2026-09-10) — see its own README.md status line, updated 2026-09-11.
+
+- Records layout (2026-09-26, HumanoidSkillLibrary `02_standards/context_budget.md`): decisions live in `docs/decisions/YYYY-MM.md`, looked up by ID via `docs/decisions_index.md`; add new entries to the current month file plus an index row. `docs/open_gaps.md` and `docs/software_issues.md` hold open items only; closed ones are in the `*_archive.md` files, with `docs/software_issues_index.md` and `docs/hardware_validation_issues_index.md` as indexes. Read by ID, never whole files.
