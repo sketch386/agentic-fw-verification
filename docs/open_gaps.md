@@ -57,117 +57,17 @@ Unchanged from `scope.md` — this remains a candidate design under review, not 
 adopted BHL component. See `04_projects/Berkeley_Humanoid_Lite/open_gaps.md` for the
 cross-reference.
 
-## Procurement pass open items (2026-08-31)
-- AS11P2TLRQ (U1, CAN-termination analog switch) is now confirmed Obsolete at Mouser (ST
-  Product Discontinuance Notification). No active same-footprint (DFN-6) replacement located at
-  Mouser/Digi-Key/Avnet. Same-function replacements exist only in other footprints (MicroPak-6,
-  SC-88-6, SC70-6), each requiring a PCB land-pattern change. **Owner decision needed**: pick a
-  replacement package and accept a footprint change, or provide a DFN-6 part CKE hasn't found.
-- XT30(2+2)PB-M.G.B (Amass daisy-chain power+CAN connector) is not carried by Mouser, Digi-Key,
-  or Avnet. **Owner decision needed**: source through Amass's own channel or a specialty
-  connector/hobbyist retailer (outside the three distributors used this pass), or confirm an
-  alternate connector family if one is acceptable given the rest of the harness.
-- LNJ347W83RA (status LED) replacement added to cart (ams OSRAM LT QH9G-Q2OO-25-2Z4Y) has a
-  materially different Vf (2.85V vs. 1.95V) and color (True Green 530nm vs. yellow-green 572nm)
-  than the original. Low risk (non-critical indicator, Owner-confirmed 2026-09-01) — Owner
-  will find a better-matched replacement themselves; no CKE sourcing action needed. Series-
-  resistor value should still be rechecked before assembly regardless of which LED is used.
+## Library-owned items (hardware, procurement, BOM, next-rev parts; cross-references, not copies)
 
-## Backup BOM pass open items (2026-08-31, update)
-- AS11P2TLRQ: a candidate was found this pass — onsemi NLASB3157MTR2G, same 1.2x1.0mm DFN body
-  size, In Stock 540,995 (DigiKey Marketplace) — but it is itself EOL (Sep 2023 notice) and its
-  On-Resistance is 7Ω max vs. the original's 1.2Ω max (5.8x higher). Package question may be
-  resolved; the Ron delta is a new open question. **Owner decision still needed**: accept the
-  Ron increase (verify against the actual signal path budget), keep searching, or accept a
-  footprint change to one of the other-package options noted in the prior entry.
-- XT30(2+2)PB-M.G.B: unchanged, still not carried by Mouser/Digi-Key/Avnet. **Owner decision
-  still needed.**
-- STL180N6F7 (Q2-Q7, main phase MOSFETs, qty150, $208.50 at risk): now confirmed backordered at
-  Digi-Key too, only buyable at 3,000-pc MOQ / 26-week lead direct from ST. The only in-stock
-  DigiKey-listed substitute (Toshiba TPH2R306NH,L1Q) is a different package (8SOP, not
-  PowerFlat5x6) rated 60A vs. the 120A this design needs. **New, high-priority Owner decision
-  needed** — this is the single largest dollar-value line at risk in the entire BOM and has no
-  resolvable path within the three authorized distributors.
-- STM32G431CBU6 (U8, main MCU): now confirmed 0 stock at Digi-Key as well as Mouser (52-week
-  lead, no ETA — global shortage part). Farnell/Newark has the same exact part on order with a
-  real ~10-day-lead ETA (~Sep 2026). A same-die, same-pinout in-family alternative
-  (STM32G441CBU6) exists per ST's own documentation but only broker-sourced stock was found —
-  not a confirmed authorized-distributor path. **Owner decision needed**: approve the Farnell
-  order path for the real part, or authorize sourcing the G441 variant through a verified
-  broker.
+> Replaced 2026-09-28 per HumanoidSkillLibrary/02_standards/knowledge_sync.md (D-FW-2026-09-28-01). Library copy is authoritative; these fw copies were byte-identical to it.
 
-See `Backup_BOM_Motor_Controller_25x.xlsx` in this folder for full line-by-line evidence,
-pricing, and distributor links on every item above and on the rest of the 56-line BOM.
-
-## CORRECTED (2026-08-31): AS11P2TLRQ candidate has a pinout mismatch, not just a Ron delta
-The NLASB3157MTR2G candidate flagged as "package likely compatible, verify Ron" in the prior
-entry is more serious than that framing suggested: this board's netlist confirms VCC and GND
-land on swapped pins (pin2/pin5) versus the new part's real datasheet pinout. A blind
-pin-1-to-pin-1 substitution is NOT safe. A 180-degree rotated placement may resolve this (pin
-functions line up in that orientation per package-convention inference) but is unconfirmed
-against AS11P2TLRQ's own physical pin diagram — ST's datasheet could not be located. See
-D-2026-08-31-04 in decisions.md for the full pin-by-pin evidence. **Owner/PCB designer decision
-still required** before this part is purchased or populated.
-
-## UPDATED (2026-08-31): AS11P2TLRQ replacement — NLASB3157MTR2G has no small-qty buy path
-NLASB3157MTR2G (the part approved with a 180-degree rotation note) turns out to be purchasable
-only in full-reel multiples (2,570 or 9,000 units) via DigiKey Marketplace resellers — no 25-unit
-option exists. Owner chose to hold off and search for a smaller-quantity source rather than buy
-a full reel. Candidate found: onsemi NLAS5123MUR2G — real DigiKey small-quantity stock (25pc =
-$19.09), better Ron (1 ohm max) than NLASB3157MTR2G, same package. Pinout checked against the
-same 180-degree-rotation logic that resolved NLASB3157MTR2G and appears to align correctly, but
-the only pinout source available was DigiKey's CAD library (its primary onsemi datasheet is no
-longer published) — one evidence tier weaker than the NLASB3157MTR2G finding. See
-D-2026-08-31-05 in decisions.md for full detail. **Owner decision still required**: accept
-NLAS5123MUR2G on this evidence, request a further physical confirmation first, or proceed with
-the NLASB3157MTR2G full-reel purchase instead. Nothing has been added to a cart yet for either
-part.
-
-## NEW (2026-08-31): Backup BOM extended with 5-board and 10-board pricing; three new availability risks surfaced
-Added Qty5/Qty10 tabs to the Backup BOM workbook per Owner request (5-board total $253.92,
-10-board total $407.47, both excluding shipping/tariffs). While re-pricing, three parts showed
-new availability changes since the original 25-board pass, worth tracking even though none
-block a low-volume order right now: AS5600L-ASOM (U3) is now "Discontinued at DigiKey" with
-only 68 units left and no backorders accepted; SMM4F26A-TR (D20) has a manufacturer EOL notice;
-LPS4018-333MRC (L2) is now 0-stock/backorder-only at Mouser. See D-2026-08-31-07 in decisions.md.
-**Owner decision needed eventually** (not urgent for 5/10-board runs): find replacement sourcing
-for AS5600L-ASOM and SMM4F26A-TR before ordering at a volume that would exhaust current stock.
-
-## NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate found, Owner decision needed before purchase
-Vishay/Dale IFSC1515AHER330M01 identified as a strong same-case-size (4x4x1.8mm), spec-meeting
-(33uH, matching saturation current, slightly higher max DCR at 486 vs 420 mOhm), significantly
-cheaper (~72% lower at 25pc) candidate, cross-checked against both Mouser's live listing and
-Vishay's own datasheet electrical table. One gap remains: the exact physical terminal/land
-pattern shape could not be confirmed to match Coilcraft's own bracket-style recommended land
-pattern for LPS4018 (coilcraft.com is unreachable from this session's network) — Vishay's
-datasheet gives simple-rectangle pad dimensions that fit within Coilcraft's footprint envelope
-but aren't a proven identical shape. See D-2026-08-31-08 in decisions.md for full detail.
-**RESOLVED (2026-08-31):** Owner approved IFSC1515AHER330M01 despite the pad-shape
-difference (Owner's own engineering judgment as PCB designer). See D-2026-08-31-09 in
-decisions.md. BOM updated; cart top-up for a 10-assembly run in progress.
-
-## UPDATED (2026-09-01): Owner's next-revision plan for obsolete/long-lead-time parts
-Owner's stated policy: any part currently flagged obsolete, discontinued, or long-lead-time
-(STM32G431CBU6 0-stock/52-week lead, SMM4F26A-TR manufacturer EOL, AS5600L-ASOM discontinued-
-at-DigiKey with 68 units remaining, XT30(2+2)PB-M.G.B not carried by any of the three
-distributors) will be replaced on the next PCB revision rather than re-sourced for repeat runs
-of the current design. This is a design-level decision, not a procurement action — no BOM or
-cart changes needed for the current 10-assembly order, which is already placed using the
-existing/current-stock parts.
-
-**Specific next-rev decision — U3 AS5600L-ASOM (I2C magnetic rotary encoder, ams OSRAM):**
-Owner will switch to an SPI-interface AS5600-family part from the same manufacturer with higher
-resolution (e.g. AS5047P/AS5048A-class parts) on the next revision. Note for whenever this rev
-is designed: ams OSRAM's SPI angle-sensor parts are commonly TSSOP-14/16 packages, a different
-footprint and pin-out from AS5600L-ASOM's 8-SOIC/I2C footprint, and will need the I2C-vs-SPI bus
-change carried through firmware as well as layout. Flagging now so it isn't rediscovered as a
-surprise at next-rev layout time; no research done yet, no candidate part number selected.
-
-**LED (LNJ347W83RA/LT QH9G-Q2OO-25-2Z4Y):** Owner will find a replacement themselves — see
-inline update above. No CKE action.
-
-This does not change anything about the order already placed. See D-2026-09-01-03 in
-decisions.md.
+- D-KB-2026-09-28-02, D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Procurement pass open items (2026-08-31))
+- D-KB-2026-09-28-02, D-2026-08-31-06, D-2026-08-31-03 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Backup BOM pass open items (2026-08-31, update))
+- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (CORRECTED (2026-08-31): AS11P2TLRQ candidate has a pinout mismatch, not just a R...; entry cites D-2026-08-31-04)
+- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (UPDATED (2026-08-31): AS11P2TLRQ replacement — NLASB3157MTR2G has no small-qty b...; entry cites D-2026-08-31-05)
+- D-2026-09-01-03, D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): Backup BOM extended with 5-board and 10-board pricing; three n...; entry cites D-2026-08-31-07)
+- D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate found, Owner decisio...; entry cites D-2026-08-31-08)
+- D-2026-09-01-03 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Owner's next-revision plan for obsolete/long-lead-time par...; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
 
 ## NEW (2026-09-01): Firmware port delta — reference Recoil firmware vs. this board's actual wiring
 Owner asked to start adapting BHL's Recoil firmware to this board. CKE cross-referenced the

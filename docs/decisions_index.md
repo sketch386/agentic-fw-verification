@@ -116,3 +116,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-09-13-06 | 2026-09-13 | Fix: the corrected voltage limit still did not protect raw ABC override from clipping | decisions/2026-09.md |
 | D-FW-2026-09-13-07 | 2026-09-13 | Fix: a cancelled calibration could begin overriding parameters after another mode had started | decisions/2026-09.md |
 | D-FW-2026-09-13-08 | 2026-09-13 | Fix: an obsolete calibration could still write non-neutral duty into its replacement session | decisions/2026-09.md |
+| D-FW-2026-09-28-01 | 2026-09-28 | Library-owned open_gaps.md sections (procurement, BOM, AS11P2TLRQ, L2, next-rev plan) replaced with cross-refs to library | decisions/2026-09.md |
