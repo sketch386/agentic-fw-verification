@@ -1358,3 +1358,25 @@ SW-033 RESOLVED (D-FW-2026-09-12-08): bus-voltage freshness now uses the SW-025 
 Nothing open in this entry beyond bench item HW-013 (retargeted to the tick-based budget). No pin remapped; 51/51 host tests.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 RESOLVED 2026-09-28, D-FW-2026-09-28-04. Evidence: Owner ruling 2026-09-28, Tier 1. `software_issues_index.md`: SW-033 FIXED (D-FW-2026-09-12-08). Only residual is bench item HW-013, which stays open in `hardware_validation_issues.md` (Not tested).
+
+## Library-owned items (hardware, procurement, BOM, next-rev parts; cross-references, not copies) [full text, reformatted 2026-09-28]
+
+> Replaced 2026-09-28 per HumanoidSkillLibrary/02_standards/knowledge_sync.md (D-FW-2026-09-28-01). Library copy is authoritative; these fw copies were byte-identical to it.
+
+- D-KB-2026-09-28-02, D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Procurement pass open items (2026-08-31))
+- D-KB-2026-09-28-02, D-2026-08-31-06, D-2026-08-31-03 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Backup BOM pass open items (2026-08-31, update))
+- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (CORRECTED (2026-08-31): AS11P2TLRQ candidate has a pinout mismatch, not just a R...; entry cites D-2026-08-31-04)
+- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (UPDATED (2026-08-31): AS11P2TLRQ replacement — NLASB3157MTR2G has no small-qty b...; entry cites D-2026-08-31-05)
+- D-2026-09-01-03, D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): Backup BOM extended with 5-board and 10-board pricing; three n...; entry cites D-2026-08-31-07)
+- D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate found, Owner decisio...; entry cites D-2026-08-31-08)
+- D-2026-09-01-03 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Owner's next-revision plan for obsolete/long-lead-time par...; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+
+> Added 2026-09-28 (D-FW-2026-09-28-02, Owner ruling A): six more sections replaced; each fw copy was byte-identical to the library original (commit 6a1f76e).
+
+- KGR-20260830-01, KGR-20260830-04 OPEN in library; KGR-20260830-02, KGR-20260830-03 RESOLVED in library (archive); cites D-2026-09-01-03, D-2026-09-01-04. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Formal KGRs (see 00_company/kgrs/); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28]; authoritative KGR status in 00_company/knowledge_gap_register.md)
+- Lower-priority items OPEN in library; D-2026-09-01-01 RESOLVED in library (archive). See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Lower-priority open items (not filed as full KGRs); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- No ID; standing note OPEN in library. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Relationship to BHL)
+- D-2026-09-01-07, D-2026-08-31-05 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-01): Firmware port delta — reference Recoil firmware vs. this board's actual wiring; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- D-2026-09-01-08, D-2026-09-01-07 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Firmware direction changed to clean-sheet rewrite; two of the three port-delta items resolved/deferred; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- D-2026-09-07-08 OPEN in library (spun off from KGR-20260830-02, RESOLVED), see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), not exceeded — spun off from the now-closed KGR-20260830-02; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+Reformatted 2026-09-28 to the short cross-ref format (context_budget.md S4 item 6), D-KB-2026-09-28-11; tombstones moved to `open_gaps_tombstones.md`.

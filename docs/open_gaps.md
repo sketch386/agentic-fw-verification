@@ -2,26 +2,30 @@
 
 > Closed entries moved to `open_gaps_archive.md` on 2026-09-26 (context_budget.md S4). Search either file by ID.
 
+> Tombstones for resolved items (removed after 30 days) are in `open_gaps_tombstones.md` (context_budget.md S4 items 1-2).
+
 ## Library-owned items (hardware, procurement, BOM, next-rev parts; cross-references, not copies)
+
+> Paths: `lib:` = `<LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\` (context_budget.md S4 item 6).
 
 > Replaced 2026-09-28 per HumanoidSkillLibrary/02_standards/knowledge_sync.md (D-FW-2026-09-28-01). Library copy is authoritative; these fw copies were byte-identical to it.
 
-- D-KB-2026-09-28-02, D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Procurement pass open items (2026-08-31))
-- D-KB-2026-09-28-02, D-2026-08-31-06, D-2026-08-31-03 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (Backup BOM pass open items (2026-08-31, update))
-- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (CORRECTED (2026-08-31): AS11P2TLRQ candidate has a pinout mismatch, not just a R...; entry cites D-2026-08-31-04)
-- D-2026-08-31-06 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (UPDATED (2026-08-31): AS11P2TLRQ replacement — NLASB3157MTR2G has no small-qty b...; entry cites D-2026-08-31-05)
-- D-2026-09-01-03, D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): Backup BOM extended with 5-board and 10-board pricing; three n...; entry cites D-2026-08-31-07)
-- D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate found, Owner decisio...; entry cites D-2026-08-31-08)
-- D-2026-09-01-03 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Owner's next-revision plan for obsolete/long-lead-time par...; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- D-KB-2026-09-28-02, D-2026-08-31-06 RESOLVED in library -> lib:open_gaps_archive.md "Procurement pass open items (2026-08-31)"
+- D-KB-2026-09-28-02, D-2026-08-31-06, D-2026-08-31-03 RESOLVED in library -> lib:open_gaps_archive.md "Backup BOM pass open items (2026-08-31, update)"
+- D-2026-08-31-06 RESOLVED in library -> lib:open_gaps_archive.md "CORRECTED (2026-08-31): AS11P2TLRQ candidate has a pinout mi..."; cites D-2026-08-31-04
+- D-2026-08-31-06 RESOLVED in library -> lib:open_gaps_archive.md "UPDATED (2026-08-31): AS11P2TLRQ replacement — NLASB3157MTR2..."; cites D-2026-08-31-05
+- D-2026-09-01-03, D-2026-08-31-09 RESOLVED in library -> lib:open_gaps_archive.md "NEW (2026-08-31): Backup BOM extended with 5-board and 10-bo..."; cites D-2026-08-31-07
+- D-2026-08-31-09 RESOLVED in library -> lib:open_gaps_archive.md "NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate ..."; cites D-2026-08-31-08
+- D-2026-09-01-03 OPEN in library -> lib:open_gaps.md "UPDATED (2026-09-01): Owner's next-revision plan for obsolet..."
 
 > Added 2026-09-28 (D-FW-2026-09-28-02, Owner ruling A): six more sections replaced; each fw copy was byte-identical to the library original (commit 6a1f76e).
 
-- KGR-20260830-01, KGR-20260830-04 OPEN in library; KGR-20260830-02, KGR-20260830-03 RESOLVED in library (archive); cites D-2026-09-01-03, D-2026-09-01-04. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Formal KGRs (see 00_company/kgrs/); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28]; authoritative KGR status in 00_company/knowledge_gap_register.md)
-- Lower-priority items OPEN in library; D-2026-09-01-01 RESOLVED in library (archive). See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Lower-priority open items (not filed as full KGRs); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
-- No ID; standing note OPEN in library. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Relationship to BHL)
-- D-2026-09-01-07, D-2026-08-31-05 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-01): Firmware port delta — reference Recoil firmware vs. this board's actual wiring; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
-- D-2026-09-01-08, D-2026-09-01-07 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Firmware direction changed to clean-sheet rewrite; two of the three port-delta items resolved/deferred; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
-- D-2026-09-07-08 OPEN in library (spun off from KGR-20260830-02, RESOLVED), see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), not exceeded — spun off from the now-closed KGR-20260830-02; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- KGR-20260830-01, KGR-20260830-04 OPEN in library; KGR-20260830-02, KGR-20260830-03 RESOLVED in library (archive); cites D-2026-09-01-03, D-2026-09-01-04 -> lib:open_gaps.md "Formal KGRs (see 00_company/kgrs/)"; authoritative KGR status in 00_company/knowledge_gap_register.md
+- Lower-priority items OPEN in library; D-2026-09-01-01 RESOLVED in library (archive) -> lib:open_gaps.md "Lower-priority open items (not filed as full KGRs)"
+- No ID; standing note OPEN in library -> lib:open_gaps.md "Relationship to BHL"
+- D-2026-09-01-07, D-2026-08-31-05 OPEN in library -> lib:open_gaps.md "NEW (2026-09-01): Firmware port delta — reference Recoil fir..."
+- D-2026-09-01-08, D-2026-09-01-07 OPEN in library -> lib:open_gaps.md "UPDATED (2026-09-01): Firmware direction changed to clean-sh..."
+- D-2026-09-07-08 OPEN in library (spun off from KGR-20260830-02, RESOLVED) -> lib:open_gaps.md "NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), ..."
 
 ## UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item
 Open: reference FDCAN timing computes to 1 Mbps at 160 MHz (D-2026-09-03-04), not yet verified on a real bus; blocks confirming the Jetson-side bitrate.
@@ -109,40 +113,3 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 SW-036 PARTIALLY RESOLVED (D-FW-2026-09-12-11): `BusVoltage_getLastResult()` now retains and exposes the recovery-failed detail.
 Open Owner question: escalate a persistent failure to a latched/explicit-recovery policy, or attempt a full ADC reinit (needs current-sense coordination; bench item HW-016).
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## Tombstones (context_budget.md S4, remove after 30 days)
-
-- D-2026-09-03-05 RESOLVED 2026-09-27, see archive (UPDATED (2026-09-03): CAN protocol carryover decided; new open item — CAN ID bit-packing not yet confirmed)
-- D-2026-09-03-05 RESOLVED 2026-09-27, see archive (UPDATED (2026-09-03): CAN ID bit-packing — partially resolved by can.c)
-- D-2026-09-03-05 RESOLVED 2026-09-27, see archive (UPDATED (2026-09-03): can.h supplied — interface confirmed, bit-packing item unchanged)
-- D-2026-09-07-12 RESOLVED 2026-09-27, see archive (NEW (2026-09-07): Current-sense signal path has no ADC consumer — OPAMP1/2/3 gain chain (this session's wor...)
-- D-2026-09-07-14 RESOLVED 2026-09-27, see archive (NEW (2026-09-07): TIM1 has no real PWM period/trigger configured, blocks the new ADC injected-conversion sy...)
-- D-FW-2026-09-11-07 RESOLVED 2026-09-27, see archive (NEW/RESOLVED (2026-09-11): `/code-review medium` follow-up pass on the just-committed FOC fix set -- 2 find...)
-- D-FW-2026-09-11-08 RESOLVED 2026-09-27, see archive (NEW/RESOLVED (2026-09-11): `/code-review high` follow-up pass -- 2 more findings, both fixed same-session)
-- D-FW-2026-09-11-09 RESOLVED 2026-09-27, see archive (NEW/RESOLVED (2026-09-11): `/code-review xhigh` follow-up pass -- `ERROR_ENCODER_FAULT` wired (passive repo...)
-- D-FW-2026-09-11-12 RESOLVED 2026-09-27, see archive (NEW (2026-09-11): `/code-review xhigh` (multi-agent sweep) -- 15 findings, 2 fixed (independently verified ...)
-- SW-031 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Follow-up fix -- `MODE_DAMPING` bypassed the SW-024 flash-operation inhibit -- see decisi...)
-- SW-032 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Second follow-up fix -- calibration's own flash save never acquired the SW-024 reservatio...)
-- SW-034 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Fourth follow-up fix -- calibration used unchecked/unrefreshed bus voltage at startup and...)
-- SW-037 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Seventh follow-up fix -- calibration could reserve flash after a different calibration se...)
-- SW-038 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Eighth follow-up fix -- controller resets ran after the flash inhibit was released, racin...)
-- SW-039 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Ninth follow-up fix -- calibration held energized, unmonitored 100-500 ms settling interv...)
-- SW-040 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Tenth follow-up fix -- encoder recovery avoided the false delta but resumed control using...)
-- SW-041 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Eleventh follow-up fix -- ADC recovery-failure history was overwritten by the next start ...)
-- SW-042 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Twelfth follow-up fix -- normal repeated encoder samples interrupted position/velocity ou...)
-- SW-043 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Thirteenth follow-up fix -- encoder loss did not immediately invalidate the velocity-read...)
-- SW-044 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Fourteenth follow-up fix -- a failed pre-sweep settling check could still start the forwa...)
-- SW-045 RESOLVED 2026-09-27, see archive (NEW (2026-09-12): Fifteenth follow-up fix -- superseded calibration could still change the replacement sess...)
-- SW-046 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Sixteenth follow-up fix -- rejected calibration completion could leave the temporary zero...)
-- SW-047 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Seventeenth follow-up fix -- controller voltage limit did not account for the final duty ...)
-- SW-048 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Eighteenth follow-up fix -- replacement calibration inherited temporary parameters from t...)
-- SW-049 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Nineteenth follow-up fix -- closed-loop operation could begin before cancelled calibratio...)
-- SW-050 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twentieth follow-up fix -- failed calibration could still force a replacement session int...)
-- SW-051 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twenty-first follow-up fix -- the corrected voltage limit still did not protect raw ABC o...)
-- SW-052, SW-053 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twenty-second and twenty-third follow-up fixes -- a cancelled calibration could begin ove...)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-03): Firmware design phase open items — for Embedded Firmware Engineer / Motor Controls...)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (UPDATED (2026-09-07): Current-sense gain chain task explicitly handed off to Embedded Firmware Engin...)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-07): FDCAN1 message filter — CubeMX-side prerequisite (StdFiltersNbr) not yet applied; ...)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-07): FDCAN1 has no NVIC interrupt enabled — expected/deferred, not a new defect)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-11): Code review pass on the Motor Controls Engineer's FOC implementation -- 5 findings...)
-- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT...)

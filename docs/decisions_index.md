@@ -121,3 +121,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-09-28-03 | 2026-09-28 | HW-017 Pass on board 1 (per-board step); open_gaps.md 21 open sections condensed to summaries, full text archived | decisions/2026-09.md |
 | D-FW-2026-09-28-04 | 2026-09-28 | Six open_gaps.md sections closed on existing evidence (FDCAN filter/NVIC, gain handoff, SW-033, design-phase index, FOC code review) | decisions/2026-09.md |
 | D-FW-2026-09-28-05 | 2026-09-28 | Correction: D-2026-09-10-04 not missing from fw log (library-owned, resolved 2026-09-11); corrects D-FW-2026-09-28-03 | decisions/2026-09.md |
+| D-FW-2026-09-28-06 | 2026-09-28 | open_gaps.md short cross-ref format; tombstones moved to open_gaps_tombstones.md (library D-KB-2026-09-28-11) | decisions/2026-09.md |
