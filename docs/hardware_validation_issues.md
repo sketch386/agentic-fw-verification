@@ -528,3 +528,20 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   gracefully (loses bus-voltage-dependent commutated output, does not misbehave).
 - **Related software issue:** SW-030.
 - **Status:** Not tested.
+
+## HW-017 — nBOOT_SEL first-flash option-byte programming (STM32G431CBU6)
+
+- **Description:** the STM32G431CBU6 `nBOOT_SEL` default is handled procedurally, not by research:
+  option bytes are programmed at first flash (Owner 2026-08-30; library
+  `04_projects/Custom_Motor_Controller/open_gaps.md`, "Lower-priority open items"). Added
+  2026-09-28 per Owner ruling (D-FW-2026-09-28-02).
+- **Owner statement on the first board (2026-09-28, recorded as given):**
+  - nSWBOOT0: unchecked / 0
+  - nBOOT0: checked / 1
+  - nBOOT1: checked / 1
+  - "With these settings, the MCU boots from main Flash after a complete power cycle and the
+    STATUS LED firmware runs normally."
+- **Coverage:** the statement is for the first assembled board (library D-KB-2026-09-28-03). No
+  statement on file for any other board.
+- **Related:** library D-KB-2026-09-28-07.
+- **Status:** Owner-reported for the first board (2026-09-28).

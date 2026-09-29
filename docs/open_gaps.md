@@ -2,61 +2,6 @@
 
 > Closed entries moved to `open_gaps_archive.md` on 2026-09-26 (context_budget.md S4). Search either file by ID.
 
-## Formal KGRs (see 00_company/kgrs/)
-- KGR-20260830-01 (High, OPEN) — target motor/actuator continuous+peak per-phase
-  current. Checked BHL knowledge base + BHL's official Motor Characterization docs
-  2026-08-30 — neither states a current rating. Genuine gap; only closeable by Owner
-  spec or bench characterization once the board arrives.
-- KGR-20260830-02 (High, RESEARCHING) — battery pack chemistry/cell count. Owner
-  believes 24V nominal, chemistry unconfirmed. Worst plausible case (7S Li-ion,
-  ~29.4V full charge) still exceeds D20 TVS's 26V standoff by ~13%. Mitigate with a
-  staged bring-up at reduced voltage until confirmed.
-- KGR-20260830-03 (Medium-High, **CLOSED** 2026-08-30) — L7986TR abs-max VIN=45V,
-  quiescent 2.4mA/20-30uA confirmed from Owner-supplied full ST datasheet. Margin
-  concern resolved.
-- KGR-20260830-04 (Medium, 2026-09-01) — PCB layout copper pour/thermal vias under
-  Q2-Q7 and shunts. Owner supplied Layer 1 (top) and Layer 5 (inner, unmasked copper)
-  views plus copper weight (1oz on both layers). Layer 5 reads as a real internal
-  copper plane in this area (thermal-relief spoke patterns on the three large
-  through-hole pads only make sense against a broad flooded plane), and the Layer-1
-  stitching vias line up positionally with it — the "do vias reach a real
-  heatsinking plane" question is now resolved (yes). Archived:
-  reviews/thermal_layer1_top_Q2-Q7_2026-09-01.png,
-  reviews/thermal_layer5_inner_plane_Q2-Q7_2026-09-01.png (see also
-  reviews/thermal_via_stitching_Q2-Q7_2026-09-01.png from D-2026-09-01-04). Residual
-  open question is no longer "was stitching done" but whether 1oz copper + this via
-  density is *sufficient* — which is gated on the still-unknown motor/actuator current
-  spec (KGR-20260830-01). Stays Medium; closing step is unchanged: a thermal-camera
-  check on Q2-Q7/shunts at first power-up under real load. See
-  D-2026-09-01-03/04/05 in decisions.md.
-
-## Lower-priority open items (not filed as full KGRs)
-- Upstream BMS/fuse documentation for the daisy-chain power bus — still open.
-- AS11P2TLRQ (CAN-termination analog switch, U1) exact datasheet — Owner added
-  NLASB3157-D.pdf (ON Semi SPDT CMOS switch) to incoming/, which is NOT the same
-  part (different manufacturer/family) but is a same-category cross-reference
-  confirming generic SPDT-switch behavior (select pin must not float; standard CMOS
-  logic levels). Useful context, not a substitute for the actual AS11P2TLRQ
-  datasheet. Still low priority/low risk.
-- RM0440 confirmation of this specific STM32G431CBU6 die revision's `nBOOT_SEL`
-  default — superseded in practice: Owner confirmed 2026-08-30 that explicit
-  option-byte programming at first flash is the plan regardless of default: this
-  will be handled procedurally as a mandatory production step rather than resolved
-  by further research.
-- Murata resonator part-number mismatch (netlist CSTCE vs BOM CSTNE) — still open,
-  low priority.
-- **RESOLVED (2026-09-01): C25 GRM155R61E105KA12D backorder.** Owner selected and
-  purchased Taiyo Yuden MSASU105CB5105MFNA01 in its place (1uF/50V/+-20%/X5R/0402 — same
-  capacitance/case/dielectric as the original, better voltage margin, only tolerance
-  differs and is low-risk for this part class). In stock at Mouser (13,647) while the
-  exact-tolerance sibling part is itself backordered. BOM updated. See D-2026-09-01-01 in
-  decisions.md.
-
-## Relationship to BHL
-Unchanged from `scope.md` — this remains a candidate design under review, not an
-adopted BHL component. See `04_projects/Berkeley_Humanoid_Lite/open_gaps.md` for the
-cross-reference.
-
 ## Library-owned items (hardware, procurement, BOM, next-rev parts; cross-references, not copies)
 
 > Replaced 2026-09-28 per HumanoidSkillLibrary/02_standards/knowledge_sync.md (D-FW-2026-09-28-01). Library copy is authoritative; these fw copies were byte-identical to it.
@@ -69,52 +14,14 @@ cross-reference.
 - D-2026-08-31-09 RESOLVED in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps_archive.md (NEW (2026-08-31): LPS4018-333MRC (L2) replacement candidate found, Owner decisio...; entry cites D-2026-08-31-08)
 - D-2026-09-01-03 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Owner's next-revision plan for obsolete/long-lead-time par...; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
 
-## NEW (2026-09-01): Firmware port delta — reference Recoil firmware vs. this board's actual wiring
-Owner asked to start adapting BHL's Recoil firmware to this board. CKE cross-referenced the
-firmware source against the netlist; full detail in `firmware_port_delta.md`. Three new,
-genuinely unresolved items surfaced (not guessed at):
-- **CAN termination control path unclear.** U1's select pin ("S1") has no obvious MCU GPIO
-  driver visible in the netlist. Needs the schematic drawing or a direct answer on which pin
-  (if any) drives it. Relevant to D-2026-08-31-05/06.
-- **LAN9252 (SPI EtherCAT PHY) role unconfirmed.** Full SPI+control signal set on U8 with no
-  reference-firmware equivalent. May be the previously-flagged off-board J9/J10 module, not
-  confirmed — affects whether this is in scope for the firmware port at all.
-- **BEMF1/2/3, GPIO_BEMF, STATUS pins — no equivalent in reference firmware.** Grepped the
-  entire Recoil source tree for bemf/back-emf/sensorless, zero matches. Purpose unknown.
-Also flagged as the highest-consequence item: current-sense scaling (`ADC_OPAMP_CURRENT_
-COEFFICIENT`) cannot be carried over from the reference — this board's current-sense chain
-looks like two stages (STDRIVE101TR's own amps + the MCU's internal opamps), needs the
-STDRIVE101TR datasheet gain equation worked through with this board's actual resistor values
-before any current-loop code is trusted. Bus-voltage divider ratio also not yet traced from
-the schematic (only the ADC pin, PA0, is confirmed). **Owner/EE decision or evidence needed**
-on all of the above before firmware is written for those specific subsystems. See
-D-2026-09-01-07 in decisions.md.
+> Added 2026-09-28 (D-FW-2026-09-28-02, Owner ruling A): six more sections replaced; each fw copy was byte-identical to the library original (commit 6a1f76e).
 
-## UPDATED (2026-09-01): Firmware direction changed to clean-sheet rewrite; two of the three port-delta items resolved/deferred
-Owner's follow-up to the firmware port delta above:
-- **CAN termination control path — RESOLVED.** Owner confirmed directly: "CAN-termination
-  switch's control pin will work." Tier 1 (Owner self-report), no further pin-level detail
-  given. Closes the "which MCU pin drives U1's S1" open question from the delta doc.
-- **LAN9252 (SPI EtherCAT PHY) role — DEFERRED, not resolved.** Owner: "Don't worry about the
-  LAN9252 for now, that's a project for later." Explicitly out of scope for the current
-  firmware work; not a blocker, not closed, just parked.
-- **BEMF1/2/3/GPIO_BEMF/STATUS pins — still genuinely unresolved,** unaffected by this update.
-- **Framing change:** the "port/adapt Recoil's code" approach from D-2026-09-01-07 is
-  superseded. Owner: "let's start from scratch and develop everything from the start for this
-  new board... concept wise we should use FOC but the firmware doesn't need to be the same or
-  a copy of it... this is a custom board so we can rewrite everything as we see fit." New
-  firmware will be an original clean-sheet implementation, FOC (Field-Oriented Control) as the
-  control-algorithm family only (matching BHL's own architectural choice), not a derivative of
-  Recoil. `firmware_port_delta.md`'s hardware/pin findings remain valid reference material —
-  this board's actual wiring didn't change — only the "copy Recoil's code" framing is dropped.
-- **New system fact:** the CAN bus on this board communicates with an NVIDIA Jetson (Orin)
-  Nano Super, not BHL's documented BeeLink N95 NUC (see
-  04_projects/Berkeley_Humanoid_Lite/stack_map.md, Layer 3). Whether the CANOpen-inspired
-  protocol BHL documents should carry over to this new host, or is also open for redesign,
-  was not stated by Owner — **flagged as an open question**, not assumed either way.
-- Owner asked CKE to explain how to use Claude Code (Anthropic's CLI coding agent) together
-  with this Cowork session for the actual STM32 embedded development work.
-See D-2026-09-01-08 in decisions.md.
+- KGR-20260830-01, KGR-20260830-04 OPEN in library; KGR-20260830-02, KGR-20260830-03 RESOLVED in library (archive); cites D-2026-09-01-03, D-2026-09-01-04. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Formal KGRs (see 00_company/kgrs/); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28]; authoritative KGR status in 00_company/knowledge_gap_register.md)
+- Lower-priority items OPEN in library; D-2026-09-01-01 RESOLVED in library (archive). See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Lower-priority open items (not filed as full KGRs); full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- No ID; standing note OPEN in library. See <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (Relationship to BHL)
+- D-2026-09-01-07, D-2026-08-31-05 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-01): Firmware port delta — reference Recoil firmware vs. this board's actual wiring; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- D-2026-09-01-08, D-2026-09-01-07 OPEN in library, see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (UPDATED (2026-09-01): Firmware direction changed to clean-sheet rewrite; two of the three port-delta items resolved/deferred; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
+- D-2026-09-07-08 OPEN in library (spun off from KGR-20260830-02, RESOLVED), see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), not exceeded — spun off from the now-closed KGR-20260830-02; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
 
 ## UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item
 Re-read of main.c (confirmed identical to the copy already on file) yielded two new findings by
@@ -206,16 +113,6 @@ selecting an OPAMP1/2/3 PGA gain (2/4/8/16/32/64, per D-2026-09-07-02/03) target
 full-scale ADC deflection using this board's own resistor network (R64/67/80, D-2026-09-07-02).
 Recommend closing the KGR for real via a bench thermal test once hardware is available.
 
-## NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), not exceeded — spun off from the now-closed KGR-20260830-02
-With the battery confirmed as 6S1P LiPo (max 25.2V at full charge, decisions.md D-2026-09-07-08),
-D20 (SMM4F26A, 26V standoff) is no longer exceeded (previous worst-case 7S Li-ion assumption of
-29.4V had exceeded it by ~13%), but the remaining margin is only ~3.1% ((26-25.2)/26). This is
-thin for a transient-suppressor standoff voltage. Needs Independent Design Reviewer judgment:
-accept as-is, or upsize D20 in a future revision. Not a blocker for bring-up at this point, but
-should not be silently forgotten either. Separately (not a new item, just re-noted): the bus-
-voltage-sense divider's ~34.3V ADC full-scale ceiling is now oversized relative to the actual
-25.2V pack max (1.36x headroom) — a minor resolution inefficiency, not a safety concern.
-
 ## NEW (2026-09-07): FDCAN1 message filter — CubeMX-side prerequisite (StdFiltersNbr) not yet applied; actual filter is an application-code task, not a CubeMX setting
 Per decisions.md D-2026-09-07-09: CubeMX has no field for the filter's actual ID/mask content —
 only `StdFiltersNbr`/`ExtFiltersNbr` (currently 0/0), which just reserve filter RAM slot count.
@@ -246,6 +143,7 @@ anywhere in the reviewed source. Genuinely open, needs Owner input on:
    matching the watchdog response for consistency / flag-only with no automatic action).
 Not fabricable from BHL source — asked Owner directly in chat 2026-09-10 rather than guessing at
 safety-relevant setpoints.
+- 2026-09-28 (Owner ruling, D-FW-2026-09-28-02): Overvoltage trip must sit between pack max 25.2 V (D-2026-09-07-08) and D20 standoff 26 V (under 1 V of window); divider/ADC accuracy matters. See D20 item.
 
 ## NEW (2026-09-10): Embedded Firmware Engineer integration pass -- CAN dispatch/current-sense drafts, PWM output stage, AS5600L encoder driver, mode state machine, bus-voltage path, and persistent config storage all now in Core/Src, Core/Inc, compiling cleanly
 See decisions.md D-2026-09-10-05/06/07 for full detail. Summary of new open items surfaced by this pass (distinct from the already-open items above):

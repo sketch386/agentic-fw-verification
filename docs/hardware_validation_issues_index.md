@@ -20,3 +20,4 @@ Built 2026-09-26. All open until tested.
 | HW-014 |  | Not tested. | Control-loop gain retuning after the voltage/duty scale-factor correction (SW-028 residual | hardware_validation_issues.md |
 | HW-015 |  | Not tested. | Position/velocity recovery behavior across a real encoder dropout (SW-029 residual) | hardware_validation_issues.md |
 | HW-016 |  | Not tested. | Bus-voltage ADC regular-group recovery-failure escalation path (SW-030 residual) | hardware_validation_issues.md |
+| HW-017 |  | Owner-reported, first board (2026-09-28) | nBOOT_SEL first-flash option-byte programming (STM32G431CBU6) | hardware_validation_issues.md |
