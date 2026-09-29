@@ -29,22 +29,10 @@ Open: reference FDCAN timing computes to 1 Mbps at 160 MHz (D-2026-09-03-04), no
 CAN-ID bit-packing sub-item (D-2026-09-03-02/03) recorded here as unchanged at the time of writing.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
-## NEW (2026-09-03): Firmware design phase open items — for Embedded Firmware Engineer / Motor Controls Engineer, not CKE
-Six firmware design items listed 2026-09-03 (D-2026-09-03-06), tracked in full in `firmware_design_kickoff.md`: PWM scheme (UL on PC13), current-sense gain chain,
-bus-voltage divider ratio, fault philosophy, CAN task/dispatch, and final current/voltage numbers blocked on KGR-20260830-01/-02.
-Later entries below record implementation of several of these; this list was not re-audited item by item in this pass.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
 ## NEW (2026-09-05): SPI2/LAN9252 configuration deferred — current phase interfaces over CAN, not EtherCAT
 Deferred by Owner: current phase uses CAN (D-2026-09-03-01/05); LAN9252 pins reserved in CubeMX (SPI2 + control GPIOs), no driver planned yet.
 Open when LAN9252 work starts: SPI2 /8 (20 MHz) is a CKE placeholder (D-2026-09-05-03; up to 80 MHz if the driver never uses plain READ);
 NSSP/NSS/CRC not checked against the LAN9252 datasheet; nothing validated end to end. Blocks nothing in the current CAN phase.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## UPDATED (2026-09-07): Current-sense gain chain task explicitly handed off to Embedded Firmware Engineer / Motor Controls Engineer — confirmed unblocked; OPAMP PGA settings queued behind it
-Owner tasked the current-sense gain math out (D-2026-09-07-01): compute from actual board resistor values, do not reuse the reference `gain=16`.
-Not gated on KGR-20260830-01/02. OPAMP1/2/3 PGA gain settings (left generic per D-2026-09-05-01) queued behind the result.
-The STDRIVE101TR gain-equation premise is corrected in the next entry (D-2026-09-07-02).
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## UPDATED (2026-09-07): Current-sense gain chain — topology corrected, still not closed; new sub-item: OPAMP Mode likely needs to change from Standalone to PGA
@@ -57,16 +45,6 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 KGR-20260830-01 estimate (D-2026-09-07-04): ~10-15 A continuous / ~25-35 A peak per phase for MAD M6C12 150KV; EXPERIMENTAL, KGR stays Researching.
 Unblocks OPAMP PGA gain selection targeting ~30 A full scale (D-2026-09-07-02/03, R64/67/80).
 Open: bench thermal test to close the KGR for real once hardware exists.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## NEW (2026-09-07): FDCAN1 message filter — CubeMX-side prerequisite (StdFiltersNbr) not yet applied; actual filter is an application-code task, not a CubeMX setting
-Recorded 2026-09-07 (D-2026-09-07-09): CubeMX `StdFiltersNbr` needed raising from 0 to 1 (ExtFiltersNbr 0); the real filter is application code.
-Pattern to keep: BHL accept-all mask (FilterID1=0, FilterID2=0 to RXFIFO0), per-device filtering in the RX callback, with the deferred CAN task/dispatch work.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## NEW (2026-09-07): FDCAN1 has no NVIC interrupt enabled — expected/deferred, not a new defect
-Recorded 2026-09-07 (D-2026-09-07-11): no FDCAN IRQ handler and no `HAL_NVIC_EnableIRQ()` in `HAL_FDCAN_MspInit()` in the generated code at that time.
-Expected while CAN task/dispatch (kickoff Section 5 Item 5) was deferred; recorded as a fact, not an action item.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## OPEN (2026-09-10): Item 4 sub-decision 2 — bus over/undervoltage threshold values and response action
@@ -91,12 +69,6 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 Dead-time recommendation (D-2026-09-11-01): `BDTR.DeadTime = 32`, ~200 ns at 160 MHz (assumes default CKD), from datasheet timing; ~70% confidence, not bench-validated.
 Still needed as recorded: EFE writes DeadTime/confirms CKD in `MX_TIM1_Init()`; scope check on GHS/GLS; BreakState=DISABLE fault-philosophy question;
 actual gate-resistor value vs the FET datasheet's R_G=4.7 ohm test condition. Blocks PWM enable with the gate driver connected. Bench item HW-005.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## NEW (2026-09-11): Code review pass on the Motor Controls Engineer's FOC implementation -- 5 findings, NONE fixed yet (append-only: this entry records what was found, not a fix)
-Code review of the FOC implementation, 2026-09-11, 5 findings, none fixed as of this entry: (1) dead-time=0 reachable; (2) calibration sweep ignores mode changes, persists garbage;
-(3) velocity uses fixed nominal dt; (4) anti-windup gate checks integrator sign, not saturation direction; (5) voltage-override modes lack a v_bus clamp.
-Findings 2-5 read as Motor Controls Engineer fixes; finding 1 depends on applying the D-2026-09-11-01 dead-time value.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW/RESOLVED (2026-09-11): independent read-only verification of a separate 16-finding firmware review; 10 findings fixed, 3 skipped pending Owner fault-philosophy input
@@ -126,11 +98,6 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 Fifth pass (D-FW-2026-09-12-05): SW-023..SW-030 resolved; SW-027 supersedes SW-020's restore; SW-028 scale fix roughly doubles physical loop gain, retune is HW-014.
 Open as recorded: SW-008; SW-019 latching policy; SW-020/SW-027 rollback-vs-two-flag Owner question; OV/UV response (D-2026-09-10-03); HW-001..HW-016.
 No pin remapped; clean build; 47/47 host tests.
-Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
-
-## NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT counter wrap -- see decisions.md D-FW-2026-09-12-08 / docs/software_issues.md SW-033
-SW-033 RESOLVED (D-FW-2026-09-12-08): bus-voltage freshness now uses the SW-025 saturating tracker every tick plus a `BusVoltage_hasEverSucceeded()` latch.
-Nothing open in this entry beyond bench item HW-013 (retargeted to the tick-based budget). No pin remapped; 51/51 host tests.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Fifth follow-up fix -- encoder recovery still computed elapsed time across an arbitrarily long dropout -- see decisions.md D-FW-2026-09-12-10 / docs/software_issues.md SW-035
@@ -173,3 +140,9 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 - SW-050 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twentieth follow-up fix -- failed calibration could still force a replacement session int...)
 - SW-051 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twenty-first follow-up fix -- the corrected voltage limit still did not protect raw ABC o...)
 - SW-052, SW-053 RESOLVED 2026-09-27, see archive (NEW (2026-09-13): Twenty-second and twenty-third follow-up fixes -- a cancelled calibration could begin ove...)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-03): Firmware design phase open items — for Embedded Firmware Engineer / Motor Controls...)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (UPDATED (2026-09-07): Current-sense gain chain task explicitly handed off to Embedded Firmware Engin...)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-07): FDCAN1 message filter — CubeMX-side prerequisite (StdFiltersNbr) not yet applied; ...)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-07): FDCAN1 has no NVIC interrupt enabled — expected/deferred, not a new defect)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-11): Code review pass on the Motor Controls Engineer's FOC implementation -- 5 findings...)
+- D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT...)

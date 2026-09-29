@@ -119,3 +119,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-09-28-01 | 2026-09-28 | Library-owned open_gaps.md sections (procurement, BOM, AS11P2TLRQ, L2, next-rev plan) replaced with cross-refs to library | decisions/2026-09.md |
 | D-FW-2026-09-28-02 | 2026-09-28 | Finish open_gaps.md de-dup: 6 library-owned sections to cross-refs, FDCAN/SPI2 kept as fw-owned, OV/UV D20 line, HW-017 nBOOT_SEL, hooksPath | decisions/2026-09.md |
 | D-FW-2026-09-28-03 | 2026-09-28 | HW-017 Pass on board 1 (per-board step); open_gaps.md 21 open sections condensed to summaries, full text archived | decisions/2026-09.md |
+| D-FW-2026-09-28-04 | 2026-09-28 | Six open_gaps.md sections closed on existing evidence (FDCAN filter/NVIC, gain handoff, SW-033, design-phase index, FOC code review) | decisions/2026-09.md |
