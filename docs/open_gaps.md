@@ -24,445 +24,124 @@
 - D-2026-09-07-08 OPEN in library (spun off from KGR-20260830-02, RESOLVED), see <LIBRARY_ROOT>\04_projects\Custom_Motor_Controller\open_gaps.md (NEW (2026-09-07): D20 TVS standoff margin now thin (~3.1%), not exceeded — spun off from the now-closed KGR-20260830-02; full text in open_gaps_archive.md, same heading + [full text, condensed 2026-09-28])
 
 ## UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item
-Re-read of main.c (confirmed identical to the copy already on file) yielded two new findings by
-direct analysis of its FDCAN/clock register values, not new source material: (1) the reference
-firmware's FDCAN nominal bitrate computes to exactly 1 Mbps (from NominalPrescaler/TimeSeg
-values and the 160MHz SYSCLK, cross-checked against motor_controller_conf.h's own comment) —
-useful default for Jetson-side `ip link ... bitrate 1000000`, to be verified against real bus
-behavior once hardware is up; (2) the reference firmware's `GPIO_CAN_TERM_Pin` name matches the
-netlist's own "CAN_TERM" net name at U8 pin 3, corroborating (not proving) that this is the pin
-behind Owner's D-2026-09-01-08 confirmation. U1 pin 4 ("S1") remains unexplained by any source
-on file. The CAN-ID bit-packing item (D-2026-09-03-02/03) is UNCHANGED — main.c's `APP_init()`/
-`APP_main()` are declared, not defined, in this file; that logic is still not on file. See
-D-2026-09-03-04 in decisions.md.
+Open: reference FDCAN timing computes to 1 Mbps at 160 MHz (D-2026-09-03-04), not yet verified on a real bus; blocks confirming the Jetson-side bitrate.
+`CAN_TERM` at U8 pin 3 corroborates, does not prove, the termination pin behind D-2026-09-01-08; U1 pin 4 ("S1") unexplained by any source on file.
+CAN-ID bit-packing sub-item (D-2026-09-03-02/03) recorded here as unchanged at the time of writing.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-03): Firmware design phase open items — for Embedded Firmware Engineer / Motor Controls Engineer, not CKE
-Tracked in full in `firmware_design_kickoff.md`. Summary list (distinct from CKE's own KGRs
-above, though items 6 below overlap with KGR-20260830-01/02):
-1. PWM generation scheme given the STDRIVE101TR's 6 independent gate-driver input lines and UL
-   landing on PC13 (timer AF capability unconfirmed).
-2. Current-sense gain chain — needs the STDRIVE101TR datasheet gain equation (file on hand,
-   design/incoming/stdrive101.pdf, not yet read against this question) worked through with the
-   actual board resistor values.
-3. Bus-voltage divider ratio — not yet traced from the schematic (only the PA0 ADC pin is
-   confirmed).
-4. Safety/fault philosophy for the new design — a fresh decision, not inherited from any
-   reference.
-5. CAN task/dispatch architecture — protocol content is fully specified; the C implementation is
-   a fresh design.
-6. Blocked on KGR-20260830-01 (motor current rating) and KGR-20260830-02 (battery voltage/
-   chemistry) for final current-loop and voltage-threshold numbers.
-See D-2026-09-03-06 in decisions.md and firmware_design_kickoff.md for full detail.
+Six firmware design items listed 2026-09-03 (D-2026-09-03-06), tracked in full in `firmware_design_kickoff.md`: PWM scheme (UL on PC13), current-sense gain chain,
+bus-voltage divider ratio, fault philosophy, CAN task/dispatch, and final current/voltage numbers blocked on KGR-20260830-01/-02.
+Later entries below record implementation of several of these; this list was not re-audited item by item in this pass.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-05): SPI2/LAN9252 configuration deferred — current phase interfaces over CAN, not EtherCAT
-Owner clarified: the current firmware phase uses **CAN bus** as the host interface (per the
-existing BHL-carryover CAN protocol work, D-2026-09-03-01/05). The LAN9252 (EtherCAT PHY) is a
-later phase — its pins are reserved/mapped in CubeMX (SPI2 + control GPIOs) so nothing else can
-claim them, but no driver work is planned yet.
-
-**Revisit when LAN9252 work actually begins:**
-- SPI2's Prescaler=/8 (20MHz Baud Rate) is CKE's own conservative placeholder (see
-  D-2026-09-05-03 in decisions.md) chosen only to clear a CubeMX invalid-parameter warning at
-  the new 160MHz clock — not a value derived from an actual LAN9252 driver's needs. Once a real
-  driver exists, this should be reconsidered: up to 80MHz is supported by the LAN9252 if the
-  driver commits to only FASTREAD/WRITE/dual/quad instructions and never the plain 30MHz-capped
-  READ instruction.
-- SPI2's other Advanced Parameters (NSSP Mode, NSS Signal Type=Software, CRC Calculation) were
-  not cross-checked against the LAN9252 datasheet this session — only Data Size and Baud Rate
-  were verified as wrong and fixed.
-- General note: nothing about the LAN9252/SPI2 pin reservations should be treated as validated
-  end-to-end (no driver, no EtherCAT stack work, no interrupt handling for LAN9252_nINT) — this
-  is intentionally a "claim the pins, decide later" state per the Owner's original instruction.
+Deferred by Owner: current phase uses CAN (D-2026-09-03-01/05); LAN9252 pins reserved in CubeMX (SPI2 + control GPIOs), no driver planned yet.
+Open when LAN9252 work starts: SPI2 /8 (20 MHz) is a CKE placeholder (D-2026-09-05-03; up to 80 MHz if the driver never uses plain READ);
+NSSP/NSS/CRC not checked against the LAN9252 datasheet; nothing validated end to end. Blocks nothing in the current CAN phase.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## UPDATED (2026-09-07): Current-sense gain chain task explicitly handed off to Embedded Firmware Engineer / Motor Controls Engineer — confirmed unblocked; OPAMP PGA settings queued behind it
-Item 2 from the 2026-09-03 firmware design phase list (above) is not gated on KGR-20260830-01/02
-(those only affect final current-loop/voltage-threshold tuning, not the gain-chain math itself).
-Owner has explicitly tasked this out: work `design/incoming/stdrive101.pdf`'s current-sense-amp
-gain equation against the actual resistor values in `design/incoming/Motor Driver BOM.xlsx`
-(both files confirmed present). Do not reuse the reference firmware's `gain=16` constant without
-recomputing. Once resolved, OPAMP1/2/3 PGA gain settings in the CubeMX project (left generic per
-D-2026-09-05-01) can be set from the result. See decisions.md D-2026-09-07-01.
+Owner tasked the current-sense gain math out (D-2026-09-07-01): compute from actual board resistor values, do not reuse the reference `gain=16`.
+Not gated on KGR-20260830-01/02. OPAMP1/2/3 PGA gain settings (left generic per D-2026-09-05-01) queued behind the result.
+The STDRIVE101TR gain-equation premise is corrected in the next entry (D-2026-09-07-02).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## UPDATED (2026-09-07): Current-sense gain chain — topology corrected, still not closed; new sub-item: OPAMP Mode likely needs to change from Standalone to PGA
-Per decisions.md D-2026-09-07-02: the earlier assumption of a "STDRIVE101TR gain equation" was
-wrong — that IC has no internal current-sense amplifier (its OUT1/2/3 pins are the motor phase
-terminals used for BEMF sensing; its only current-related feature is a fixed-threshold
-overcurrent comparator, already defeated/unused in this design). The real (and only) gain stage
-is the STM32G431's own internal OPAMP1/2/3, fed by an external resistor level-shift network
-(R64/67/80 per phase) off the shunt resistors (R54/55/56). This item is now much better
-characterized (network transfer function derived from sourced netlist+BOM values) but is
-**still open** on two counts:
-1. CubeMX's OPAMP1/2/3 Mode is currently "Standalone Internally connected_IO," which appears
-   inconsistent with the netlist (no VOUT-to-VINM feedback resistor exists — VINM is grounded).
-   The STM32G431 datasheet's PGA gain options (2/4/8/16/32/64 non-inverting) suggest Mode should
-   be changed to PGA. Not yet actioned in CubeMX (Owner will make CubeMX changes).
-2. The specific PGA gain value and final ADC-counts-to-amps coefficient remain blocked on
-   KGR-20260830-01 (motor/actuator current rating, High, still OPEN) — unchanged.
-Also flagged, not yet requested: the on-file STM32G431.pdf is the datasheet, not the full
-RM0440 reference manual — a KGR for RM0440 would raise confidence on exactly how "Standalone
-with no feedback resistor" behaves versus PGA mode, if Owner wants that closed before the Mode
-change is committed.
+Topology corrected (D-2026-09-07-02): STDRIVE101TR has no current-sense amp; the gain stage is STM32G431 OPAMP1/2/3 with R64/67/80 level shift off shunts R54/55/56.
+Open as recorded: (1) CubeMX OPAMP Mode "Standalone" looks inconsistent with the netlist (VINM grounded), PGA mode suggested, Owner makes CubeMX changes;
+(2) PGA gain value and ADC-counts-to-amps coefficient blocked on KGR-20260830-01. Optional RM0440 KGR not requested.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## UPDATED (2026-09-07): KGR-20260830-01 (motor current rating) — Owner-directed estimate now available; OPAMP PGA gain selection unblocked (still needs bench validation to fully close)
-Per decisions.md D-2026-09-07-04: ~10-15A continuous / ~25-35A peak per phase, for the MAD
-M6C12 150KV motor, triangulated from BHL's own bench test, BHL's deployed firmware ADC scaling
-constant, and this board's own shunt/MOSFET thermal ceilings (all three independently land in
-a consistent ~20-35A band). This is an EXPERIMENTAL-classified estimate, not a manufacturer
-spec — KGR-20260830-01 stays Researching, not Closed. It is now sufficient to proceed with
-selecting an OPAMP1/2/3 PGA gain (2/4/8/16/32/64, per D-2026-09-07-02/03) targeting ~30A
-full-scale ADC deflection using this board's own resistor network (R64/67/80, D-2026-09-07-02).
-Recommend closing the KGR for real via a bench thermal test once hardware is available.
+KGR-20260830-01 estimate (D-2026-09-07-04): ~10-15 A continuous / ~25-35 A peak per phase for MAD M6C12 150KV; EXPERIMENTAL, KGR stays Researching.
+Unblocks OPAMP PGA gain selection targeting ~30 A full scale (D-2026-09-07-02/03, R64/67/80).
+Open: bench thermal test to close the KGR for real once hardware exists.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-07): FDCAN1 message filter — CubeMX-side prerequisite (StdFiltersNbr) not yet applied; actual filter is an application-code task, not a CubeMX setting
-Per decisions.md D-2026-09-07-09: CubeMX has no field for the filter's actual ID/mask content —
-only `StdFiltersNbr`/`ExtFiltersNbr` (currently 0/0), which just reserve filter RAM slot count.
-Owner should raise `StdFiltersNbr` to 1 in CubeMX (ExtFiltersNbr stays 0, Standard ID only).
-The real filter — BHL's own reference uses a deliberate accept-all mask filter (FilterID1=0,
-FilterID2=0, routed to RXFIFO0) with all per-device/per-function filtering done in software in
-the RX callback — is application code and belongs with the CAN task/dispatch architecture
-(Section 5 Item 5 of firmware_design_kickoff.md), which the Owner has explicitly deferred.
-Recorded here so the accept-all pattern isn't reinvented differently when that work starts.
+Recorded 2026-09-07 (D-2026-09-07-09): CubeMX `StdFiltersNbr` needed raising from 0 to 1 (ExtFiltersNbr 0); the real filter is application code.
+Pattern to keep: BHL accept-all mask (FilterID1=0, FilterID2=0 to RXFIFO0), per-device filtering in the RX callback, with the deferred CAN task/dispatch work.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-07): FDCAN1 has no NVIC interrupt enabled — expected/deferred, not a new defect
-Per decisions.md D-2026-09-07-11: no FDCAN IRQ handler in `stm32g4xx_it.c`, no
-`HAL_NVIC_EnableIRQ()` in `HAL_FDCAN_MspInit()`. Consistent with the CAN task/dispatch
-architecture (Section 5 Item 5) being explicitly deferred by the Owner — recorded as a verified
-fact of the current generated code so it isn't mistaken for an oversight later, not something
-requiring action now.
+Recorded 2026-09-07 (D-2026-09-07-11): no FDCAN IRQ handler and no `HAL_NVIC_EnableIRQ()` in `HAL_FDCAN_MspInit()` in the generated code at that time.
+Expected while CAN task/dispatch (kickoff Section 5 Item 5) was deferred; recorded as a fact, not an action item.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## OPEN (2026-09-10): Item 4 sub-decision 2 — bus over/undervoltage threshold values and response action
-Owner adopted Option A (BHL's exact pattern) for Item 4 sub-decisions 1 (watchdog timeout, see decisions.md
-D-2026-09-10-01) and 3 (active fault reporting stays passive, see D-2026-09-10-02, plus a new reserved
-FrameFunction placeholder added at Owner's request). Sub-decision 2 (bus over/undervoltage) turned out to have
-no BHL precedent to adopt: direct source review (decisions.md D-2026-09-10-03) found BHL defines the
-threshold parameters and an ERROR_OVER_VOLTAGE bit but never actually wires up the comparison/response logic
-anywhere in the reviewed source. Genuinely open, needs Owner input on:
-1. Actual undervoltage/overvoltage threshold voltages for the confirmed 6S1P pack (19.2V min / 25.2V max,
-   D-2026-09-07-08), given the bus-voltage divider is now fully characterized (D-2026-09-07-21).
-2. What the firmware does when a threshold is crossed (hard PWM disable / MODE_DAMPING ramped shutdown,
-   matching the watchdog response for consistency / flag-only with no automatic action).
-Not fabricable from BHL source — asked Owner directly in chat 2026-09-10 rather than guessing at
-safety-relevant setpoints.
-- 2026-09-28 (Owner ruling, D-FW-2026-09-28-02): Overvoltage trip must sit between pack max 25.2 V (D-2026-09-07-08) and D20 standoff 26 V (under 1 V of window); divider/ADC accuracy matters. See D20 item.
+Open, needs Owner: (1) UV/OV threshold voltages for the 6S1P pack (19.2 V min / 25.2 V max, D-2026-09-07-08; divider characterized, D-2026-09-07-21);
+(2) response when crossed (hard PWM disable / MODE_DAMPING ramp / flag-only). BHL defines the parameters but never wires the logic (D-2026-09-10-03). Sub-decisions 1 and 3 closed (D-2026-09-10-01/-02).
+2026-09-28 Owner ruling (D-FW-2026-09-28-02): OV trip between 25.2 V pack max and 26 V D20 standoff; divider/ADC accuracy matters. Bench item HW-002.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-10): Embedded Firmware Engineer integration pass -- CAN dispatch/current-sense drafts, PWM output stage, AS5600L encoder driver, mode state machine, bus-voltage path, and persistent config storage all now in Core/Src, Core/Inc, compiling cleanly
-See decisions.md D-2026-09-10-05/06/07 for full detail. Summary of new open items surfaced by this pass (distinct from the already-open items above):
-- **TIM1 DeadTime=0 / BreakState=DISABLE, flagged for Motor Controls Engineer / Owner review before ever calling `MotorHAL_enablePWM()` on real hardware.** `main.c`'s CubeMX-generated `MX_TIM1_Init()` correctly matches the decided Period/RepetitionCounter/CenterAligned1/CH4-TRGO values (D-2026-09-07-14), but its `TIM_BreakDeadTimeConfigTypeDef` was left at CubeMX defaults: `DeadTime = 0`, `BreakState/OSSR/OSSI = DISABLE`. With TIM1's hardware complementary-output feature driving all 6 STDRIVE101TR gate lines directly, zero dead time between a channel's high-side/low-side complementary outputs is a real shoot-through risk. This was never part of the D-2026-09-07-13/-14 decision and has not been assigned a value by anyone. Per the Embedded Firmware Engineer's charter ("flag anything that touches... power-stage assumptions" for the Motor Controls Engineer's input), this is flagged, not fixed -- needs a dead-time value derived from STDRIVE101TR's actual switching characteristics (propagation delay, rise/fall time) before PWM output is ever enabled with the gate driver connected.
-- **`docs/decisions.md` D-2026-09-10-04 is referenced by `CLAUDE.md`'s hardware quick-reference section (the PC13/14/15 3mA-sink/2MHz-limited pin domain note) but does not exist anywhere in `decisions.md`.** Not authored by this role (Embedded Firmware Engineer) since the underlying research/citation is CKE's to supply, not something to fabricate. Flagging as a documentation gap for whoever owns that decision log entry to fill in, rather than silently working around the missing citation. The underlying hardware fact itself (PC13/14/15 pin-domain current/speed limit) is still treated in code/comments as needing a bench check once boards arrive, consistent with CLAUDE.md's own framing.
+EFE integration pass (D-2026-09-10-05/06/07): CAN dispatch, PWM output stage, AS5600L driver, mode state machine, bus voltage, config storage in Core/.
+Open as recorded: TIM1 DeadTime=0 / BreakState=DISABLE flagged as a shoot-through risk before `MotorHAL_enablePWM()` on hardware (see dead-time entries below);
+`CLAUDE.md` cites D-2026-09-10-04 (PC13/14/15 pin-domain limit) but no such decision entry exists; CKE to supply. The pin limit itself is bench item HW-006.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-10): Motor Controls Engineer FOC pass -- current/position controllers, commutation math, TIM1 10kHz ISR wiring, flux-angle calibration sequence implemented
-See decisions.md D-2026-09-10-08 through -13 for full detail. Updates/closes some items above, surfaces new ones:
-- **TIM1 DeadTime=0 item (above): STILL OPEN, now formally escalated rather than just flagged.** This role searched all of `docs/` for an STDRIVE101TR turn-on/turn-off propagation-delay spec to compute a real DTG value and found none anywhere (D-2026-09-10-13) -- genuinely no BHL/datasheet answer to adopt, same category as the bus over/undervoltage threshold gap below. **Needs Owner input (either a real STDRIVE101TR datasheet timing figure, or a directly-supplied dead-time value) before any bench power-up with the gate driver connected** -- every FOC code path that applies real PWM depends on `MotorHAL_enablePWM()`, which depends on this.
-- **`HAL_TIM_PeriodElapsedCallback`'s TIM1 branch is now implemented** (`mode_state_machine.c`, calls `FocController_tick()`) -- closes the item above about extending rather than duplicating this callback.
-- **TIM1 NVIC priority is now decided: 2** (numerically lower/more urgent than TIM2's 3 and FDCAN1's 5) -- closes the "not yet cross-checked" placeholder note above. Still only bench-relevant once hardware exists; not verified with a scope/logic analyzer.
-- **New finding: TIM1's update interrupt and ADC1/ADC2's injected conversions were never actually STARTED anywhere in the codebase** (no `HAL_TIM_Base_Start_IT(&htim1)`, no `HAL_ADCEx_InjectedStart()` calls existed before this pass) -- the current-sense chain and the 10kHz tick would not have worked even with the ISR callback branch and NVIC priority in place. Fixed in `main.c` (D-2026-09-10-10). Also found and fixed: a `HAL_TIM_Base_MspInit()` TIM1 branch would have been dead code (that callback is never invoked for `htim1` given how `MX_TIM1_Init()` calls `HAL_TIM_PWM_Init()`, not `HAL_TIM_Base_Init()`) -- the NVIC enable was placed in `HAL_TIM_PWM_MspInit()`'s existing TIM1 branch instead, which does fire.
-- **New finding: `motor_hal.c`'s original `MotorHAL_getFeedback()` was not actually safe to call from the 10kHz ISR as its own doc comment claimed.** It called `AS5600_update()` (I2C) inline; this board's real I2C1 timing (~103kHz, decoded from `main.c`'s `hi2c1.Init.Timing`) means that call blocks ~800-900us -- 8-9x the entire 10kHz ISR budget. `as5600.h`'s own doc comment had already flagged this as unsafe for ISR use, pre-dating this fix. Resolved (D-2026-09-10-11) by decoupling: `MotorHAL_getFeedback()` no longer touches I2C (ISR-safe now); a new `MotorHAL_pollEncoder()` does the actual I2C read and must only be called from the main loop (now wired into `main.c`'s `while(1)`). **Root cause not fixed (out of Motor Controls Engineer's mandate, driver-layer):** `as5600.c` is fully blocking/polling I2C with no DMA or interrupt-driven transfer -- `reference/BHL_Recoil/encoder.h`'s own doc comment suggests BHL's real (unsupplied) driver streams reads and is much faster. **Flagged as a good follow-up for the Embedded Firmware Engineer:** a DMA- or interrupt-driven AS5600L I2C driver would remove the main-loop-vs-ISR split entirely and let the position loop run closer to its nominal 2kHz rate instead of the ~1-1.1kHz this main-loop-polling architecture can actually achieve.
-- **Pole-pairs default changed from 1 to 14** (`motor_hal.c`, `config_store.c`) -- sourced from `reference/BHL_Recoil/motor_profiles.h`'s `MOTORPROFILE_MAD_M6C12_150KV` profile per the same evidence already on file (D-2026-09-07-04), explicitly still NOT a confirmed spec for this board's actual motor (D-2026-09-10-09). Current-loop PI gains and the motor torque constant are derived from the same motor-profile assumption -- if the motor identity is later confirmed wrong, all of these need revisiting together.
-- **Current-limit placeholder (`config_store.h`'s `current_limit_placeholder_mA`, 5A) is now actually read and enforced** by `CurrentController.i_limit` (via `FocController_init()`) -- closes the "nothing currently reads/enforces this field" note from D-2026-09-07-07/the config_store entry above. Still the same conservative placeholder, KGR-20260830-01 still open.
-- **No writable CAN/SDO parameters exist yet for live control targets** (torque/velocity/position/current setpoints). `foc_controller.h` exposes setter functions (`FocController_setTorqueTarget()` etc.) ready for CAN wiring, and a handful of new READ-ONLY telemetry parameters were added to `main.c`'s SDO table (`PARAM_CURRENT_CONTROLLER_I_Q/D_MEASURED`, `PARAM_POSITION_CONTROLLER_TORQUE/VELOCITY/POSITION_MEASURED` -- new IDs added to `can_dispatch.h`'s `CANDispatch_Parameter` enum, matching BHL's numeric IDs exactly), but target-SETTING was deliberately left unwired this pass, matching `can_dispatch.c`'s own stated reason for leaving `FUNC_RECEIVE_PDO_2`/`_PDO_3` unimplemented (needs Item 4 fault-philosophy coordination first, since a PDO/SDO write sets a live control target). **Needs coordination with the Embedded Firmware Engineer** to wire actual host control once that's ready.
-- **Calibration sequence implemented** (`foc_controller.c`'s `runCalibrationSequence()`, D-2026-09-10-12), triggered non-blocking from `mode_state_machine.c`'s `MODE_CALIBRATION` case, serviced blocking from `main.c`'s main loop. Deliberately does NOT build BHL's per-LUT-entry cogging-compensation table (RAM/complexity tradeoff, see decisions.md) -- only a single scalar flux offset. All numeric constants (target current, voltage ramp step, sweep step count/delay, bail-out fraction) are this role's own conservative first-cut choices, NOT bench-validated.
-- **Build state confirmed (this pass):** `cmake --preset Debug && cmake --build --preset Debug` succeeds cleanly (zero warnings, `-Wall` enabled) from a full reconfigure+rebuild, including all new modules (`foc_math`, `current_controller`, `position_controller`, `foc_controller`). RAM usage 3512B/32KB (10.7%), FLASH 54788B/126KB (42.5%). Nothing in this pass has been tested on real hardware -- compiled-but-unverified-on-hardware, same as every other pass to date.
+MCE FOC pass (D-2026-09-10-08..-13). Closed in-entry: TIM1 ISR branch, TIM1 NVIC priority 2, TIM1/ADC injected start (D-2026-09-10-10), ISR-safe feedback (D-2026-09-10-11), current limit enforced.
+Open as recorded: dead time (escalated, D-2026-09-10-13); blocking AS5600L I2C driver, DMA/IRQ driver suggested for EFE (position loop ~1-1.1 kHz vs 2 kHz nominal);
+pole pairs 14, PI gains, Kt from the unconfirmed MAD M6C12 profile (D-2026-09-10-09); no writable CAN/SDO control targets yet; calibration constants not bench-validated (D-2026-09-10-12).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-11): TIM1 dead-time gap de-escalated -- real STDRIVE101TR/STL220N6F7 datasheet timing data found, computed recommendation supplied
-See decisions.md D-2026-09-11-01 for full detail. This is a status update to the "TIM1 DeadTime=0 item" entries above (2026-09-10, both the Embedded Firmware Engineer's original flag and the Motor Controls Engineer's D-2026-09-10-13 escalation) -- those entries are left as-is (append-only convention); this replaces their "no evidence exists anywhere" conclusion.
-- **What changed:** D-2026-09-10-13's exhaustive grep was scoped to this repo's own `docs/*.md` files and correctly found nothing there -- it never opened the two manufacturer PDF datasheets already sitting in `design/incoming/` (`stdrive101.pdf`, `STL220N6F7.pdf`), which a markdown-only text search cannot see into. Reading both directly surfaced real switching-timing tables.
-- **Confirmed:** this board's TIM1-complementary-PWM-into-6-independent-INHx/INLx-pins wiring means DT/MODE is grounded, the STDRIVE101TR's own internal dead-time generator is disabled, and dead time genuinely must come from `BDTR.DTG` in firmware -- same conclusion as before, now confirmed against the datasheet's own pin-mode description rather than inferred.
-- **Recommended value:** `BDTR.DeadTime = 32` (~200 ns at this board's 160 MHz TIM1 clock, assuming default `CR1.CKD` -- needs Embedded Firmware Engineer confirmation), derived from real driver propagation-delay (max 120 ns) and MOSFET switching-time (typ-only, 68+35=103 ns turn-off / 41+45=86 ns turn-on) figures, roughly 2x the bare-minimum 97 ns calculated value to cover the FET data being Typ-only (no datasheet max) and this board's actual gate-resistor value being unconfirmed. Moderate-High confidence (~70%), NOT bench-validated.
-- **Still needed:** (1) Embedded Firmware Engineer to actually write `DeadTime`/confirm `CKD` into `MX_TIM1_Init()`'s `sBreakDeadTimeConfig` in `main.c` -- not done by this entry, which supplies the number/derivation only; (2) a scope check across each half-bridge's GHS/GLS nodes once boards exist, before trusting this at full bus voltage/current; (3) `BreakState=TIM_BREAK_DISABLE` remains a separate, still-untouched fault-philosophy question; (4) the board's actual gate-resistor value, to validate against the FET datasheet's R_G=4.7Ω test condition.
+Dead-time recommendation (D-2026-09-11-01): `BDTR.DeadTime = 32`, ~200 ns at 160 MHz (assumes default CKD), from datasheet timing; ~70% confidence, not bench-validated.
+Still needed as recorded: EFE writes DeadTime/confirms CKD in `MX_TIM1_Init()`; scope check on GHS/GLS; BreakState=DISABLE fault-philosophy question;
+actual gate-resistor value vs the FET datasheet's R_G=4.7 ohm test condition. Blocks PWM enable with the gate driver connected. Bench item HW-005.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-11): Code review pass on the Motor Controls Engineer's FOC implementation -- 5 findings, NONE fixed yet (append-only: this entry records what was found, not a fix)
-Ran `/code-review` against the working-tree diff covering `foc_math.c`, `current_controller.c`, `position_controller.c`, `foc_controller.c`, and the supporting wiring changes (`main.c`, `mode_state_machine.c`, `motor_hal.c/.h`, `stm32g4xx_hal_msp.c`, `stm32g4xx_it.c`, `can_dispatch.h`) from the 2026-09-10 Motor Controls Engineer FOC pass (item above). Ranked most-severe first:
-1. **Dead-time=0 is now actually reachable, not just latent.** This diff is the first code that calls `MotorHAL_enablePWM()` while driving real commutated voltage (`runCalibrationSequence()` and `FocController_tick()` in closed-loop modes). Cross-reference: the dead-time value itself was de-escalated with a real recommendation in the entry directly above this one (`BDTR.DeadTime = 32`, ~200ns) -- that fix is still unapplied to `main.c` as of this entry, so the hazard this finding describes is still live.
-2. **`foc_controller.c`'s `runCalibrationSequence()` (~line 146) never re-checks `ModeStateMachine_getMode()` during its multi-second blocking sweep.** A host-issued mode change mid-calibration (e.g. NMT to `MODE_IDLE`) disables PWM out from under the still-running sweep via the FDCAN ISR, but the sweep keeps running against a now-coasting rotor and unconditionally persists the resulting garbage `flux_offset`/`pole_pairs` to flash via `ConfigStore_save()` at the end, with no error flagged.
-3. **`foc_controller.c`'s decimated position/velocity loop (~line 308) divides the position delta by a fixed nominal dt, not the encoder's real (slower, variable, ~1-1.1kHz) main-loop-polled refresh rate.** When a sample is stale, velocity reads near-zero despite real motion; when a fresh sample lands late, velocity reads roughly 2x too high that tick -- feeds spurious `torque_setpoint` spikes into `MODE_VELOCITY`/`MODE_POSITION`.
-4. **Anti-windup gate in `current_controller.c` (~line 101) and the duplicated pattern in `position_controller.c` (~line 146) compares the new error's sign against the integrator's own sign, not against the actual output-saturation direction.** Can fail to halt integration in the specific case (proportional term dominating, opposite sign, output already saturated) that clamped-integration anti-windup exists to catch.
-5. **Voltage-override debug modes (`MODE_VQD_OVERRIDE`/`MODE_VALPHABETA_OVERRIDE`/`MODE_VABC_OVERRIDE`, `foc_controller.c` ~line 333) apply host-settable voltage targets with no v_bus-derived magnitude clamp**, unlike the closed-loop current controller's `v_bus/sqrt(3)` limit -- an out-of-range target silently distorts the output waveform (post the final duty clamp) instead of being bounded predictably.
-None of these have been fixed as of this entry. Not yet assigned to a role -- findings 2-5 read as Motor Controls Engineer fixes (their own modules); finding 1 is cross-cutting (depends on the Embedded Firmware Engineer applying the already-computed dead-time fix from the entry above).
+Code review of the FOC implementation, 2026-09-11, 5 findings, none fixed as of this entry: (1) dead-time=0 reachable; (2) calibration sweep ignores mode changes, persists garbage;
+(3) velocity uses fixed nominal dt; (4) anti-windup gate checks integrator sign, not saturation direction; (5) voltage-override modes lack a v_bus clamp.
+Findings 2-5 read as Motor Controls Engineer fixes; finding 1 depends on applying the D-2026-09-11-01 dead-time value.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW/RESOLVED (2026-09-11): independent read-only verification of a separate 16-finding firmware review; 10 findings fixed, 3 skipped pending Owner fault-philosophy input
-Owner requested an independent, read-only re-verification (not accept-on-faith) of 16 findings from
-a firmware review covering `main.c`, the HAL implementation, the linker script, and RM0440/the
-STM32G431 datasheet as authoritative hardware references -- then, in a follow-up, asked for only
-the findings fixable without Owner input or real-hardware bench testing to actually be fixed. See
-decisions.md D-FW-2026-09-11-15 for the full verification trace (primary-source citations,
-BHL cross-checks, exact code locations) and fix rationale for each of the 10 below.
-
-**Fixed (10):**
-1. **OPAMP1-3 never enabled** -- `HAL_OPAMP_Start()` added (was configured via `HAL_OPAMP_Init()`
-   only; confirmed via HAL source that `OPAMP_CSR_OPAMPxEN` is set only in `_Start()`).
-2. **TIM1 CH4 `TIM_OCMODE_TIMING` ("Frozen") likely didn't drive TRGO** -- changed to
-   `TIM_OCMODE_PWM1`, confirmed via RM0440's own OC1M description and a direct comparison against
-   `reference/BHL_Recoil/main.c`'s CH4 config (BHL uses PWM1, never Frozen, for this same channel --
-   this repo's own D-2026-09-07-14 "matches BHL exactly" claim was wrong for this one field). **NO
-   PIN TOUCHED** -- CC4E (channel output enable) was and remains 0, so CH4 still has no physical pin
-   regardless of OCMode; only the internal TRGO-source signal (`oc4ref`) behavior changes. **Needs
-   bench confirmation** (scope/logic-analyzer on TRGO or the ADC injected-conversion-complete flag)
-   once hardware exists.
-3. **VOPAMP ADC sampling time (62.5ns) below datasheet minimum (200ns)** -- raised to
-   `ADC_SAMPLETIME_12CYCLES_5` (312.5ns) for all 3 VOPAMP channels. Confirmed via STM32G431.pdf
-   Table 74's `TS_OPAMP_VOUT` spec. Note: BHL uses the same original (too-short) setting -- inherited,
-   not introduced here.
-4. **ADC1/2 never calibrated** -- `HAL_ADCEx_Calibration_Start()` added for both, before
-   `HAL_ADCEx_InjectedStart()` (RM0440: calibration requires ADEN=0).
-7. **Flux-offset calibration incorrectly arithmetic-averaged wrapped angles** -- replaced with a
-   proper circular mean (`atan2f` of summed cos/sin components), which doesn't collapse toward the
-   wrong answer when the true offset is near the +-pi wrap boundary the way a plain wrapped-scalar
-   average does.
-8. **`ModeStateMachine_setMode()` reentrancy race (CAN/watchdog mode-transition race)** -- entire
-   function body wrapped in a PRIMASK-save/restore critical section, closing a broader race than the
-   earlier `s_mode`-ordering fix addressed (a watchdog-triggered emergency stop could previously be
-   silently undone by a preempted-and-resumed CAN-triggered mode change).
-10. **Foreground test-and-clear of flash-request flags could lose a request** -- each flag is now
-    taken via an atomic (PRIMASK-protected) read-and-clear.
-11. **Config store lacked torn-write/semantic protection** -- `reserved0` repurposed as a CRC32 over
-    the payload fields (struct size unchanged), checked alongside magic/version on load; added
-    range/finite checks for `device_id`/`pole_pairs`/`flux_offset_rad`/`watchdog_timeout_ms` as
-    defense-in-depth. (`bus_under/overvoltage_threshold_v` and `current_limit_placeholder_mA`
-    deliberately NOT range-checked -- neither is read/enforced anywhere yet, nothing to validate
-    against.)
-12. **Watchdog timeout arithmetic could underflow/overflow** -- clamped to `[10,60000]` ms in both
-    `configureWatchdogTimer()` and `ModeStateMachine_setWatchdogTimeoutMs()`, independent of what any
-    caller (including the now-also-fixed ConfigStore path) validated.
-13. **Ignored HAL return values** -- `main.c`'s boot-time `HAL_ADCEx_InjectedStart`/
-    `HAL_TIM_Base_Start_IT(&htim1)` now route to `Error_Handler()`; `mode_state_machine.c`'s
-    `HAL_TIM_Base_Init`/`Start_IT(&htim2)` now set `ERROR_INITIALIZATION_ERROR`.
-14. **CAN TX error handling** -- `HAL_FDCAN_AddMessageToTxFifoQ()`'s return is now checked, setting
-    a new `CAN_ERROR_TX_FAULT` bit on failure. (RX-side length/DLC validation was independently
-    reviewed and found to already be reasonably thorough -- not the "incomplete" framing the
-    original finding implied. SDO-write value-range validation still has no reachable path to
-    protect, since no `s_param_table` entry is writable yet -- not scaffolded prematurely.)
-15. **Interrupt masking didn't preserve caller's PRIMASK** -- **this was a gap in code this same
-    role added earlier in this session**, not legacy code. `bus_voltage.c`'s `BusVoltage_read()` and
-    `mode_state_machine.c`'s `ModeStateMachine_setErrorBits()` both converted from bare
-    `__disable_irq()`/`__enable_irq()` to `__get_PRIMASK()`/`__set_PRIMASK()` save/restore; the new
-    critical sections added for findings 8 and 10 above used the correct pattern from the start.
-
-**Skipped, per Owner instruction to fix only what doesn't need Owner input or bench testing:**
-5. **Energized modes enterable before valid calibration** and 6. **control/calibration can use
-   stale/faulty encoder data ungated** -- both need a fault-philosophy decision (hard block vs. soft
-   warning vs. other), same category as the still-open bus over/undervoltage item above.
-9. **Flash erase can suspend the 10kHz loop ~22-24.47ms with no mode gate** -- confirmed broader
-   than originally scoped (host-triggerable at any time via `FUNC_FLASH`, not just calibration's own
-   save) -- the mode-gating policy itself (refuse/defer/queue) is a fault-philosophy decision.
-16's full architectural fix (bus-voltage onto an injected ADC channel, matching current-sense's
-   pattern) is a bigger CubeMX-touching change, also not attempted this pass -- the PRIMASK part of
-   16 (finding 15) IS fixed, reducing but not eliminating the underlying jitter source.
-
-**PIN REMAPPING: NONE.** Confirmed and stated explicitly for every one of the 10 fixes above (see
-decisions.md D-FW-2026-09-11-15's own per-finding "No pin touched" notes) -- no internal or external
-pin was remapped, reassigned, or newly driven by any of this pass's changes.
-
-`cmake --build --preset Debug` verified clean (zero warnings) after each fix, plus one final full
-from-scratch `rm -rf build && cmake --preset Debug && cmake --build --preset Debug` (46/46 objects)
-at the end of the pass.
+Verification of a 16-finding review (D-FW-2026-09-11-15): 10 fixed (1-4, 7, 8, 10-15), no pin remapped; TIM1 CH4 PWM1/TRGO fix needs bench scope confirmation.
+Skipped pending Owner fault philosophy: #5 energized modes before valid calibration, #6 stale/faulty encoder data ungated, #9 flash erase stalls the 10 kHz loop ~22-24.5 ms;
+#16 full fix (bus voltage onto an injected ADC channel) not attempted. Later passes below revisit #5, #6, #9 and #16.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Second independent verification pass (11-category Owner checklist) -- 4 confirmed defects fixed, see decisions.md D-FW-2026-09-12-01 for full evidence/rationale
-
-**RESOLVED this pass:**
-1. **AS5600L I2C address was the plain-AS5600 default (0x36), not AS5600L's actual default (0x40)**
-   -- confirmed against the primary AS5600L datasheet found on disk (not previously available in
-   this session). Every I2C transaction to the encoder would have NAK'd on real hardware; this is
-   the most severe defect found across both verification passes. **Fixed:** `AS5600_I2C_ADDR` now
-   `(0x40U << 1)`. Register map/byte-order/STATUS-bit-position claims independently re-confirmed
-   correct against the same datasheet (only the address was wrong).
-2. **Above open items 5 & 6, re-examined and now judged mechanically closable without new
-   fault-philosophy input** (see decisions.md D-FW-2026-09-12-01 item 2's own "Note to Owner" --
-   flagging that this reopens something previously marked skipped, please double-check the
-   judgment): `ConfigStore_Data` gained a `calibration_valid` flag (set only on a genuinely complete,
-   non-aborted, non-failed `runCalibrationSequence()`), and `MotorHAL_isEncoderHealthy()` was added
-   (thin wrapper over the existing `s_encoder.fault` signal, no new threshold). `mode_state_machine.c`
-   now refuses entry into POSITION/VELOCITY/TORQUE/CURRENT/VQD_OVERRIDE/VALPHABETA_OVERRIDE/
-   VABC_OVERRIDE unless both are true, setting a new `ERROR_NOT_READY` bit otherwise. MODE_DAMPING is
-   deliberately NOT gated (it's the safe fallback target; gating it risks the opposite failure).
-   `runCalibrationSequence()` itself also gained 3 encoder-health checks (before the sweep starts,
-   and once per sample in each direction) so a magnet dropout mid-sweep now fails the calibration
-   (`ERROR_CALIBRATION_ERROR`, discard results, restore prior flux offset) instead of silently
-   persisting a bogus flux_offset.
-3. **Above open item 9, re-examined and narrowed to what's mechanically fixable now**: the
-   CAN-triggered flash paths specifically (`CANDispatch_onFlashStoreRequested`/
-   `onFlashLoadRequested`) now refuse to touch flash while `ModeStateMachine_isEnergized()` (new
-   accessor, true for every mode except DISABLED/IDLE/DEBUG) and set a new `ERROR_FLASH_FAULT` bit
-   instead -- REJECT policy chosen over defer/queue as the smallest, most bounded option. Does NOT
-   touch `ConfigStore_save()`/`load()` themselves, so `runCalibrationSequence()`'s own
-   end-of-sequence save is unaffected. `ConfigStore_save()` also now surfaces a `HAL_FLASH_Lock()`
-   failure it previously discarded.
-
-**STILL OPEN, unchanged or newly named this pass:**
-- Bus over/undervoltage response (D-2026-09-10-03) -- unchanged, still needs Owner threshold/response
-  decision.
-- **Mode-transition/fault precedence** (finding #7 of this pass's checklist): the "a blocking fault
-  takes precedence over every ordinary mode request, ordinary commands must not re-enable PWM"
-  invariant is NOT enforced -- e.g. a CAN command can re-enter a closed-loop mode immediately after a
-  watchdog-forced MODE_DAMPING, without the host ever clearing `ERROR_WATCHDOG_TIMEOUT`. This matches
-  BHL's own adopted mechanism (D-2026-09-10-01) and this project's settled passive-fault-reporting
-  decision (D-2026-09-10-02) exactly -- changing it would be a genuinely NEW fault-response-philosophy
-  decision (unlike items 1-3 above), not a mechanical gap-closure. Needs Owner input: should any
-  error bits be "blocking" (refuse ordinary mode changes until explicitly cleared), and if so which
-  ones, and what clears them?
-- ~~**Bus-voltage read inside the 10kHz ISR...**~~ **RESOLVED 2026-09-12, see decisions.md
-  D-FW-2026-09-12-03 (SW-003) / docs/software_issues.md.** The transaction was moved to a
-  main-loop-only `BusVoltage_service()`; the ISR now only reads a cached value. No CubeMX
-  ADC-channel-grouping change needed after all -- the fix didn't require moving V_BUS onto the
-  injected group, just moving WHEN the existing regular-group transaction runs.
-- ~~**Current-offset calibration results are accepted unconditionally**...~~ **PARTIALLY RESOLVED
-  2026-09-12, see decisions.md D-FW-2026-09-12-03 (SW-012) / docs/software_issues.md.**
-  Exact-degeneracy, stuck-encoder, and NaN/Inf checks added (no threshold invented). A real
-  numeric plausibility/coherence threshold against the gain chain's nominal bias is still open --
-  logged as HW-003 in the new `docs/hardware_validation_issues.md`, needs bench noise data.
-- **NEW top open item (2026-09-12): Mode-transition/fault precedence, formalized as SW-008.** Same
-  substance as the "Mode-transition/fault precedence" item above (still unresolved, still needs
-  Owner input) -- raised directly with the user during the 2026-09-12 pass; the user explicitly
-  chose to defer again rather than authorize a minimal version. A ready-to-implement design is now
-  documented in `mode_state_machine.h`'s `ModeStateMachine_clearError()` doc comment.
-
-**PIN REMAPPING: NONE.** Confirmed for all 4 fixes above (decisions.md D-FW-2026-09-12-01's own
-per-item "No pin touched" notes) -- item 1 changes an I2C wire-protocol address, not a pin; items 2-4
-are pure software/state-machine logic.
+Second pass (D-FW-2026-09-12-01) fixed: AS5600L address 0x36 to 0x40; #5/#6 via calibration_valid + encoder-health gating (Owner asked to double-check); #9 narrowed (CAN flash reject while energized).
+Also recorded: bus-voltage ISR read RESOLVED (SW-003, D-FW-2026-09-12-03); current-offset plausibility PARTIALLY RESOLVED (SW-012, threshold is HW-003).
+Open: OV/UV response (D-2026-09-10-03); SW-008 mode-transition/fault precedence, Owner to decide which error bits block and what clears them (deferred 2026-09-12; design in `ModeStateMachine_clearError()` doc comment).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Third independent verification pass (14-item Owner checklist SW-001..SW-014) -- 10 confirmed defects fixed (partial on 1), 1 already-fixed, 1 no-change-needed, 1 blocked-by-decision -- see decisions.md D-FW-2026-09-12-03
-
-Full per-issue evidence, disposition, and verification now lives in two new dedicated logs rather
-than this file's own inline format: **`docs/software_issues.md`** (SW-001..SW-014, all confirmed
-software defects, dispositions, files changed) and **`docs/hardware_validation_issues.md`**
-(HW-001..HW-007, everything needing real hardware -- final current rating, bus over/undervoltage
-thresholds, calibration coherence threshold, phase order, dead-time, PC13 pin domain, DWT-under-
-real-debug-probe). Future passes should update those two logs by issue ID rather than adding new
-prose sections here.
-
-**RESOLVED this pass:** SW-001 (per-boot current-offset readiness), SW-002 (continuous encoder
-fault response in the tick), SW-003 (bus-voltage ISR polling, see above), SW-004 (encoder sample
-coherence), SW-005 (encoder timestamp resolution, DWT microseconds), SW-006 (flash-during-
-calibration PWM ordering), SW-009 (PWM enable/disable return values), SW-010 (CAN init sequencing),
-SW-011 (current-limit structural validation), SW-012 partial (calibration-result degeneracy
-checks, see above).
-
-**STILL OPEN:** SW-008 (blocking-fault precedence -- see the top item above), bus
-over/undervoltage response (D-2026-09-10-03, unchanged), HW-001 through HW-007 in the new
-hardware-validation log.
-
-**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-03's own
-summary) -- all pure software logic in hand-written `Core/Src`/`Core/Inc` files, plus edits
-confined to pre-existing `USER CODE` markers in `main.c`. No `.ioc`/CubeMX-generated file touched.
-
-Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --preset Debug`)
-verified: zero warnings, zero errors. New host-executable characterization tests
-(`tests/test_pure_logic.c`, MSVC `cl.exe`): 26/26 pass.
+Third pass (D-FW-2026-09-12-03): SW-001..SW-006, SW-009..SW-011 resolved, SW-012 partial; issue tracking moved to software_issues.md / hardware_validation_issues.md by ID.
+Open as recorded: SW-008, OV/UV response (D-2026-09-10-03), HW-001..HW-007. No pin remapped; clean build; 26/26 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Fourth independent verification pass (findings A-I + a new HAL_ADC_Stop defect) -- see decisions.md D-FW-2026-09-12-04 / docs/software_issues.md SW-015..SW-022
-
-Independent senior-reviewer re-examination of the previous two passes' own work (bus-voltage
-servicing, the DWT timestamp, calibration persistence, CAN RX handling) rather than new ground --
-found and fixed a real regression from the immediately-prior pass (SW-017, DWT microsecond
-wraparound) and a more severe pre-existing defect uncovered while verifying finding A's own stated
-precondition (SW-016, `HAL_ADC_Stop()` could abort phase-current sensing / disable ADC1 --
-predates both prior passes). Full details in `docs/software_issues.md`'s SW-015 through SW-022 and
-`docs/hardware_validation_issues.md`'s HW-008 through HW-011 (plus updates to HW-003/HW-007) --
-future passes should keep updating those two logs by ID rather than this file.
-
-**RESOLVED this pass:** SW-015 (bus-voltage PRIMASK removed), SW-016 (HAL_ADC_Stop
-injected-group/ADC1-disable defect), SW-017 (DWT wraparound regression from the prior pass),
-SW-018 (encoder sample staleness, health/freshness kept separate), SW-019 (PWM-disable-failure
-before flash write), SW-020 (calibration_valid rollback on save failure -- **reverses the prior
-pass's SW-007 "no change" disposition**, see that entry's note), SW-021 (current-offset validity,
-ADC-rail + injected-liveness proof), SW-022 (CAN RX failure reporting, redundant re-arm removed,
-bounded FIFO drain added).
-
-**STILL OPEN:** SW-008 (blocking-fault precedence, unchanged, still deferred), two Owner
-decisions (SW-019's `ERROR_POWERSTAGE_ERROR` latching policy, SW-020's rollback-vs-two-flag
-tradeoff), two reviewer questions with no response yet (SW-016's error-bit choice and
-bus-voltage rate-limiting, both defaulted conservatively), HW-001 through HW-011 in the
-hardware-validation log.
-
-**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-04's own
-summary) -- all pure software logic (register-level HAL/LL calls, critical-section removal,
-return-value checks, state-flag corrections) in hand-written `Core/Src`/`Core/Inc` files, plus
-`main.c` edits confined to pre-existing `USER CODE` markers. No `.ioc`/CubeMX-generated file
-touched.
-
-Clean reconfigure + full rebuild (`cmake --preset Debug` then `cmake --build --preset Debug
---clean-first`) verified: 46/46 objects, zero warnings, zero errors. Host-executable
-characterization tests (`tests/test_pure_logic.c`, MSVC `cl.exe`): 39/39 pass, including a new
-case that reproduces the SW-017 bug directly to demonstrate the regression was real.
+Fourth pass (D-FW-2026-09-12-04): SW-015..SW-022 resolved (SW-016 HAL_ADC_Stop defect, SW-017 DWT wrap regression, SW-020 reverses SW-007).
+Open as recorded: SW-008; Owner decisions on SW-019 `ERROR_POWERSTAGE_ERROR` latching and SW-020 rollback-vs-two-flag; reviewer questions on SW-016 error bit
+and bus-voltage rate limiting (defaulted conservatively); HW-001..HW-011. No pin remapped; clean build; 39/39 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Fifth independent verification pass (findings 1-8, post commit `2040f10`) -- see decisions.md D-FW-2026-09-12-05 / docs/software_issues.md SW-023..SW-030
-
-Follow-up independent-reviewer pass, 8 new findings, all 8 confirmed real defects and fixed. One
-fix (SW-027) supersedes the previous pass's SW-020 "restore prior value" mechanism after tracing a
-case (re-calibration of an already-valid unit) where restoring the flag vouched for live data that
-was never actually persisted -- see SW-020's own entry for the superseding note. One fix (SW-028)
-corrects a voltage/duty scale-factor bug that, while a byte-for-byte port of BHL's own reference
-formula, was internally inconsistent with this codebase's own unity-gain inverse-Clarke and
-`v_limit` convention -- this roughly doubles the real, physical loop-gain relationship the existing
-(already-flagged-as-conservative) control gains were implicitly tuned against, logged as HW-014 for
-bench retuning before further use. Full details in `docs/software_issues.md`'s SW-023 through
-SW-030 and `docs/hardware_validation_issues.md`'s HW-012 through HW-016 -- future passes should
-keep updating those two logs by ID rather than this file.
-
-**RESOLVED this pass:** SW-023 (voltage applied after current-offset cal failure), SW-024 (flash
-op / CAN mode-change check-then-act race, new atomic inhibit), SW-025 (encoder freshness
-wraparound at `FocController_tick()`'s output gate, new wrap-immune tracker -- intentionally scoped,
-`mode_state_machine.c`'s entry gate unchanged, see that entry), SW-026 (bus-voltage acquisition
-failure now gates commutated output the same way encoder staleness does), SW-027 (calibration_valid
-save-failure handling, supersedes SW-020's restore mechanism), SW-028 (voltage-to-duty conversion
-scale-factor fix), SW-029 (position/velocity controller state now gated on encoder readiness, not
-just final PWM output), SW-030 (ADC recovery-failure now diagnostically distinct from an ordinary
-timeout).
-
-**STILL OPEN:** SW-008 (blocking-fault precedence, unchanged), SW-019's `ERROR_POWERSTAGE_ERROR`
-latching policy (unchanged), SW-020/SW-027's rollback-vs-two-flag tradeoff (SW-027 tightened the
-default, the underlying Owner question is unchanged), bus over/undervoltage response
-(D-2026-09-10-03, unchanged), HW-001 through HW-016 in the hardware-validation log.
-
-**PIN REMAPPING: NONE.** Confirmed for every fix this pass (decisions.md D-FW-2026-09-12-05's own
-summary) -- all pure software logic (critical-section additions, return-value checks, a new pure
-helper function, a corrected arithmetic formula, a reordered guard condition) in hand-written
-`Core/Src`/`Core/Inc` files. No `main.c` changes were needed this pass; no `.ioc`/CubeMX-generated
-file touched.
-
-Incremental rebuild (`cmake --build --preset Debug`, on top of the fourth pass's clean reconfigure)
-verified: 46/46 objects, zero warnings, zero errors. Host-executable characterization tests
-(`tests/test_pure_logic.c`, MSVC `cl.exe`): 47/47 pass, including bug-reproduction cases for
-findings 3 and 6 demonstrating the old behavior was genuinely wrong, not just asserted fixed.
+Fifth pass (D-FW-2026-09-12-05): SW-023..SW-030 resolved; SW-027 supersedes SW-020's restore; SW-028 scale fix roughly doubles physical loop gain, retune is HW-014.
+Open as recorded: SW-008; SW-019 latching policy; SW-020/SW-027 rollback-vs-two-flag Owner question; OV/UV response (D-2026-09-10-03); HW-001..HW-016.
+No pin remapped; clean build; 47/47 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT counter wrap -- see decisions.md D-FW-2026-09-12-08 / docs/software_issues.md SW-033
-
-SW-026's bus-voltage freshness check used the same plain age arithmetic SW-025 had already proven
-periodic for the encoder (frozen readings read "fresh" again every ~26.8s DWT wrap) -- reachable in
-practice since an ADC-regular-group-specific failure can persist while everything else keeps
-running normally, unlike a full main-loop stall. Fixed with the same SW-025 saturating tracker,
-computed unconditionally every tick (not gated behind commutated-mode, which would have defeated
-the fix), plus a new `BusVoltage_hasEverSucceeded()` latch closing the reviewer's additional
-"track whether any sample ever existed" point. Supersedes HW-013's prior framing (retargeted to the
-new tick-based budget). **RESOLVED:** SW-033. **PIN REMAPPING: NONE**. Clean full rebuild (46/46
-objects); 51/51 host characterization tests pass, including a bug-reproduction case.
+SW-033 RESOLVED (D-FW-2026-09-12-08): bus-voltage freshness now uses the SW-025 saturating tracker every tick plus a `BusVoltage_hasEverSucceeded()` latch.
+Nothing open in this entry beyond bench item HW-013 (retargeted to the tick-based budget). No pin remapped; 51/51 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Fifth follow-up fix -- encoder recovery still computed elapsed time across an arbitrarily long dropout -- see decisions.md D-FW-2026-09-12-10 / docs/software_issues.md SW-035
-
-SW-029's own doc comment wrongly claimed dt at the first post-recovery sample was "still the real
-elapsed time across the whole gap" -- it isn't, since the underlying raw-cycle subtraction is only
-valid modulo 2^32 (the same class of bug as SW-025/SW-033). A dropout longer than ~26.8s wraps into
-a false, plausible-looking small dt, producing a spurious velocity estimate. Fixed by reseeding
-(dt=0) instead of differentiating whenever any gap was detected since the last update -- this also
-naturally prevents the velocity integrator from ingesting a bogus contribution at the recovery
-instant (verified against `PositionController_update()`'s actual `dt_s`-gated structure).
-**Explicitly NOT decided:** whether a long-enough dropout should invalidate accumulated position and
-require an explicit recovery action before `MODE_POSITION` resumes -- a new Owner fault-philosophy
-question, same category as SW-008/SW-019/SW-020, logged not invented. **RESOLVED:** SW-035. **PIN
-REMAPPING: NONE**. Incremental rebuild clean; 56/56 host tests pass, including a bug-reproduction
-case.
+SW-035 RESOLVED (D-FW-2026-09-12-10): encoder recovery reseeds (dt=0) after any gap instead of differentiating across a possibly wrapped interval.
+Open Owner question: should a long dropout invalidate accumulated position and require explicit recovery before MODE_POSITION resumes (bench item HW-015).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-12): Sixth follow-up fix -- ADC recovery failure distinguished internally but never retained/exposed -- see decisions.md D-FW-2026-09-12-11 / docs/software_issues.md SW-036
-
-SW-030's `BUSVOLTAGE_RESULT_RECOVERY_FAILED` distinction never survived past the single call that
-produced it -- `MotorHAL_serviceBusVoltage()` collapses every failure into the same boolean, so a
-recovery-itself-failed condition was indistinguishable from an ordinary start failure afterward.
-Fixed the observability half (a new `BusVoltage_getLastResult()` retains and exposes the detail,
-kept out of `motor_hal.h`'s public API per existing layering). **Explicitly NOT decided:** whether a
-persistent failure should escalate to a new latched/explicit-recovery policy, or whether a full ADC
-reinit should ever be attempted (needs cross-module coordination with current sensing) -- a new
-Owner fault-philosophy question, same category as SW-008/SW-019/SW-020/SW-035, logged not invented.
-**RESOLVED (partial):** SW-036. **PIN REMAPPING: NONE**. Incremental rebuild clean; 56/56 host tests
-still pass (no new pure logic -- a retained-state accessor).
+SW-036 PARTIALLY RESOLVED (D-FW-2026-09-12-11): `BusVoltage_getLastResult()` now retains and exposes the recovery-failed detail.
+Open Owner question: escalate a persistent failure to a latched/explicit-recovery policy, or attempt a full ADC reinit (needs current-sense coordination; bench item HW-016).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## Tombstones (context_budget.md S4, remove after 30 days)
 

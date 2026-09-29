@@ -544,4 +544,9 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Coverage:** the statement is for the first assembled board (library D-KB-2026-09-28-03). No
   statement on file for any other board.
 - **Related:** library D-KB-2026-09-28-07.
-- **Status:** Owner-reported for the first board (2026-09-28).
+- **2026-09-28 status change (D-FW-2026-09-28-03):** previous status "Owner-reported for the first
+  board (2026-09-28)" replaced by the Owner-ruled status below. Evidence: the Owner statement above
+  (nSWBOOT0=0, nBOOT0=1, nBOOT1=1; boots from main Flash after a full power cycle). Naming (Owner
+  2026-09-28): on STM32G4 the relevant option bit is `nSWBOOT0`; `nBOOT_SEL` is the name used on
+  other STM32 families. Heading kept as-is so existing references still resolve.
+- **Status:** Pass, board 1 (Owner 2026-09-28); required per board, option bytes are per chip.
