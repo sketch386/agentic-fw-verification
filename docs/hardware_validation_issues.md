@@ -549,4 +549,12 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   (nSWBOOT0=0, nBOOT0=1, nBOOT1=1; boots from main Flash after a full power cycle). Naming (Owner
   2026-09-28): on STM32G4 the relevant option bit is `nSWBOOT0`; `nBOOT_SEL` is the name used on
   other STM32 families. Heading kept as-is so existing references still resolve.
+- **Per-board scope (2026-09-29, D-FW-2026-09-29-01):** option bytes are programmed into each
+  physical chip's own flash, not carried by the firmware image or any other shared artifact —
+  board 1's Pass result above does NOT carry forward to boards 2-10; this option-byte programming
+  step must be repeated and independently verified on every board.
+- **STATUS LED confirmed (2026-09-29, D-FW-2026-09-29-01):** with the option bytes above set,
+  board 1 boots from main Flash and D4 (STATUS, PB6, active-high) blinks under firmware control,
+  confirming the boot path end-to-end. See library `D-KB-2026-09-29-02` for the full bring-up
+  measurement record (J1 pinout, rail/NRST voltages, D5 power-indicator LED).
 - **Status:** Pass, board 1 (Owner 2026-09-28); required per board, option bytes are per chip.
