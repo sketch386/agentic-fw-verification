@@ -557,4 +557,8 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   board 1 boots from main Flash and D4 (STATUS, PB6, active-high) blinks under firmware control,
   confirming the boot path end-to-end. See library `D-KB-2026-09-29-02` for the full bring-up
   measurement record (J1 pinout, rail/NRST voltages, D5 power-indicator LED).
+- **Board 2 observation (2026-10-01, D-FW-2026-10-01-01):** a read-only option-byte read of
+  board 2 over SWD showed the same values (nSWBOOT0=0, nBOOT0=1, nBOOT1=1), RDP Level 0, and board 2
+  booted standalone after a power cycle. Observed by this session, no Owner statement for board 2;
+  Status below is unchanged until the Owner rules on it.
 - **Status:** Pass, board 1 (Owner 2026-09-28); required per board, option bytes are per chip.

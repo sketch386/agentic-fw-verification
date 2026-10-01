@@ -123,3 +123,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-09-28-05 | 2026-09-28 | Correction: D-2026-09-10-04 not missing from fw log (library-owned, resolved 2026-09-11); corrects D-FW-2026-09-28-03 | decisions/2026-09.md |
 | D-FW-2026-09-28-06 | 2026-09-28 | open_gaps.md short cross-ref format; tombstones moved to open_gaps_tombstones.md (library D-KB-2026-09-28-11) | decisions/2026-09.md |
 | D-FW-2026-09-29-01 | 2026-09-29 | PB6/STATUS LED implemented (board-1 confirmed active-high); HAL_Delay "stuck" root cause was boot source, not SysTick | decisions/2026-09.md |
+| D-FW-2026-10-01-01 | 2026-10-01 | Boards 1/2 bring-up: clock/I2C/ADC verified; two-board CAN SDO loop works with both ends terminated; CAN_TERM (PC14) high = terminated | decisions/2026-10.md |
