@@ -29,7 +29,7 @@
 
 ## UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item
 Open: reference FDCAN timing computes to 1 Mbps at 160 MHz (D-2026-09-03-04), not yet verified on a real bus; blocks confirming the Jetson-side bitrate.
-`CAN_TERM` at U8 pin 3 corroborates, does not prove, the termination pin behind D-2026-09-01-08; U1 pin 4 ("S1") unexplained by any source on file.
+`CAN_TERM` at U8 pin 3 corroborates, does not prove, the termination pin behind D-2026-09-01-08.
 CAN-ID bit-packing sub-item (D-2026-09-03-02/03) recorded here as unchanged at the time of writing.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 

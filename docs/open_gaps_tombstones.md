@@ -38,3 +38,4 @@
 - D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-07): FDCAN1 has no NVIC interrupt enabled — expected/deferred, not a new defect)
 - D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-11): Code review pass on the Motor Controls Engineer's FOC implementation -- 5 findings...)
 - D-FW-2026-09-28-04 RESOLVED 2026-09-28, see archive (NEW (2026-09-12): Third follow-up fix -- bus-voltage freshness reaccepted a frozen reading after DWT...)
+- D-FW-2026-10-01-01 RESOLVED 2026-10-01, see archive (UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference -- sub-item "U1 pin 4 (S1) unexplained" only; rest of that section stays open)
