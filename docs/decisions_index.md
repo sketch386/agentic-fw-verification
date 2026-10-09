@@ -154,3 +154,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-28 | 2026-10-09 | Test record: 28 min host-path soak, 511k frames, 57 mode changes, no drops, watchdog active | decisions/2026-10.md |
 | D-FW-2026-10-09-29 | 2026-10-09 | CAN bus-off recovery added (main loop clears CCCR.INIT); recovery itself untested, regression clean | decisions/2026-10.md |
 | D-FW-2026-10-09-30 | 2026-10-09 | Test record: torn/blank/zeroed/CRC-bad stored config all boot to safe defaults; original restored | decisions/2026-10.md |
+| D-FW-2026-10-09-31 | 2026-10-09 | Record: shipped velocity limit is 20 rad/s rotor side; soak builds ran 300; Owner must give max joint speed | decisions/2026-10.md |
