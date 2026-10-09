@@ -13,6 +13,13 @@
  * transaction time, which roughly doubles the achievable angle update rate (D-FW-2026-10-01-01:
  * ~1.1 kHz with both reads was too slow for >45 rad/s closed-loop). A RAW_ANGLE failure forces a
  * STATUS read on the next successful poll, so a fault is never cleared without re-reading MD. */
+/* Intervals averaged for the extrapolation slope (1..4). More intervals cut the 1-count quantisation
+ * noise but react more slowly; with the encoder lead enabled (motor_hal.c) a slow slope overshoots the
+ * angle after the rotor's stick-slip jerks and the loop lost synchronism at about 10 rad/s with 4
+ * (D-FW-2026-10-01-01). */
+#ifndef AS5600_SLOPE_INTERVALS
+#define AS5600_SLOPE_INTERVALS        2U
+#endif
 #define AS5600_STATUS_EVERY_N_POLLS   8U
 /* Bus recovery: after this many consecutive failed polls, and at most once per
  * AS5600_RECOVERY_MIN_INTERVAL_MS, run AS5600_recoverBus(). */
@@ -129,6 +136,9 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
   dev->raw_angle_tick_cycles = 0;
   dev->delta_counts = 0;
   dev->delta_cycles = 0U;
+  dev->delta_intervals = 0U;
+  dev->hist_n = 0U;
+  dev->hist_idx = 0U;
   dev->status_countdown = 0U;   /* first successful poll reads STATUS */
   dev->fail_count = 0U;
   dev->last_recovery_cycles = 0U;
@@ -152,6 +162,8 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   if (status != HAL_OK) {
     dev->fault = 1;
     dev->delta_cycles = 0U;      /* the previous sample is no longer adjacent: no extrapolation */
+    dev->delta_intervals = 0U;
+    dev->hist_n = 0U;
     dev->status_countdown = 0U;  /* re-read STATUS on the next good poll */
     if (dev->fail_count < 255U) {
       dev->fail_count++;
@@ -171,22 +183,37 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
    * pre-divided time unit (SW-017). */
   uint32_t raw_angle_tick_cycles = DWT->CYCCNT;
 
-  /* Rate data: wrapped signed step and cycle gap to the previous adjacent good sample. Ignored
-   * (delta_cycles = 0) if the gap is implausibly long, so a stalled main loop never produces an
-   * extrapolation slope from stale data. */
+  /* Rate data: wrapped signed change and cycle span between this sample and the oldest of the last
+   * up to 4 intervals of adjacent good samples. Ignored (delta_cycles = 0) if the average interval is
+   * implausibly long, so a stalled main loop never produces a slope from stale data. */
+  if (!had_prev) {
+    dev->hist_n = 0U;
+  }
+  uint8_t slot = dev->hist_idx;
+  dev->hist_raw[slot] = raw_angle;
+  dev->hist_tick[slot] = raw_angle_tick_cycles;
+  dev->hist_idx = (uint8_t)((slot + 1U) % 5U);
+  if (dev->hist_n < 5U) {
+    dev->hist_n++;
+  }
   int16_t delta_counts = 0;
   uint32_t delta_cycles = 0U;
-  if (had_prev) {
-    int32_t d = (int32_t)raw_angle - (int32_t)dev->raw_angle;
+  uint8_t delta_intervals = 0U;
+  if (dev->hist_n >= 2U) {
+    uint8_t use_n = (dev->hist_n > AS5600_SLOPE_INTERVALS + 1U) ? (uint8_t)(AS5600_SLOPE_INTERVALS + 1U) : dev->hist_n;
+    uint8_t oldest = (uint8_t)((dev->hist_idx + 5U - use_n) % 5U);
+    int32_t d = (int32_t)raw_angle - (int32_t)dev->hist_raw[oldest];
     if (d > 2047) {
       d -= 4096;
     } else if (d < -2048) {
       d += 4096;
     }
-    uint32_t gap = raw_angle_tick_cycles - dev->raw_angle_tick_cycles;
-    if (gap != 0U && gap <= (SystemCoreClock / 1000U) * 3U) {
+    uint32_t span = raw_angle_tick_cycles - dev->hist_tick[oldest];
+    uint8_t intervals = (uint8_t)(use_n - 1U);
+    if (span != 0U && span <= (SystemCoreClock / 1000U) * 3U * intervals) {
       delta_counts = (int16_t)d;
-      delta_cycles = gap;
+      delta_cycles = span;
+      delta_intervals = intervals;
     }
   }
 
@@ -218,6 +245,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   dev->raw_angle_tick_cycles = raw_angle_tick_cycles;
   dev->delta_counts = delta_counts;
   dev->delta_cycles = delta_cycles;
+  dev->delta_intervals = delta_intervals;
   dev->status = status_byte;
   dev->fault = fault;
   __set_PRIMASK(primask);

@@ -93,12 +93,18 @@ typedef struct {
    * them to this struct together, inside one short PRIMASK critical section -- see AS5600_update()'s
    * own doc comment below. Use MotorHAL_getEncoderSnapshot() (motor_hal.h) for a coherent read of
    * all of angle/health/timestamp together from the caller's side too. */
-  /* Rate data for short angle extrapolation (motor_hal.c theta_e): signed wrapped raw-count step
-   * and DWT cycle gap between the last two consecutive good RAW_ANGLE samples. delta_cycles == 0
+  /* Rate data for short angle extrapolation (motor_hal.c theta_e): signed wrapped raw-count change
+   * and DWT cycle span across the last up to 4 consecutive good RAW_ANGLE sample intervals (averaging
+   * cuts the 1-count quantisation noise of a single interval by up to 4x). delta_cycles == 0
    * means "no valid previous sample" (first sample, or the previous poll failed) -> consumers must
    * not extrapolate. Committed together with raw_angle inside the same critical section. */
-  int16_t  delta_counts;
-  uint32_t delta_cycles;
+  int16_t  delta_counts;      /* wrapped count change over the last delta_intervals sample intervals */
+  uint32_t delta_cycles;      /* cycles spanned by those intervals */
+  uint8_t  delta_intervals;   /* number of intervals averaged (1..4) */
+  uint16_t hist_raw[5];       /* ring of the last 5 adjacent good samples (main loop only) */
+  uint32_t hist_tick[5];
+  uint8_t  hist_n;
+  uint8_t  hist_idx;
   /* Driver-internal bookkeeping (main loop only): polls until the next STATUS read, consecutive
    * RAW_ANGLE failures, and the DWT stamp of the last bus-recovery attempt. */
   uint8_t  status_countdown;

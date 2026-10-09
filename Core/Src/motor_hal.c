@@ -12,6 +12,14 @@
 #include <math.h>
 
 #define MOTOR_HAL_TWO_PI   6.28318530717958647692f
+/* Fixed forward lead (microseconds) added to the encoder angle projection to cover the readout and
+ * output latency. Bench-determined (D-FW-2026-10-01-01): sweeping 0 to 1800 us at 14 to 54 rad/s, the
+ * d-axis voltage is zero at 1600 us at every speed, i.e. the whole commutation angle lag is a fixed
+ * 1.6 ms delay. It depends on the I2C poll timing (about 103 kHz, ~0.5 ms per read): re-measure if
+ * the bus speed or polling changes. */
+#ifndef MOTOR_HAL_ENCODER_LEAD_US
+#define MOTOR_HAL_ENCODER_LEAD_US   1600U
+#endif
 
 static TIM_HandleTypeDef *s_htim1 = 0;
 static CurrentSense s_current_sense;
@@ -218,19 +226,22 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
    * function. theta_e uses whatever raw angle MotorHAL_pollEncoder() last captured (zero-order
    * hold between polls). */
   /* D-FW-2026-10-01-01 (encoder rate): the sample is only ~0.5-1 ms apart and the rotor keeps
-   * moving between polls, so project the angle forward by (age of the sample) x (slope of the last
-   * two adjacent good samples). Bounded: the projection age is capped at 2x the sample spacing the
-   * slope was measured over, and there is no projection when the previous sample was missing or
-   * the gap was implausible (delta_cycles == 0, set by as5600.c). The slope is quantised to
-   * 1 count/gap, so the projection error is at most about 1 count (0.0015 rad mechanical). */
+   * moving between polls, so project the angle forward by (age of the sample + a fixed lead for the
+   * sensor/readout/output latency) x (slope over the last up to 4 intervals, see as5600.c). The
+   * projection age is capped at 2x the average sample interval, and there is no projection when
+   * the previous sample was missing or the interval implausible (delta_cycles == 0). The slope is
+   * quantised to about 1 count over the window. */
   float counts = (float)s_encoder.raw_angle;
-  uint32_t gap_cycles = s_encoder.delta_cycles;
-  if (gap_cycles != 0U) {
+  uint32_t span_cycles = s_encoder.delta_cycles;
+  uint8_t intervals = s_encoder.delta_intervals;
+  if (span_cycles != 0U && intervals != 0U) {
+    uint32_t avg_gap = span_cycles / intervals;
     uint32_t age_cycles = DWT->CYCCNT - s_encoder.raw_angle_tick_cycles;
-    if (age_cycles > 2U * gap_cycles) {
-      age_cycles = 2U * gap_cycles;
+    if (age_cycles > 2U * avg_gap) {
+      age_cycles = 2U * avg_gap;
     }
-    counts += (float)s_encoder.delta_counts * ((float)age_cycles / (float)gap_cycles);
+    age_cycles += (SystemCoreClock / 1000000U) * MOTOR_HAL_ENCODER_LEAD_US;
+    counts += (float)s_encoder.delta_counts * ((float)age_cycles / (float)span_cycles);
   }
   float theta_m = (counts / 4096.f) * MOTOR_HAL_TWO_PI;
   out->theta_e = wrapTo2Pi((float)s_pole_pairs * theta_m - s_flux_offset_rad);

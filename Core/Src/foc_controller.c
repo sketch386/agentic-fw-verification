@@ -1460,6 +1460,10 @@ void FocController_setVelocityTarget(float velocity_rad_s) {
   PositionController_setVelocityTarget(&s_pc, velocity_rad_s);
 }
 
+void FocController_setVelocityAccelLimit(float accel_rad_s2) {
+  s_pc.velocity_accel_limit = (accel_rad_s2 > 0.f && isfinite(accel_rad_s2)) ? accel_rad_s2 : 0.f;
+}
+
 void FocController_setPositionTarget(float position_rad) {
   PositionController_setPositionTarget(&s_pc, position_rad);
 }

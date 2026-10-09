@@ -88,6 +88,8 @@ void FocController_notifyCalibrationRequested(void);
 void FocController_setTorqueTarget(float torque_nm);
 void FocController_setVelocityTarget(float velocity_rad_s);
 void FocController_setPositionTarget(float position_rad);
+/* Max rate of change of the velocity setpoint (rad/s^2) in velocity/position modes; 0 disables. */
+void FocController_setVelocityAccelLimit(float accel_rad_s2);
 void FocController_setCurrentTargetQD(float i_q_a, float i_d_a);
 void FocController_setVoltageOverrideQD(float v_q, float v_d);
 void FocController_setVoltageOverrideAlphaBeta(float v_alpha, float v_beta);

@@ -48,6 +48,10 @@ typedef struct {
   float velocity_ki;             /* A per (rad/s * s) */
   float torque_limit;            /* Nm, clamps torque_setpoint */
   float velocity_limit;          /* rad/s, clamps velocity_setpoint */
+  float velocity_accel_limit;    /* rad/s^2, max rate of change of velocity_setpoint in velocity and
+                                    position modes; 0 disables (setpoint follows the target at once).
+                                    Added 2026-10-09 (D-FW-2026-10-01-01): without it a velocity step
+                                    commands the full torque limit. */
   float position_limit_lower;    /* rad, clamps position_target; 0 range (lower==upper) disables */
   float position_limit_upper;
   float position_offset;         /* rad, host-visible zero offset (matches BHL's concept) */

@@ -41,13 +41,19 @@
  * be stable-but-sluggish on first bench power-up, NOT tuned for performance. Bench tuning
  * required before any real use.
  * -------------------------------------------------------------------------------------------- */
-#define POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A   0.08958f
+/* Torque constant: MEASURED on this motor (MAD 5010 110KV in the BHL gearbox), D-FW-2026-10-01-01:
+ * q-axis voltage vs speed at id = 0 with the encoder lead trimmed so vd = 0 gave flux linkage 3.895 mWb
+ * (14 pole pairs), Kt = 1.5 x 14 x 3.895 mWb = 0.0818 Nm/A per ampere of q-axis (amplitude-invariant)
+ * current, which is this firmware's iq convention. Agrees with 60/(2 pi x 99.4 RPM/V) x sqrt(3)/2 = 0.083.
+ * BHL's published 0.1176 for this motor is a different current convention and is not used. */
+#define POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A   0.082f
 #define POSITION_CONTROLLER_GEAR_RATIO_DEFAULT          1.0f
 #define POSITION_CONTROLLER_POSITION_KP_DEFAULT         5.0f     /* (rad/s)/rad */
-#define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.02f    /* A/(rad/s) */
-#define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.002f   /* A/(rad/s*s) */
+#define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.008f   /* Nm per (rad/s) of velocity error (was 0.02: marginal with the measured Kt, see D-FW-2026-10-01-01) */
+#define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.0008f  /* Nm per (rad/s*s) */
 #define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
 #define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
+#define POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT 100.0f  /* rad/s^2 at the rotor (gear ratio 1): 0 to 60 rad/s in 0.6 s */
 #define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
 #define POSITION_CONTROLLER_VELOCITY_WINDOW             4U       /* samples; must match the array size in position_controller.h */
 
@@ -58,6 +64,7 @@ void PositionController_init(PositionController *pc) {
   pc->velocity_ki = POSITION_CONTROLLER_VELOCITY_KI_DEFAULT;
   pc->torque_limit = POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM;
   pc->velocity_limit = POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT;
+  pc->velocity_accel_limit = POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT;
   pc->position_limit_lower = 0.f;
   pc->position_limit_upper = 0.f;   /* lower==upper -> limiting disabled, matches BHL's convention */
   pc->position_offset = 0.f;
@@ -116,6 +123,21 @@ static float clampRange(float value, float lo, float hi) {
     return value;
   }
   return FOC_clampf(value, lo, hi);
+}
+
+/* Moves velocity_setpoint toward `wanted` by at most velocity_accel_limit * dt_s (0 = no limit). On a
+ * reseed/gap call (dt_s <= 1e-6) the setpoint is held, matching the rest of this function's
+ * zero-order-hold convention; the cascade below is skipped for that call anyway. */
+static void slewVelocitySetpoint(PositionController *pc, float wanted, float dt_s) {
+  if (pc->velocity_accel_limit <= 0.f) {
+    pc->velocity_setpoint = wanted;
+    return;
+  }
+  if (dt_s <= 1e-6f) {
+    return;
+  }
+  float max_step = pc->velocity_accel_limit * dt_s;
+  pc->velocity_setpoint += FOC_clampf(wanted - pc->velocity_setpoint, -max_step, max_step);
 }
 
 void PositionController_update(PositionController *pc, uint8_t mode, float mech_angle_rad,
@@ -180,11 +202,11 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     pc->position_setpoint = clampRange(pc->position_target,
                                         pc->position_limit_lower, pc->position_limit_upper);
     float position_error = pc->position_setpoint - pc->position_measured;
-    pc->velocity_setpoint = FOC_clampf(pc->position_kp * position_error,
-                                        -pc->velocity_limit, pc->velocity_limit);
+    slewVelocitySetpoint(pc, FOC_clampf(pc->position_kp * position_error,
+                                         -pc->velocity_limit, pc->velocity_limit), dt_s);
   } else if (mode == PC_MODE_VELOCITY) {
-    pc->velocity_setpoint = FOC_clampf(pc->velocity_target,
-                                        -pc->velocity_limit, pc->velocity_limit);
+    slewVelocitySetpoint(pc, FOC_clampf(pc->velocity_target,
+                                         -pc->velocity_limit, pc->velocity_limit), dt_s);
   }
 
   /* *** FIX (2026-09-12, independent verification finding "encoder recovery avoids the false delta
