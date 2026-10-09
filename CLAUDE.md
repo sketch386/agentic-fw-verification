@@ -52,10 +52,10 @@ Orin Nano Super over SocketCAN (`can0`).
   reference — flag any fault-handling change for review rather than assuming a default. As of
   2026-09-10 this is PARTIALLY decided: watchdog timeout and active-fault-reporting policy are
   settled (`docs/decisions_index.md` D-2026-09-10-01/02). Bus over/undervoltage thresholds and
-  response were DECIDED by the Owner in library D-KB-2026-10-02-02 (OV 25.6/25.4 V regen cut, UV 21.0 V
-  warn / 20.0 V latched fault, per-board bus calibration): implement that, do not invent values; the
-  trip mechanism exists with thresholds still 0 (D-FW-2026-10-09-14). Hardware overcurrent philosophy
-  is still the Owner's.
+  response were DECIDED by the Owner in library D-KB-2026-10-02-02 and are now IMPLEMENTED
+  (D-FW-2026-10-09-21: OV 25.6/25.4 V regen cut, UV 21.0 V warn / 20.0 V latched fault, per-board bus gain
+  at SDO 0x200); the logic was tested with an emulated bus input, the DMM calibration of each board and a
+  real-supply sweep are pending. Hardware overcurrent philosophy is still the Owner's.
 - One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
   anywhere in the org) — don't hardcode final current-loop limit numbers until that's confirmed;
   placeholder/conservative values with a clear TODO are fine in the meantime. Battery

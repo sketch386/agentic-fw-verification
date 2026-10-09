@@ -69,7 +69,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Risk if left unresolved:** no automatic protection against over/undervoltage bus conditions —
   a known, already-tracked open item (D-2026-09-10-03), unchanged by this pass.
 - **Status:** Not tested (blocked on the Owner decision, not on equipment).
-- **Status 2026-10-09: Partly tested: trip mechanism works, thresholds not set.** Mechanism tested with RAM limits (OV 20 V and UV 25 V on the 22.3 V bus tripped in 7 ms, D-FW-2026-10-09-14). The decided policy (library D-KB-2026-10-02-02: OV 25.6/25.4 V regen cut, UV 21.0 warn / 20.0 latched fault, per-board bus calibration) is not implemented yet; the Owner must supply a DMM reading or step the supply.
+- **Status 2026-10-09: Partly tested: policy implemented, tested with an emulated bus input.** D-FW-2026-10-09-21 implements library D-KB-2026-10-02-02 (OV 25.6/25.4 V regen cut, UV warn 21.0 V, latched fault 20.0 V / 300 ms, entry refusal and release) and a per-board gain (SDO 0x200). Logic verified by adding an offset to the real ADC reading on the 22.3 V bench; regen-cut effect, hysteresis, debounce, ramp, latch and gain persistence all as specified. Still open: a swept supply (about 19 to 26 V) or a pack, and the DMM-based gain calibration of each board (Owner).
 
 ---
 

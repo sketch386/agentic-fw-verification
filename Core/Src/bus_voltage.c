@@ -13,6 +13,9 @@ static ADC_HandleTypeDef *s_hadc1 = 0;
  * (consistent with motor_hal.c's existing s_pole_pairs/s_flux_offset_rad volatile-scalar pattern).
  * Starts at 0.f, matching this module's existing "0.0f = not a valid reading yet" convention. */
 static volatile float s_last_v_bus = 0.f;
+/* Per-board one-point gain calibration (library D-KB-2026-10-02-02): measured DMM voltage / raw ADC voltage.
+ * Applied when a reading is latched; 1.0 = uncalibrated. */
+static volatile float s_gain = 1.f;
 
 /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***: raw
  * DWT cycle count of the most recent successful measurement -- see BusVoltage_getLastSampleTickCycles()'s
@@ -63,6 +66,14 @@ void BusVoltage_init(ADC_HandleTypeDef *hadc1) {
   s_last_result = BUSVOLTAGE_RESULT_NOT_INITIALIZED;
   s_recovery_ever_failed = 0U;
   s_recovery_failure_tick_cycles = 0U;
+}
+
+void BusVoltage_setGain(float gain) {
+  s_gain = gain;
+}
+
+float BusVoltage_getGain(void) {
+  return s_gain;
 }
 
 float BusVoltage_read(void) {
@@ -146,7 +157,7 @@ BusVoltage_Result BusVoltage_service(void) {
   }
   uint32_t raw = HAL_ADC_GetValue(s_hadc1);
 
-  s_last_v_bus = (float)raw * BUS_VOLTAGE_ADC_COEFFICIENT;
+  s_last_v_bus = (float)raw * BUS_VOLTAGE_ADC_COEFFICIENT * s_gain;
   /* *** NEW (2026-09-12, independent verification finding #4/SW-026, see docs/decisions.md) ***:
    * stamp the sample timestamp on the same success path that latches the value -- see
    * BusVoltage_getLastSampleTickCycles()'s doc comment. */

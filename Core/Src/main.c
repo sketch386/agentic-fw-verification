@@ -76,6 +76,9 @@ static uint32_t s_error_param;       /* mirrors CANDispatch + ModeStateMachine e
 static uint32_t s_mode_param;        /* PARAM_MODE */
 static uint32_t s_pole_pairs_param;  /* PARAM_MOTOR_POLE_PAIRS */
 static float s_flux_offset_param;    /* PARAM_ENCODER_FLUX_OFFSET (rad) */
+static float s_bus_gain_param = 1.0f;      /* PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN: WRITABLE, validated in the main loop */
+static float s_bus_gain_applied = 1.0f;
+static uint32_t s_bus_status_param;        /* PARAM_POWERSTAGE_BUS_POLICY_STATUS */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -108,6 +111,8 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_MODE,                            &s_mode_param,        0 },
   { PARAM_MOTOR_POLE_PAIRS,                &s_pole_pairs_param,  0 },
   { PARAM_ENCODER_FLUX_OFFSET,             &s_flux_offset_param, 0 },
+  { PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN,     &s_bus_gain_param,    1 },
+  { PARAM_POWERSTAGE_BUS_POLICY_STATUS,    &s_bus_status_param,  0 },
 };
 
 /* USER CODE END PV */
@@ -245,6 +250,8 @@ int main(void)
 
   s_device_id_param = ConfigStore_getData()->device_id;
   s_error_param = 0U;
+  s_bus_gain_applied = ConfigStore_getBusVoltageGain();
+  s_bus_gain_param = s_bus_gain_applied;
 
   /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
    * s_param_table's own comment above for why), after FocController_init(), before
@@ -307,6 +314,25 @@ int main(void)
      * moved here). Main-loop-only, mirrors MotorHAL_pollEncoder()'s own existing convention below.
      * Placed before MotorHAL_getFeedback() so this snapshot's v_bus is freshly latched. */
     MotorHAL_serviceBusVoltage();
+    FocController_serviceBusPolicy();
+    s_bus_status_param = FocController_getBusStatus();
+    /* Host write of the per-board bus-voltage gain: accepted only for a finite value in [0.9, 1.1] while the controller
+     * is not energized; anything else is reverted and counted as an RX fault. Persist with FUNC_FLASH store. */
+    if (MotorHAL_getBusVoltageGain() != s_bus_gain_applied && s_bus_gain_param == s_bus_gain_applied) {
+      /* gain changed underneath us (FUNC_FLASH load): resync the host-visible mirror */
+      s_bus_gain_applied = MotorHAL_getBusVoltageGain();
+      s_bus_gain_param = s_bus_gain_applied;
+    }
+    if (s_bus_gain_param != s_bus_gain_applied) {
+      float g = s_bus_gain_param;
+      if (!ModeStateMachine_isEnergized() && ConfigStore_setBusVoltageGain(g)) {
+        MotorHAL_setBusVoltageGain(g);
+        s_bus_gain_applied = g;
+      } else {
+        s_bus_gain_param = s_bus_gain_applied;
+        CANDispatch_reportRxFormatFault();
+      }
+    }
     MotorHAL_getFeedback(&s_feedback);
 
     /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** */

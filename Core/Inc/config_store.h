@@ -91,9 +91,12 @@ typedef struct {
    * produce, so the value alone can't distinguish "calibrated" from "never calibrated" -- this flag
    * is the explicit signal. */
   uint32_t calibration_valid;
-  uint32_t reserved1;                      /* keeps struct size a multiple of 8 bytes; see the
-                                               file-level comment above ConfigStore_Data. */
-  uint32_t crc32;                          /* IEEE 802.3 CRC32 over device_id..reserved1 -- see
+  /* Per-board bus-voltage gain (one-point calibration: DMM volts / raw ADC volts), library
+   * D-KB-2026-10-02-02. This was `uint32_t reserved1` (always written as 0), so records saved before this
+   * change read back as 0.0f, which ConfigStore_getBusVoltageGain() treats as "uncalibrated" = 1.0. Stored
+   * values outside [0.9, 1.1] or non-finite are ignored the same way. Struct size and version unchanged. */
+  float    bus_voltage_gain;
+  uint32_t crc32;                          /* IEEE 802.3 CRC32 over device_id..bus_voltage_gain -- see
                                                config_store.c's isConfigDataValid(). Was `reserved0`
                                                pre-2026-09-11; struct grew by 8 bytes on 2026-09-12
                                                (CONFIG_STORE_VERSION 1 -> 2) to add calibration_valid. */
@@ -116,6 +119,10 @@ void ConfigStore_setDeviceId(uint32_t device_id);
 void ConfigStore_setWatchdogTimeoutMs(uint32_t timeout_ms);
 void ConfigStore_setPolePairs(uint32_t pole_pairs);
 void ConfigStore_setFluxOffsetRad(float flux_offset_rad);
+/* Bus-voltage gain: accepted only in [0.9, 1.1] (returns 0 and changes nothing otherwise). The getter returns
+ * 1.0 for an unset or invalid stored value. RAM only until ConfigStore_save(). */
+uint8_t ConfigStore_setBusVoltageGain(float gain);
+float ConfigStore_getBusVoltageGain(void);
 
 /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: read/write
  * the in-RAM calibration_valid flag. Set by foc_controller.c's runCalibrationSequence() on a

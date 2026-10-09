@@ -763,7 +763,7 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * comment (mode_state_machine.h) for where this flag is set/cleared. */
       if (!ConfigStore_isCalibrationValid() || !encoder_healthy || !encoder_fresh
           || !MotorHAL_areCurrentOffsetsValid() || s_flash_op_in_progress
-          || s_calibration_params_pending_cleanup) {
+          || s_calibration_params_pending_cleanup || !FocController_busEntryAllowed()) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);
         goto critical_section_exit;

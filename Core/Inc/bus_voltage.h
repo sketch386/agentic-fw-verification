@@ -46,6 +46,11 @@ void BusVoltage_init(ADC_HandleTypeDef *hadc1);
  * a fabricated one. */
 float BusVoltage_read(void);
 
+/* Per-board gain applied to every latched reading (see config_store.h bus_voltage_gain). Takes effect from the
+ * next BusVoltage_service() sample. */
+void BusVoltage_setGain(float gain);
+float BusVoltage_getGain(void);
+
 /* *** NEW (2026-09-12, independent verification finding SW-015/SW-016, see docs/decisions.md) ***:
  * BusVoltage_service()'s outcome. Callers that care whether v_bus is fresh (vs. a retained stale
  * value from a prior failure) should check this instead of assuming every call refreshes

@@ -360,6 +360,14 @@ uint8_t MotorHAL_hasBusVoltageEverBeenMeasured(void) {
   return BusVoltage_hasEverSucceeded();
 }
 
+void MotorHAL_setBusVoltageGain(float gain) {
+  BusVoltage_setGain(gain);
+}
+
+float MotorHAL_getBusVoltageGain(void) {
+  return BusVoltage_getGain();
+}
+
 uint8_t MotorHAL_serviceBusVoltage(void) {
   BusVoltage_Result result = BusVoltage_service();
   if (result != BUSVOLTAGE_RESULT_OK) {

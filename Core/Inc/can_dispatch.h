@@ -96,6 +96,11 @@ typedef enum {
   PARAM_POWERSTAGE_BUS_VOLTAGE_MEASURED       = 0x100U,
   PARAM_MOTOR_POLE_PAIRS                      = 0x104U,
   PARAM_ENCODER_FLUX_OFFSET                   = 0x13CU,
+  /* Board-specific extensions (not in BHL's table; chosen above its highest ID): 0x200 = per-board bus-voltage gain
+   * (writable float in [0.9, 1.1], applied only while not energized, persisted with FUNC_FLASH store), 0x204 = bus
+   * policy status (read-only: bit0 OV regen cut, bit1 UV warning, bit2 UV fault latched). */
+  PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN           = 0x200U,
+  PARAM_POWERSTAGE_BUS_POLICY_STATUS          = 0x204U,
 } CANDispatch_Parameter;
 
 /* Error bitmask (module-local). main.c's PARAM_ERROR read ORs this word together with

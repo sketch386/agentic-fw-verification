@@ -131,7 +131,7 @@ static void applyDefaults(ConfigStore_Data *cfg) {
    * defaults mean "never calibrated," which is exactly what mode_state_machine.c's readiness gate
    * needs to refuse closed-loop/override mode entry until a real calibration has run. */
   cfg->calibration_valid = 0U;
-  cfg->reserved1 = 0U;
+  cfg->bus_voltage_gain = 1.0f;   /* uncalibrated */
   /* crc32 deliberately left at 0 here -- applyDefaults() populates the in-RAM config directly,
    * never through the flash-validity path isConfigDataValid() gates, so no CRC needs to be valid
    * for these defaults to be trusted. ConfigStore_save() computes and fills in the real CRC before
@@ -139,10 +139,15 @@ static void applyDefaults(ConfigStore_Data *cfg) {
   cfg->crc32 = 0U;
 }
 
+static float sanitizeBusGain(float g) {
+  return (isfinite(g) && g >= 0.9f && g <= 1.1f) ? g : 1.0f;   /* 0.0f (old records) -> 1.0 */
+}
+
 static void applyToSubsystems(const ConfigStore_Data *cfg) {
   ModeStateMachine_setWatchdogTimeoutMs(cfg->watchdog_timeout_ms);
   MotorHAL_setPolePairs(cfg->pole_pairs);
   MotorHAL_setFluxOffsetRad(cfg->flux_offset_rad);
+  MotorHAL_setBusVoltageGain(sanitizeBusGain(cfg->bus_voltage_gain));
   /* device_id is intentionally NOT re-applied to CANDispatch here -- CANDispatch_init() takes
    * device_id as an init-time parameter (main.c reads it from here before calling
    * CANDispatch_init()); changing a device's own CAN address live, after FDCAN filters/dispatch
@@ -190,6 +195,18 @@ void ConfigStore_setFluxOffsetRad(float flux_offset_rad) {
 
 uint8_t ConfigStore_isCalibrationValid(void) {
   return (s_config.calibration_valid != 0U) ? 1U : 0U;
+}
+
+uint8_t ConfigStore_setBusVoltageGain(float gain) {
+  if (!(isfinite(gain) && gain >= 0.9f && gain <= 1.1f)) {
+    return 0U;
+  }
+  s_config.bus_voltage_gain = gain;
+  return 1U;
+}
+
+float ConfigStore_getBusVoltageGain(void) {
+  return sanitizeBusGain(s_config.bus_voltage_gain);
 }
 
 void ConfigStore_setCalibrationValid(uint8_t valid) {

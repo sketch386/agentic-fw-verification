@@ -95,6 +95,11 @@ typedef enum {
   ERROR_NOT_READY                = 0x8000U,
   /* Rotor speed above the overspeed trip (foc_controller.c FocController_setOverspeedTripRadS()). */
   ERROR_OVER_SPEED               = 0x10000U,
+  /* Bus policy (library D-KB-2026-10-02-02, foc_controller.c): warning below 21.0 V (current limit scaled), latched
+   * fault below 20.0 V for 300 ms (current ramped to zero, then coast). ERROR_OVER_VOLTAGE (0x80) is set when the
+   * regen cut engages above 25.6 V. */
+  ERROR_UNDER_VOLTAGE_WARN       = 0x20000U,
+  ERROR_UNDER_VOLTAGE_FAULT      = 0x40000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */

@@ -241,6 +241,10 @@ uint8_t MotorHAL_areCurrentOffsetsValid(void);
  * "stale" should check this return value rather than assume every tick refreshes v_bus. */
 uint8_t MotorHAL_serviceBusVoltage(void);
 
+/* Per-board bus-voltage gain (one-point DMM-vs-ADC calibration, library D-KB-2026-10-02-02). */
+void MotorHAL_setBusVoltageGain(float gain);
+float MotorHAL_getBusVoltageGain(void);
+
 /* *** FIX (2026-09-12, independent verification finding "bus-voltage freshness reaccepts a frozen
  * reading after counter wrap"/SW-033, see docs/decisions.md) ***: this used to be a plain
  * `BUS_VOLTAGE_MAX_SAMPLE_AGE_MS` + `MotorHAL_getBusVoltageMaxSampleAgeCycles()` +

@@ -993,7 +993,6 @@ static void runCalibrationSequence(uint32_t my_generation) {
  * ------------------------------------------------------------------------------------------- */
 #define FOC_OVERCURRENT_FACTOR      1.5f   /* trip at this multiple of the controller current limit */
 #define FOC_OVERCURRENT_TRIP_TICKS  3U     /* consecutive ticks (300 us) above the trip current */
-#define FOC_BUS_TRIP_TICKS          30U    /* consecutive ticks (3 ms) outside the bus window */
 #define FOC_DAMPING_COAST_ABOVE_RAD_S  15.0f   /* rotor rad/s: coast (outputs off) above this */
 #define FOC_DAMPING_BRAKE_BELOW_RAD_S  10.0f   /* rotor rad/s: short-circuit brake only below this */
 static uint8_t s_damping_coasting = 0U;
@@ -1023,8 +1022,6 @@ static uint32_t s_encoder_stale_ticks = 0U;
 static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
 static uint32_t s_overcurrent_ticks = 0U;
-static float s_bus_uv_v = 0.f, s_bus_ov_v = 0.f;   /* 0 = that limit disabled */
-static uint32_t s_bus_trip_ticks = 0U;
 
 static void tripToIdle(uint32_t error_bits) {
   ModeStateMachine_setErrorBits(error_bits);
@@ -1039,9 +1036,121 @@ void FocController_setOverspeedTripRadS(float rad_s) {
   s_overspeed_trip_rad_s = (rad_s > 0.f && isfinite(rad_s)) ? rad_s : 0.f;
 }
 
-void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v) {
-  s_bus_uv_v = (undervoltage_v > 0.f && isfinite(undervoltage_v)) ? undervoltage_v : 0.f;
-  s_bus_ov_v = (overvoltage_v > 0.f && isfinite(overvoltage_v)) ? overvoltage_v : 0.f;
+/* ---- Bus-voltage policy, library D-KB-2026-10-02-02 (see foc_controller.h) ---- */
+#define FOC_BUS_OV_TRIP_V               25.6f
+#define FOC_BUS_OV_CLEAR_V              25.4f
+#define FOC_BUS_UV_WARN_V               21.0f
+#define FOC_BUS_UV_WARN_HYST_V          0.2f    /* engineer's choice, not in the decision */
+#define FOC_BUS_UV_FAULT_V              20.0f
+#define FOC_BUS_UV_FAULT_DEBOUNCE_MS    300U    /* decision: 200 to 500 ms starting point, tune on bench */
+#define FOC_BUS_UV_RAMP_MS              500U    /* engineer's choice: current limit to zero over this time */
+#define FOC_BUS_UV_WARN_LIMIT_SCALE     0.5f    /* engineer's choice: warning = half the current limit */
+#define FOC_BUS_OV_SAMPLES              2U
+static float s_ov_trip_v = FOC_BUS_OV_TRIP_V, s_ov_clear_v = FOC_BUS_OV_CLEAR_V;
+static float s_uv_warn_v = FOC_BUS_UV_WARN_V, s_uv_fault_v = FOC_BUS_UV_FAULT_V;
+static volatile uint8_t s_bus_ov_active = 0U, s_bus_uv_warn = 0U, s_bus_uv_latched = 0U;
+static float s_i_limit_base = 0.f;
+
+static void applyCurrentLimitScale(float scale) {
+  s_cc.i_limit = s_i_limit_base * scale;
+}
+
+void FocController_setBusPolicy(float ov_trip_v, float ov_clear_v, float uv_warn_v, float uv_fault_v) {
+  s_ov_trip_v = ov_trip_v; s_ov_clear_v = ov_clear_v; s_uv_warn_v = uv_warn_v; s_uv_fault_v = uv_fault_v;
+}
+
+uint32_t FocController_getBusStatus(void) {
+  return (uint32_t)s_bus_ov_active | ((uint32_t)s_bus_uv_warn << 1) | ((uint32_t)s_bus_uv_latched << 2);
+}
+
+uint8_t FocController_busEntryAllowed(void) {
+  if (!MotorHAL_hasBusVoltageEverBeenMeasured()) {
+    return 0U;
+  }
+  MotorHAL_Feedback fb;
+  MotorHAL_getFeedback(&fb);
+  if (fb.v_bus < s_uv_fault_v) {
+    return 0U;
+  }
+  if (s_bus_uv_latched) {
+    if (fb.v_bus <= s_uv_warn_v) {
+      return 0U;
+    }
+    s_bus_uv_latched = 0U;                       /* bus recovered above the release level and the host is re-entering */
+    applyCurrentLimitScale(s_bus_uv_warn ? FOC_BUS_UV_WARN_LIMIT_SCALE : 1.0f);
+  }
+  return 1U;
+}
+
+void FocController_serviceBusPolicy(void) {
+  static uint32_t last_sample_tick = 0U, ov_samples = 0U, uv_start_ms = 0U, ramp_start_ms = 0U;
+  static uint8_t uv_timing = 0U, ramping = 0U;
+  uint32_t tick = MotorHAL_getBusVoltageSampleTickCycles();
+  if (tick == last_sample_tick || !MotorHAL_hasBusVoltageEverBeenMeasured()) {
+    return;
+  }
+  last_sample_tick = tick;
+  MotorHAL_Feedback fb;
+  MotorHAL_getFeedback(&fb);
+  float v = fb.v_bus;
+  uint32_t now = HAL_GetTick();
+  uint8_t energized = ModeStateMachine_isEnergized();
+
+  if (!s_bus_ov_active) {
+    if (v > s_ov_trip_v) {
+      if (++ov_samples >= FOC_BUS_OV_SAMPLES) {
+        s_bus_ov_active = 1U;
+        if (energized) { ModeStateMachine_setErrorBits(ERROR_OVER_VOLTAGE); }
+      }
+    } else {
+      ov_samples = 0U;
+    }
+  } else if (v < s_ov_clear_v) {
+    s_bus_ov_active = 0U;
+    ov_samples = 0U;
+  }
+
+  if (!s_bus_uv_warn) {
+    if (v < s_uv_warn_v) {
+      s_bus_uv_warn = 1U;
+      if (energized) { ModeStateMachine_setErrorBits(ERROR_UNDER_VOLTAGE_WARN); }
+    }
+  } else if (v > s_uv_warn_v + FOC_BUS_UV_WARN_HYST_V) {
+    s_bus_uv_warn = 0U;
+  }
+
+  float scale = s_bus_uv_warn ? FOC_BUS_UV_WARN_LIMIT_SCALE : 1.0f;
+  if (!s_bus_uv_latched) {
+    if (v < s_uv_fault_v && energized) {
+      if (!uv_timing) {
+        uv_timing = 1U;
+        uv_start_ms = now;
+      } else if ((now - uv_start_ms) >= FOC_BUS_UV_FAULT_DEBOUNCE_MS) {
+        s_bus_uv_latched = 1U;
+        ramping = 1U;
+        ramp_start_ms = now;
+        ModeStateMachine_setErrorBits(ERROR_UNDER_VOLTAGE_FAULT);
+      }
+    } else {
+      uv_timing = 0U;
+    }
+  }
+  if (s_bus_uv_latched) {
+    uv_timing = 0U;
+    if (ramping) {
+      uint32_t elapsed = now - ramp_start_ms;
+      if (elapsed >= FOC_BUS_UV_RAMP_MS) {
+        ramping = 0U;
+        ModeStateMachine_setMode(MODE_IDLE);     /* ramp finished: outputs off, fault stays latched */
+        scale = 0.f;
+      } else {
+        scale = FOC_BUS_UV_WARN_LIMIT_SCALE * (1.0f - (float)elapsed / (float)FOC_BUS_UV_RAMP_MS);
+      }
+    } else {
+      scale = 0.f;
+    }
+  }
+  applyCurrentLimitScale(scale);
 }
 
 void FocController_init(void) {
@@ -1061,9 +1170,8 @@ void FocController_init(void) {
   const ConfigStore_Data *cfg = ConfigStore_getData();
   s_cc.i_limit = (float)cfg->current_limit_placeholder_mA / 1000.f;
   FocController_setOvercurrentTripA(s_cc.i_limit * FOC_OVERCURRENT_FACTOR);
-  /* Bus window from the stored thresholds; 0 (the config default while D-2026-09-10-03 is open)
-   * leaves that limit disabled. */
-  FocController_setBusVoltageLimits(cfg->bus_undervoltage_threshold_v, cfg->bus_overvoltage_threshold_v);
+  /* Bus-voltage thresholds are compiled parameters (library D-KB-2026-10-02-02); the config placeholders stay unused. */
+  s_i_limit_base = s_cc.i_limit;
 }
 
 void FocController_tick(void) {
@@ -1402,17 +1510,6 @@ void FocController_tick(void) {
     } else {
       s_overspeed_ticks = 0U;
     }
-    /* Bus window (disabled limits are 0). */
-    if (bus_voltage_fresh && ((s_bus_uv_v > 0.f && fb.v_bus < s_bus_uv_v)
-                              || (s_bus_ov_v > 0.f && fb.v_bus > s_bus_ov_v))) {
-      if (++s_bus_trip_ticks >= FOC_BUS_TRIP_TICKS) {
-        s_bus_trip_ticks = 0U;
-        tripToIdle((s_bus_ov_v > 0.f && fb.v_bus > s_bus_ov_v) ? ERROR_OVER_VOLTAGE : ERROR_POWERSTAGE_ERROR);
-        return;
-      }
-    } else {
-      s_bus_trip_ticks = 0U;
-    }
   }
   /* Lost encoder or bus-voltage feedback in a commutated mode: COAST, do not drive. The previous
    * response (50% duty on all phases with the bridge still switching) shorts the windings through
@@ -1455,6 +1552,10 @@ void FocController_tick(void) {
     case MODE_TORQUE:
     case MODE_VELOCITY:
     case MODE_POSITION:
+      /* OV regen cut (library D-KB-2026-10-02-02): no braking torque while the bus is high. */
+      if (s_bus_ov_active && s_pc.velocity_valid && s_cc.i_q_target * s_pc.velocity_measured * s_pc.gear_ratio < 0.f) {
+        s_cc.i_q_target = 0.f;
+      }
       CurrentController_update(&s_cc, sin_theta, cos_theta, fb.v_bus, FOC_DT_S);
       {
         float comp = s_deadtime_comp_fraction * fb.v_bus;

@@ -5,7 +5,7 @@ Built 2026-09-26. All open until tested, except where Status says otherwise. Sta
 | ID | Severity | Status | Title | File |
 |---|---|---|---|---|
 | HW-001 |  | Not tested (KGR-20260830-01 open) (2026-10-09) | Final motor current-loop rating (KGR-20260830-01) | hardware_validation_issues.md |
-| HW-002 |  | Partly tested: trip mechanism works, thresholds not set (2026-10-09) | Bus over/undervoltage threshold + response action (D-2026-09-10-03) | hardware_validation_issues.md |
+| HW-002 |  | Partly tested: policy implemented, tested with an emulated bus input (2026-10-09); real-supply sweep and DMM calibration pending | Bus over/undervoltage threshold + response action (D-2026-09-10-03) | hardware_validation_issues.md |
 | HW-003 |  | Partly tested: good vs degraded data, no threshold yet (2026-10-09) | Calibration circular-mean resultant-vector-magnitude threshold (SW-012 residual) | hardware_validation_issues.md |
 | HW-004 |  | Pass, board 2 (2026-10-09) | Phase order / encoder mechanical-direction sign convention | hardware_validation_issues.md |
 | HW-005 |  | Not tested (scope on the gate nodes outstanding) (2026-10-09) | STDRIVE101TR dead-time / BreakState review | hardware_validation_issues.md |

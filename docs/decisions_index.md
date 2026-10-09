@@ -137,10 +137,11 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-11 | 2026-10-09 | Stale encoder (0.3 ms) or stale bus reading (10 ms) in a closed-loop mode now coasts and trips to IDLE instead of driving neutral duty | decisions/2026-10.md |
 | D-FW-2026-10-09-12 | 2026-10-09 | SW overcurrent trip: any phase above 7.5 A (1.5 x 5 A placeholder) for 3 ticks disables the outputs; board has no hardware OC protection | decisions/2026-10.md |
 | D-FW-2026-10-09-13 | 2026-10-09 | Overspeed trip (default 150 rad/s at the rotor, 2 ms): coast, MODE_IDLE, ERROR_OVER_SPEED 0x10000 | decisions/2026-10.md |
-| D-FW-2026-10-09-14 | 2026-10-09 | Bus-window trip mechanism in the 10 kHz tick (disabled until thresholds are set); library D-KB-2026-10-02-02 values not yet implemented | decisions/2026-10.md |
+| D-FW-2026-10-09-14 | 2026-10-09 | Bus-window trip mechanism (thresholds 0) - SUPERSEDED by D-FW-2026-10-09-21 | decisions/2026-10.md |
 | D-FW-2026-10-09-15 | 2026-10-09 | MODE_DAMPING: short-circuit brake only below 10 rad/s, coast above 15: the old brake drew 6.7 A at 40 rad/s | decisions/2026-10.md |
 | D-FW-2026-10-09-16 | 2026-10-09 | FUNC_RECEIVE_PDO_2/3 implemented ([pos, vel] and [pos, torque] floats, replies with measured values, non-finite rejected); PDO_4 no-op | decisions/2026-10.md |
 | D-FW-2026-10-09-17 | 2026-10-09 | PARAM_MODE (0x010), PARAM_MOTOR_POLE_PAIRS (0x104), PARAM_ENCODER_FLUX_OFFSET (0x13C) readable over SDO | decisions/2026-10.md |
 | D-FW-2026-10-09-18 | 2026-10-09 | Mode-state-machine and CAN error words clear when the host successfully re-enters a closed-loop mode (previously never cleared after boot) | decisions/2026-10.md |
 | D-FW-2026-10-09-19 | 2026-10-09 | Test record: soak 305 s, regression, CAN fuzz 105,600 frames, ISR timing 35 us, stack 1.3 KB, flash round trip, catch-a-spinning-rotor, low speed | decisions/2026-10.md |
 | D-FW-2026-10-09-20 | 2026-10-09 | Corrections: the 3 to 5 A closed-loop 'spikes' were controller behaviour, not ADC glitches; a stale-object build artifact; earlier speed ceilings superseded | decisions/2026-10.md |
+| D-FW-2026-10-09-21 | 2026-10-09 | Bus OV/UV policy to library D-KB-2026-10-02-02: OV 25.6/25.4 V regen cut, UV 21.0 V warn / 20.0 V latched fault, per-board bus gain (SDO 0x200); tested with an emulated bus input | decisions/2026-10.md |

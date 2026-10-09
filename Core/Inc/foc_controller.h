@@ -93,10 +93,24 @@ void FocController_setVelocityAccelLimit(float accel_rad_s2);
 /* Phase overcurrent trip (A, any phase, 3 consecutive 10 kHz ticks): disables PWM, MODE_IDLE,
  * ERROR_OVER_CURRENT. Default 1.5 x the controller current limit; 0 disables. */
 void FocController_setOvercurrentTripA(float trip_a);
-/* Bus window (V): outside it for 3 ms trips like the above (ERROR_OVER_VOLTAGE for the high limit,
- * ERROR_POWERSTAGE_ERROR for the low one). 0 disables that limit; both default to the stored config
- * thresholds, which are 0 while D-2026-09-10-03 is open. */
-void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v);
+/* Bus-voltage policy, Owner decision library D-KB-2026-10-02-02 (values are compiled parameters here):
+ *  - OV: above 25.6 V (2 samples) the regen cut engages until the bus falls below 25.4 V: a torque command that would
+ *    brake the rotor (iq opposite to the speed) is forced to zero, so no power returns to the bus. Bridge-off alone is
+ *    not enough (body diodes rectify back-EMF); there is no trip. Sets ERROR_OVER_VOLTAGE.
+ *  - UV warning: below 21.0 V (clears above 21.2 V): current limit scaled to 50% and ERROR_UNDER_VOLTAGE_WARN.
+ *  - UV fault: below 20.0 V continuously for 300 ms while energized: latched, ERROR_UNDER_VOLTAGE_FAULT, current limit
+ *    ramped to zero over 500 ms, then outputs off (MODE_IDLE). Closed-loop mode entry is refused while the bus is below
+ *    20.0 V or the fault is latched with the bus at or below 21.0 V; once the bus is above 21.0 V the next successful
+ *    entry releases the latch.
+ * FocController_serviceBusPolicy() runs from the main loop after MotorHAL_serviceBusVoltage(); it acts on new bus samples
+ * only. */
+void FocController_serviceBusPolicy(void);
+/* 1 if a closed-loop mode may be entered with the present bus voltage (also releases a latched UV fault when allowed). */
+uint8_t FocController_busEntryAllowed(void);
+/* Bit0 = OV regen cut active, bit1 = UV warning active, bit2 = UV fault latched. */
+uint32_t FocController_getBusStatus(void);
+/* Test hook: override the four thresholds (V). Warning clear = warn + 0.2 V, fault release = warn. */
+void FocController_setBusPolicy(float ov_trip_v, float ov_clear_v, float uv_warn_v, float uv_fault_v);
 /* Rotor overspeed trip (rad/s at the rotor, |gear_ratio x velocity|, 2 ms above it): coast, MODE_IDLE,
  * ERROR_OVER_SPEED. Default 150 rad/s (about 1430 rpm; no-load speed at 22 V is about 220 rad/s, and torque
  * mode otherwise has no speed limit); 0 disables. */
