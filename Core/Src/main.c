@@ -136,6 +136,25 @@ static void MX_ADC2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Automatic current-sense zero-offset measurement (D-FW-2026-10-09-22). The offsets are RAM-only and read as zero after
+ * every boot; before this, the only place they were measured was the 4 s MODE_CALIBRATION sweep (which turns the rotor
+ * one revolution each way), so a host could not enter any closed-loop mode after a power-up without running it.
+ * They are now measured whenever the controller is NOT energized (outputs off, so the phase currents are zero): first
+ * 300 ms after boot, retried every 1 s on failure. Blocking about 100 ms in the main loop. A closed-loop mode request
+ * that lands during the measurement is refused by the readiness gate (ERROR_NOT_READY) and can simply be repeated. */
+static void serviceCurrentOffsets(void) {
+  static uint32_t next_try_ms = 300U;
+  if (MotorHAL_areCurrentOffsetsValid() || ModeStateMachine_isEnergized()) {
+    return;
+  }
+  uint32_t now = HAL_GetTick();
+  if ((int32_t)(now - next_try_ms) < 0) {
+    return;
+  }
+  (void)MotorHAL_calibrateCurrentOffsets();
+  next_try_ms = HAL_GetTick() + 1000U;
+}
+
 
 /* USER CODE END 0 */
 
@@ -275,7 +294,8 @@ int main(void)
       sizeof(s_param_table) / sizeof(s_param_table[0]));
 
   /* NOT called here: MotorHAL_calibrateCurrentOffsets() -- must run with the motor confirmed
-   * de-energized, as part of an explicit calibration sequence (MODE_CALIBRATION). Now called from
+   * de-energized; serviceCurrentOffsets() (main loop, D-FW-2026-10-09-22) now does that automatically while the
+   * controller is idle, and MODE_CALIBRATION still repeats it. Now called from
    * foc_controller.c's runCalibrationSequence() (Motor Controls Engineer, 2026-09-10) instead of
    * unconditionally at boot, matching this comment's original intent. */
 
@@ -316,6 +336,7 @@ int main(void)
     MotorHAL_serviceBusVoltage();
     FocController_serviceBusPolicy();
     s_bus_status_param = FocController_getBusStatus();
+    serviceCurrentOffsets();
     /* Host write of the per-board bus-voltage gain: accepted only for a finite value in [0.9, 1.1] while the controller
      * is not energized; anything else is reverted and counted as an RX fault. Persist with FUNC_FLASH store. */
     if (MotorHAL_getBusVoltageGain() != s_bus_gain_applied && s_bus_gain_param == s_bus_gain_applied) {

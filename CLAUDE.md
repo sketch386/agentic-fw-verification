@@ -21,6 +21,8 @@ driver, PWM, current-sense, or CAN code.
   validated against the DMM (D-FW-2026-10-09-02). The board has NO hardware overcurrent protection
   (SCREF 3.3 V, nFAULT unconnected): the software trips in `foc_controller.c` are the only protection.
 - Encoder: AS5600L over I2C1.
+- Host sequence after boot (verified D-FW-2026-10-09-22): offsets are measured automatically while idle; NMT IDLE first
+  (DISABLED -> closed-loop is rejected), then the mode, then PDO_2/PDO_3 targets with traffic at least every second (watchdog).
 - CAN: FDCAN1, Standard ID, Classic CAN, 1 Mbps (verified on a two-board loop; Jetson-side host test pending).
 - Debug probe: STLINK-V3SET.
 
