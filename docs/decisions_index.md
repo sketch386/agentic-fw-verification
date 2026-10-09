@@ -148,3 +148,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-22 | 2026-10-09 | Current-sense offsets measured automatically while idle (before: only in the 4 s rotating calibration); host path NMT IDLE -> VELOCITY -> PDO_2 -> watchdog verified end to end without hook code | decisions/2026-10.md |
 | D-FW-2026-10-09-23 | 2026-10-09 | Test record: host-path soak 480 s / 146k frames / 15 mode changes with no drops; 10 reset-while-spinning cycles all recovered | decisions/2026-10.md |
 | D-FW-2026-10-09-24 | 2026-10-09 | Test record: control interrupt max 46 us (of 100 us) under about 1,750 random CAN frames per second, same as unloaded | decisions/2026-10.md |
+| D-FW-2026-10-09-25 | 2026-10-09 | Test record: position mode via PDO_2 120 s (mean error 0.03 rad, no drops); watchdog 999 ms in position mode, host recovery OK | decisions/2026-10.md |
