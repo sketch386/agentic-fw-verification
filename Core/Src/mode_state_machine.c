@@ -769,6 +769,12 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
         goto critical_section_exit;
       }
       {
+        /* A successful (re)entry of a closed-loop mode starts a new session: clear the latched error
+         * words (trips, watchdog, CAN faults, NOT_READY from a refused earlier attempt) so a host
+         * that has read them is not left with a permanent error. Previously nothing ever cleared
+         * them after boot. */
+        s_error = ERROR_NO_ERROR;
+        CANDispatch_clearErrorFlags();
         MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
         /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: s_mode is set HERE,
          * before MotorHAL_enablePWM(), instead of only at this function's common end-of-function

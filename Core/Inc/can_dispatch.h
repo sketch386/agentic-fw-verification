@@ -186,6 +186,9 @@ void CANDispatch_serviceFlashRequest(void);
  * Item 4 (safety/fault philosophy), not decided today.
  */
 uint32_t CANDispatch_getErrorFlags(void);
+/* Clears the latched CAN error flags (RX/TX fault). Called by the mode state machine when the host
+ * successfully starts a new energized session, together with its own error word. */
+void CANDispatch_clearErrorFlags(void);
 
 /* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***: sets
  * CAN_ERROR_RX_FAULT (the same bit every internal malformed-frame path already sets) for a frame

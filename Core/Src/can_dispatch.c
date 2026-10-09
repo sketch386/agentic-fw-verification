@@ -104,6 +104,10 @@ void CANDispatch_registerParamTable(const CANDispatch_ParamEntry *table, uint16_
   s_param_table_count = count;
 }
 
+void CANDispatch_clearErrorFlags(void) {
+  s_error_flags = 0U;
+}
+
 uint32_t CANDispatch_getErrorFlags(void) {
   return s_error_flags;
 }

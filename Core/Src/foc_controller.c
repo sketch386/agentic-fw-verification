@@ -985,6 +985,41 @@ static void runCalibrationSequence(uint32_t my_generation) {
  * Public API
  * -------------------------------------------------------------------------------------------- */
 
+/* ---------------------------------------------------------------------------------------------
+ * Protection trips (D-FW-2026-10-01-01, 2026-10-09). The board has no hardware overcurrent or
+ * desaturation protection (STDRIVE101TR comparator inputs grounded, nFAULT unconnected), so these
+ * run in the 10 kHz tick. A trip disables the PWM outputs (coast) and forces MODE_IDLE through the
+ * mode state machine, exactly like the watchdog does; the host must re-enter the mode.
+ * ------------------------------------------------------------------------------------------- */
+#define FOC_OVERCURRENT_FACTOR      1.5f   /* trip at this multiple of the controller current limit */
+#define FOC_OVERCURRENT_TRIP_TICKS  3U     /* consecutive ticks (300 us) above the trip current */
+#define FOC_BUS_TRIP_TICKS          30U    /* consecutive ticks (3 ms) outside the bus window */
+#define FOC_DAMPING_COAST_ABOVE_RAD_S  15.0f   /* rotor rad/s: coast (outputs off) above this */
+#define FOC_DAMPING_BRAKE_BELOW_RAD_S  10.0f   /* rotor rad/s: short-circuit brake only below this */
+static uint8_t s_damping_coasting = 0U;
+#define FOC_ENCODER_TRIP_TICKS      3U     /* consecutive stale-encoder ticks (0.3 ms) before coasting */
+#define FOC_BUS_STALE_TRIP_TICKS    100U   /* consecutive stale bus-reading ticks (10 ms) before coasting */
+static uint32_t s_encoder_stale_ticks = 0U;
+static uint32_t s_bus_stale_ticks = 0U;
+static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
+static uint32_t s_overcurrent_ticks = 0U;
+static float s_bus_uv_v = 0.f, s_bus_ov_v = 0.f;   /* 0 = that limit disabled */
+static uint32_t s_bus_trip_ticks = 0U;
+
+static void tripToIdle(uint32_t error_bits) {
+  ModeStateMachine_setErrorBits(error_bits);
+  ModeStateMachine_setMode(MODE_IDLE);
+}
+
+void FocController_setOvercurrentTripA(float trip_a) {
+  s_overcurrent_trip_a = (trip_a > 0.f && isfinite(trip_a)) ? trip_a : 0.f;
+}
+
+void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v) {
+  s_bus_uv_v = (undervoltage_v > 0.f && isfinite(undervoltage_v)) ? undervoltage_v : 0.f;
+  s_bus_ov_v = (overvoltage_v > 0.f && isfinite(overvoltage_v)) ? overvoltage_v : 0.f;
+}
+
 void FocController_init(void) {
   CurrentController_init(&s_cc);
   PositionController_init(&s_pc);
@@ -1001,6 +1036,10 @@ void FocController_init(void) {
    * (KGR-20260830-01 open), just no longer unenforced. */
   const ConfigStore_Data *cfg = ConfigStore_getData();
   s_cc.i_limit = (float)cfg->current_limit_placeholder_mA / 1000.f;
+  FocController_setOvercurrentTripA(s_cc.i_limit * FOC_OVERCURRENT_FACTOR);
+  /* Bus window from the stored thresholds; 0 (the config default while D-2026-09-10-03 is open)
+   * leaves that limit disabled. */
+  FocController_setBusVoltageLimits(cfg->bus_undervoltage_threshold_v, cfg->bus_overvoltage_threshold_v);
 }
 
 void FocController_tick(void) {
@@ -1111,6 +1150,7 @@ void FocController_tick(void) {
 
   MSM_Mode mode = ModeStateMachine_getMode();
   if (mode != s_prev_mode) {
+    s_damping_coasting = 0U;   /* entering any mode: ModeStateMachine_setMode() has just (re)enabled the outputs */
     CurrentController_reset(&s_cc);
     PositionController_reset(&s_pc);
     s_prev_mode = mode;
@@ -1308,8 +1348,70 @@ void FocController_tick(void) {
    * MODE_CURRENT/the override modes don't go through PositionController's cascade at all. */
   uint8_t velocity_feedback_ready = (mode != MODE_POSITION && mode != MODE_VELOCITY)
       || s_pc.velocity_valid;
-  if (is_commutated_mode && (!encoder_ready || !bus_voltage_fresh || !velocity_feedback_ready)) {
+  if (is_commutated_mode || mode == MODE_CALIBRATION) {
+    /* Overcurrent: any phase above the trip for FOC_OVERCURRENT_TRIP_TICKS in a row. Skipped until the
+     * current offsets are valid this boot (before that the readings are meaningless, e.g. 75 A). */
+    if (s_overcurrent_trip_a > 0.f && MotorHAL_areCurrentOffsetsValid()) {
+      float ia = (fb.i_a < 0.f) ? -fb.i_a : fb.i_a;
+      float ib = (fb.i_b < 0.f) ? -fb.i_b : fb.i_b;
+      float ic = (fb.i_c < 0.f) ? -fb.i_c : fb.i_c;
+      float imax = (ia > ib) ? ia : ib;
+      imax = (imax > ic) ? imax : ic;
+      if (imax > s_overcurrent_trip_a) {
+        if (++s_overcurrent_ticks >= FOC_OVERCURRENT_TRIP_TICKS) {
+          s_overcurrent_ticks = 0U;
+          tripToIdle(ERROR_OVER_CURRENT);
+          return;
+        }
+      } else {
+        s_overcurrent_ticks = 0U;
+      }
+    }
+    /* Bus window (disabled limits are 0). */
+    if (bus_voltage_fresh && ((s_bus_uv_v > 0.f && fb.v_bus < s_bus_uv_v)
+                              || (s_bus_ov_v > 0.f && fb.v_bus > s_bus_ov_v))) {
+      if (++s_bus_trip_ticks >= FOC_BUS_TRIP_TICKS) {
+        s_bus_trip_ticks = 0U;
+        tripToIdle((s_bus_ov_v > 0.f && fb.v_bus > s_bus_ov_v) ? ERROR_OVER_VOLTAGE : ERROR_POWERSTAGE_ERROR);
+        return;
+      }
+    } else {
+      s_bus_trip_ticks = 0U;
+    }
+  }
+  /* Lost encoder or bus-voltage feedback in a commutated mode: COAST, do not drive. The previous
+   * response (50% duty on all phases with the bridge still switching) shorts the windings through
+   * the bridge, and a 100 ms encoder dropout at about 50 rad/s measured a 4 A phase current burst
+   * (worse at higher speed). Same mode transition as the watchdog; the host re-enters the mode. */
+  if (is_commutated_mode && (!encoder_ready || !bus_voltage_fresh)) {
+    /* Debounced: the bus-voltage freshness flag is not yet true for the first ticks after a mode
+     * entry (neutral duty covers that, the rotor is at rest then), and the encoder flag already
+     * includes its own staleness budget. */
+    if (!encoder_ready) {
+      if (++s_encoder_stale_ticks >= FOC_ENCODER_TRIP_TICKS) {
+        s_encoder_stale_ticks = 0U;
+        tripToIdle(ERROR_ENCODER_FAULT);
+        return;
+      }
+    } else {
+      s_encoder_stale_ticks = 0U;
+    }
+    if (!bus_voltage_fresh) {
+      if (++s_bus_stale_ticks >= FOC_BUS_STALE_TRIP_TICKS) {
+        s_bus_stale_ticks = 0U;
+        tripToIdle(ERROR_POWERSTAGE_ERROR);
+        return;
+      }
+    } else {
+      s_bus_stale_ticks = 0U;
+    }
     MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
+    return;
+  }
+  s_encoder_stale_ticks = 0U;
+  s_bus_stale_ticks = 0U;
+  if (is_commutated_mode && !velocity_feedback_ready) {
+    MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);   /* velocity estimate re-seeding after a mode entry: brief, neutral */
     return;
   }
 
@@ -1412,13 +1514,34 @@ void FocController_tick(void) {
       break;
     }
 
-    case MODE_DAMPING:
-      /* Zero duty on all three phases -- matches reference/BHL_Recoil/powerstage.c's
-       * PowerStage_setOutputPWM(0,0,0,...) (raw CCR=0, not the voltage-normalized 0.5 midpoint),
-       * translated directly since MotorHAL_setPhaseDuty()'s duty->CCR mapping is the same linear
-       * relationship (CCR = duty*(ARR+1)) as BHL's own CCR write. */
-      MotorHAL_setPhaseDuty(0.f, 0.f, 0.f);
+    case MODE_DAMPING: {
+      /* Zero duty on all three phases (all low-side FETs on = short-circuit brake), matching
+       * reference/BHL_Recoil/powerstage.c's PowerStage_setOutputPWM(0,0,0,...). CHANGED 2026-10-09
+       * (D-FW-2026-10-01-01): that brake current is proportional to speed (bench: 3.6 A at 25 rad/s,
+       * 6.0 to 6.7 A at 40 rad/s on this motor, about 0.165 A per rad/s, so tens of amps at the motor's
+       * no-load speed) and nothing limits it. Back-EMF stays below the bus up to about 230 rad/s at 22 V,
+       * so coasting (outputs off) is safe at speed. Now: coast while the rotor is faster than
+       * FOC_DAMPING_COAST_ABOVE_RAD_S or its speed is unknown, brake only below
+       * FOC_DAMPING_BRAKE_BELOW_RAD_S (hysteresis), which bounds the brake current to about 1.7 A. */
+      float w_rotor = fabsf(s_pc.velocity_measured) * s_pc.gear_ratio;
+      uint8_t speed_known = encoder_ready && s_pc.velocity_valid;
+      if (!speed_known || w_rotor > FOC_DAMPING_COAST_ABOVE_RAD_S) {
+        if (!s_damping_coasting) {
+          (void)MotorHAL_disablePWM();
+          s_damping_coasting = 1U;
+        }
+      } else if (w_rotor < FOC_DAMPING_BRAKE_BELOW_RAD_S) {
+        if (s_damping_coasting) {
+          MotorHAL_setPhaseDuty(0.f, 0.f, 0.f);
+          if (MotorHAL_enablePWM() == HAL_OK) {
+            s_damping_coasting = 0U;
+          }
+        } else {
+          MotorHAL_setPhaseDuty(0.f, 0.f, 0.f);
+        }
+      }
       break;
+    }
 
     case MODE_CALIBRATION:
       /* Owned by runCalibrationSequence() (main-loop context, via FocController_service()) --

@@ -71,6 +71,11 @@ UART_HandleTypeDef huart3;
 static MotorHAL_Feedback s_feedback;
 static uint32_t s_device_id_param;   /* mirrors ConfigStore's device_id, backs PARAM_DEVICE_ID */
 static uint32_t s_error_param;       /* mirrors CANDispatch + ModeStateMachine error flags */
+/* Read-only mirrors added 2026-10-09 (D-FW-2026-10-01-01) so a host can read the mode and the stored
+ * calibration back over SDO; refreshed in the main loop next to s_error_param. */
+static uint32_t s_mode_param;        /* PARAM_MODE */
+static uint32_t s_pole_pairs_param;  /* PARAM_MOTOR_POLE_PAIRS */
+static float s_flux_offset_param;    /* PARAM_ENCODER_FLUX_OFFSET (rad) */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -100,6 +105,9 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_POSITION_CONTROLLER_TORQUE_MEASURED,   0, 0 },
   { PARAM_POSITION_CONTROLLER_VELOCITY_MEASURED, 0, 0 },
   { PARAM_POSITION_CONTROLLER_POSITION_MEASURED, 0, 0 },
+  { PARAM_MODE,                            &s_mode_param,        0 },
+  { PARAM_MOTOR_POLE_PAIRS,                &s_pole_pairs_param,  0 },
+  { PARAM_ENCODER_FLUX_OFFSET,             &s_flux_offset_param, 0 },
 };
 
 /* USER CODE END PV */
@@ -281,6 +289,9 @@ int main(void)
      * (which errors are sticky, who can clear what) is part of Item 4 (safety/fault philosophy)
      * and not fully decided; this just ORs the two sources of truth this pass has. */
     s_error_param = CANDispatch_getErrorFlags() | ModeStateMachine_getError();
+    s_mode_param = (uint32_t)ModeStateMachine_getMode();
+    s_pole_pairs_param = MotorHAL_getPolePairs();
+    s_flux_offset_param = MotorHAL_getFluxOffsetRad();
 
     /* Bus-voltage / phase-current / encoder feedback snapshot for SDO polling (current-sense
      * stays SDO-poll-only, no proactive broadcast, matching D-2026-09-07-19). The Motor Controls
