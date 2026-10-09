@@ -92,6 +92,14 @@ typedef struct {
 
   /* internal state */
   float velocity_integrator;
+  /* Velocity estimate window (D-FW-2026-10-01-01): ring of the last POSITION_CONTROLLER_VELOCITY_WINDOW
+   * (position step, dt) pairs; velocity_measured = sum(step) / sum(dt). A single-sample finite
+   * difference of a 12-bit encoder over ~0.5 ms has 1-count quantisation plus timestamp jitter, which
+   * bench-measured as +/-9 rad/s of velocity noise at 36 rad/s and drove iq bursts of 2.5 A+. */
+  float vel_win_dpos[8];
+  float vel_win_dt[8];
+  uint8_t vel_win_n;
+  uint8_t vel_win_idx;
   int32_t n_rotations;
   float prev_mech_angle_rad;     /* [0, 2*pi), for unwrap edge detection */
   uint8_t initialized;           /* guards the first-sample unwrap edge case */

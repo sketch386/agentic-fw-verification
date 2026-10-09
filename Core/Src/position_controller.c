@@ -49,6 +49,7 @@
 #define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
 #define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
 #define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
+#define POSITION_CONTROLLER_VELOCITY_WINDOW             4U       /* samples; must match the array size in position_controller.h */
 
 void PositionController_init(PositionController *pc) {
   pc->gear_ratio = POSITION_CONTROLLER_GEAR_RATIO_DEFAULT;
@@ -77,6 +78,12 @@ void PositionController_init(PositionController *pc) {
   pc->position_setpoint = 0.f;
 
   pc->velocity_integrator = 0.f;
+  pc->vel_win_n = 0U;
+  pc->vel_win_idx = 0U;
+  for (uint8_t i = 0U; i < POSITION_CONTROLLER_VELOCITY_WINDOW; i++) {
+    pc->vel_win_dpos[i] = 0.f;
+    pc->vel_win_dt[i] = 0.f;
+  }
   pc->n_rotations = 0;
   pc->prev_mech_angle_rad = 0.f;
   pc->initialized = 0U;
@@ -142,10 +149,25 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
    * immediately as though it were current. velocity_valid now tracks exactly that: true only right
    * after a REAL finite-difference computation, false on every dt_s<=1e-6f call. */
   if (dt_s > 1e-6f) {
-    pc->velocity_measured = (new_position_measured - pc->position_measured) / dt_s;
+    /* Windowed estimate: total position change over total elapsed time across the last
+     * POSITION_CONTROLLER_VELOCITY_WINDOW samples (fewer right after a reseed). */
+    pc->vel_win_dpos[pc->vel_win_idx] = new_position_measured - pc->position_measured;
+    pc->vel_win_dt[pc->vel_win_idx] = dt_s;
+    pc->vel_win_idx = (uint8_t)((pc->vel_win_idx + 1U) % POSITION_CONTROLLER_VELOCITY_WINDOW);
+    if (pc->vel_win_n < POSITION_CONTROLLER_VELOCITY_WINDOW) {
+      pc->vel_win_n++;
+    }
+    float sum_dpos = 0.f, sum_dt = 0.f;
+    for (uint8_t i = 0U; i < pc->vel_win_n; i++) {
+      sum_dpos += pc->vel_win_dpos[i];
+      sum_dt += pc->vel_win_dt[i];
+    }
+    pc->velocity_measured = sum_dpos / sum_dt;
     pc->velocity_valid = 1U;
   } else {
     pc->velocity_valid = 0U;
+    pc->vel_win_n = 0U;   /* a reseed/gap breaks adjacency: restart the window */
+    pc->vel_win_idx = 0U;
   }
   pc->position_measured = new_position_measured;
   /* See position_controller.h's doc comment on position_measured_reported: kept in sync here so
