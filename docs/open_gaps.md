@@ -54,6 +54,7 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 Open, needs Owner: (1) UV/OV threshold voltages for the 6S1P pack (19.2 V min / 25.2 V max, D-2026-09-07-08; divider characterized, D-2026-09-07-21);
 (2) response when crossed (hard PWM disable / MODE_DAMPING ramp / flag-only). BHL defines the parameters but never wires the logic (D-2026-09-10-03). Sub-decisions 1 and 3 closed (D-2026-09-10-01/-02).
 2026-09-28 Owner ruling (D-FW-2026-09-28-02): OV trip between 25.2 V pack max and 26 V D20 standoff; divider/ADC accuracy matters. Bench item HW-002.
+- D-KB-2026-10-02-02 DECIDED in library (thresholds + response) -> lib:decisions/2026-10.md; fw mechanism (D-FW-2026-10-01-01) still at 0, implement. Cross-ref D-KB-2026-10-09-01.
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## NEW (2026-09-10): Embedded Firmware Engineer integration pass -- CAN dispatch/current-sense drafts, PWM output stage, AS5600L encoder driver, mode state machine, bus-voltage path, and persistent config storage all now in Core/Src, Core/Inc, compiling cleanly

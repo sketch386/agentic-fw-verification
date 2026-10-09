@@ -84,3 +84,9 @@ stale versus the library's own copy. New decision IDs in this repo use `D-FW-YYY
   2026-09-10) — see its own README.md status line, updated 2026-09-11.
 
 - Records layout (2026-09-26, HumanoidSkillLibrary `02_standards/context_budget.md`): decisions live in `docs/decisions/YYYY-MM.md`, looked up by ID via `docs/decisions_index.md`; add new entries to the current month file plus an index row. `docs/open_gaps.md` and `docs/software_issues.md` hold open items only; closed ones are in the `*_archive.md` files, with `docs/software_issues_index.md` and `docs/hardware_validation_issues_index.md` as indexes. Read by ID, never whole files. Records-only work (cross-ref logs, triage/condense/archive moves, catch-ups, corrections to those) goes in one D-FW entry per session, not one per step (library `context_budget.md` S6 item 6, `HumanoidSkillLibrary/04_projects/Custom_Motor_Controller/decisions/2026-09.md` D-KB-2026-09-29-01).
+
+## Library sync (Owner, 2026-10-09, library D-KB-2026-10-09-02)
+Library root: `<LIBRARY_ROOT>`.
+- Session start: read `04_projects/Custom_Motor_Controller/STATE.md` there (under 2 KB). Library decisions it lists (e.g. D-KB-2026-10-02-02 OV/UV) are binding inputs; look them up by ID in that project's `decisions_index.md`.
+- One decision = one `D-FW-` ID + one row in `docs/decisions_index.md`. Do not grow a bring-up log inside one entry.
+- Session end: for each item the library needs (hardware/assembly/netlist facts, KGR evidence, non-firmware Owner decisions, status changes), append one line to `04_projects/Custom_Motor_Controller/fw_inbox.md` in the library, format in that file. Never edit other library files.
