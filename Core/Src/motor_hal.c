@@ -217,7 +217,22 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
   /* No AS5600_update() call here -- see motor_hal.h's *** ISR-SAFETY EDIT *** doc comment on this
    * function. theta_e uses whatever raw angle MotorHAL_pollEncoder() last captured (zero-order
    * hold between polls). */
-  float theta_m = AS5600_getAngleRad(&s_encoder);
+  /* D-FW-2026-10-01-01 (encoder rate): the sample is only ~0.5-1 ms apart and the rotor keeps
+   * moving between polls, so project the angle forward by (age of the sample) x (slope of the last
+   * two adjacent good samples). Bounded: the projection age is capped at 2x the sample spacing the
+   * slope was measured over, and there is no projection when the previous sample was missing or
+   * the gap was implausible (delta_cycles == 0, set by as5600.c). The slope is quantised to
+   * 1 count/gap, so the projection error is at most about 1 count (0.0015 rad mechanical). */
+  float counts = (float)s_encoder.raw_angle;
+  uint32_t gap_cycles = s_encoder.delta_cycles;
+  if (gap_cycles != 0U) {
+    uint32_t age_cycles = DWT->CYCCNT - s_encoder.raw_angle_tick_cycles;
+    if (age_cycles > 2U * gap_cycles) {
+      age_cycles = 2U * gap_cycles;
+    }
+    counts += (float)s_encoder.delta_counts * ((float)age_cycles / (float)gap_cycles);
+  }
+  float theta_m = (counts / 4096.f) * MOTOR_HAL_TWO_PI;
   out->theta_e = wrapTo2Pi((float)s_pole_pairs * theta_m - s_flux_offset_rad);
 }
 

@@ -93,6 +93,17 @@ typedef struct {
    * them to this struct together, inside one short PRIMASK critical section -- see AS5600_update()'s
    * own doc comment below. Use MotorHAL_getEncoderSnapshot() (motor_hal.h) for a coherent read of
    * all of angle/health/timestamp together from the caller's side too. */
+  /* Rate data for short angle extrapolation (motor_hal.c theta_e): signed wrapped raw-count step
+   * and DWT cycle gap between the last two consecutive good RAW_ANGLE samples. delta_cycles == 0
+   * means "no valid previous sample" (first sample, or the previous poll failed) -> consumers must
+   * not extrapolate. Committed together with raw_angle inside the same critical section. */
+  int16_t  delta_counts;
+  uint32_t delta_cycles;
+  /* Driver-internal bookkeeping (main loop only): polls until the next STATUS read, consecutive
+   * RAW_ANGLE failures, and the DWT stamp of the last bus-recovery attempt. */
+  uint8_t  status_countdown;
+  uint8_t  fail_count;
+  uint32_t last_recovery_cycles;
 } AS5600_HandleTypeDef;
 
 /* *** FIX (2026-09-11, code-review finding, "s_encoder not volatile", see docs/decisions.md) ***:
@@ -141,6 +152,14 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
  * early-return path is unchanged (only dev->fault is set; angle/timestamp/status are left at
  * whatever they were, matching this function's existing contract above). */
 HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev);
+
+/* I2C bus recovery (D-FW-2026-10-01-01 finding: after an MCU reset/flash mid-transfer the AS5600
+ * can hold SDA low and every transaction then fails until power cycle). De-initialises I2C1,
+ * clocks SCL up to 9 times as a GPIO until SDA releases, issues a STOP, and re-initialises the
+ * peripheral. Main loop only (blocking ~100-200 us). Returns HAL_OK if SDA was released and the
+ * peripheral re-initialised. AS5600_init() and AS5600_update() call this automatically (see
+ * as5600.c for the trigger policy); it is exposed for tests. */
+HAL_StatusTypeDef AS5600_recoverBus(volatile AS5600_HandleTypeDef *dev);
 
 /* Mechanical angle in radians, [0, 2*pi), derived from the last AS5600_update() raw_angle. Does
  * NOT apply any pole-pair scaling or flux-angle offset -- that conversion to an electrical

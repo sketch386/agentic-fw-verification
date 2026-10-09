@@ -40,12 +40,12 @@
 #define ADC_OPAMP_CURRENT_COEFFICIENT \
   (ADC_READING_COEFFICIENT / (CURRENT_SENSE_PGA_GAIN * CURRENT_SENSE_SLOPE_V_PER_A))
 
-/* Sign convention (does raw-minus-offset need a leading minus, as in BHL's
- * `-(adc_reading_raw - adc_reading_offset) * COEFFICIENT`, or not?) depends on this board's
- * shunt orientation and OPAMP input polarity, which was not re-derived from first principles in
- * today's design walkthrough -- NOT ASSUMED here. Flip CURRENT_SENSE_SIGN to -1.f if bench
- * testing shows positive commanded torque reads as negative measured current, or vice versa. */
-#define CURRENT_SENSE_SIGN                1.f
+/* Sign convention: raw-minus-offset needs a leading minus on this board. Bench-verified on
+ * board 2 (D-FW-2026-10-01-01, stage 4): with +1 a positive q-axis current command read back as
+ * negative and the current loop ran away; with -1 closed-loop torque and velocity control track
+ * (iq error within a few percent, see the decision entry). Revisit if the shunt/OPAMP polarity
+ * changes in a hardware revision. */
+#define CURRENT_SENSE_SIGN                -1.f
 
 void CurrentSense_init(CurrentSense *cs, ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2) {
   cs->hadc1 = hadc1;

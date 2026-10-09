@@ -9,6 +9,21 @@
 #define AS5600_I2C_TIMEOUT_MS   10U
 #define AS5600_TWO_PI           6.28318530717958647692f
 
+/* STATUS (magnet-detect) is read only every Nth poll; the RAW_ANGLE read alone is ~half the
+ * transaction time, which roughly doubles the achievable angle update rate (D-FW-2026-10-01-01:
+ * ~1.1 kHz with both reads was too slow for >45 rad/s closed-loop). A RAW_ANGLE failure forces a
+ * STATUS read on the next successful poll, so a fault is never cleared without re-reading MD. */
+#define AS5600_STATUS_EVERY_N_POLLS   8U
+/* Bus recovery: after this many consecutive failed polls, and at most once per
+ * AS5600_RECOVERY_MIN_INTERVAL_MS, run AS5600_recoverBus(). */
+#define AS5600_RECOVERY_FAIL_THRESHOLD    3U
+#define AS5600_RECOVERY_MIN_INTERVAL_MS   100U
+#define AS5600_RECOVERY_CLOCKS            9U
+#define AS5600_SCL_PORT   GPIOB
+#define AS5600_SCL_PIN    GPIO_PIN_8
+#define AS5600_SDA_PORT   GPIOB
+#define AS5600_SDA_PIN    GPIO_PIN_7
+
 /* *** NEW (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: DWT
  * cycle-counter timebase, replacing HAL_GetTick() (1ms) for raw_angle_tick_cycles -- see that
  * field's doc comment in as5600.h for why. DWT (Data Watchpoint and Trace) is a standard Cortex-M4
@@ -47,6 +62,63 @@ static void startDwtCycleCounter(void) {
   s_dwt_started = 1U;
 }
 
+static void delayCycles(uint32_t cycles) {
+  uint32_t start = DWT->CYCCNT;
+  while ((uint32_t)(DWT->CYCCNT - start) < cycles) {
+  }
+}
+
+HAL_StatusTypeDef AS5600_recoverBus(volatile AS5600_HandleTypeDef *dev) {
+  I2C_HandleTypeDef *hi2c = dev->hi2c;
+  const uint32_t half_period = SystemCoreClock / 200000U;   /* 5 us -> ~100 kHz bit-bang */
+
+  HAL_I2C_DeInit(hi2c);
+
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  GPIO_InitTypeDef gpio = {0};
+  gpio.Pin = AS5600_SCL_PIN | AS5600_SDA_PIN;
+  gpio.Mode = GPIO_MODE_OUTPUT_OD;
+  gpio.Pull = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(AS5600_SCL_PORT, &gpio);
+  HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
+  delayCycles(half_period);
+
+  /* Clock SCL until the slave releases SDA (a slave stuck mid-byte finishes it and lets go). */
+  for (uint32_t i = 0U; i < AS5600_RECOVERY_CLOCKS &&
+                        HAL_GPIO_ReadPin(AS5600_SDA_PORT, AS5600_SDA_PIN) == GPIO_PIN_RESET; i++) {
+    HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_RESET);
+    delayCycles(half_period);
+    HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
+    delayCycles(half_period);
+  }
+
+  /* STOP condition: SDA low -> high while SCL high. */
+  HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_RESET);
+  delayCycles(half_period);
+  HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_RESET);
+  delayCycles(half_period);
+  HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
+  delayCycles(half_period);
+  HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
+  delayCycles(half_period);
+
+  uint8_t released = (HAL_GPIO_ReadPin(AS5600_SDA_PORT, AS5600_SDA_PIN) == GPIO_PIN_SET) ? 1U : 0U;
+
+  /* Hand the pins back to the peripheral: HAL_I2C_Init() -> HAL_I2C_MspInit() reconfigures them as
+   * I2C1 AF, and the filters are re-applied as MX_I2C1_Init() does (DeInit cleared them). */
+  HAL_GPIO_DeInit(AS5600_SCL_PORT, AS5600_SCL_PIN | AS5600_SDA_PIN);
+  if (HAL_I2C_Init(hi2c) != HAL_OK) {
+    return HAL_ERROR;
+  }
+  (void)HAL_I2CEx_ConfigAnalogFilter(hi2c, I2C_ANALOGFILTER_ENABLE);
+  (void)HAL_I2CEx_ConfigDigitalFilter(hi2c, 0U);
+
+  dev->last_recovery_cycles = DWT->CYCCNT;
+  return released ? HAL_OK : HAL_ERROR;
+}
+
 HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleTypeDef *hi2c) {
   startDwtCycleCounter();
 
@@ -55,10 +127,20 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
   dev->status = 0;
   dev->fault = 1;   /* fault until the first successful AS5600_update() */
   dev->raw_angle_tick_cycles = 0;
+  dev->delta_counts = 0;
+  dev->delta_cycles = 0U;
+  dev->status_countdown = 0U;   /* first successful poll reads STATUS */
+  dev->fail_count = 0U;
+  dev->last_recovery_cycles = 0U;
 
   /* Quick address-only transaction -- confirms the device ACKs on the bus before relying on it.
-   * Not a substitute for AS5600_update()'s magnet-detected (MD) check. */
-  return HAL_I2C_IsDeviceReady(hi2c, AS5600_I2C_ADDR, 2, AS5600_I2C_TIMEOUT_MS);
+   * Not a substitute for AS5600_update()'s magnet-detected (MD) check. If it fails (e.g. the
+   * encoder is holding SDA low after a reset mid-transfer), try one bus recovery and retry. */
+  HAL_StatusTypeDef st = HAL_I2C_IsDeviceReady(hi2c, AS5600_I2C_ADDR, 2, AS5600_I2C_TIMEOUT_MS);
+  if (st != HAL_OK && AS5600_recoverBus(dev) == HAL_OK) {
+    st = HAL_I2C_IsDeviceReady(hi2c, AS5600_I2C_ADDR, 2, AS5600_I2C_TIMEOUT_MS);
+  }
+  return st;
 }
 
 HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
@@ -69,45 +151,77 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
                              I2C_MEMADD_SIZE_8BIT, buf, 2, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {
     dev->fault = 1;
+    dev->delta_cycles = 0U;      /* the previous sample is no longer adjacent: no extrapolation */
+    dev->status_countdown = 0U;  /* re-read STATUS on the next good poll */
+    if (dev->fail_count < 255U) {
+      dev->fail_count++;
+    }
+    if (dev->fail_count >= AS5600_RECOVERY_FAIL_THRESHOLD &&
+        (uint32_t)(DWT->CYCCNT - dev->last_recovery_cycles) >=
+            (SystemCoreClock / 1000U) * AS5600_RECOVERY_MIN_INTERVAL_MS) {
+      (void)AS5600_recoverBus(dev);
+    }
     return status;
   }
+  uint8_t had_prev = (dev->fail_count == 0U && dev->raw_angle_tick_cycles != 0U) ? 1U : 0U;
+  dev->fail_count = 0U;
   uint16_t raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;
-  /* *** FIX (2026-09-11, code-review finding; see docs/decisions.md) ***: captured immediately
-   * after the RAW_ANGLE read succeeds, not left to the caller to stamp after this whole function
-   * returns -- the STATUS read below adds ~400-500us before that would happen, during which the
-   * angle is already fresh but a return-time-only timestamp would still read stale. Now stored in
-   * a local, not written to `dev` yet -- see the atomic-commit block at the end of this function
-   * (independent verification finding SW-004). Raw cycle count, not a pre-divided time unit -- see
-   * this file's SW-017 fix comment above DWT init. */
+  /* Captured immediately after the RAW_ANGLE read succeeds (not after the STATUS read) and
+   * committed together with the rest of the sample below (SW-004). Raw cycle count, not a
+   * pre-divided time unit (SW-017). */
   uint32_t raw_angle_tick_cycles = DWT->CYCCNT;
 
-  /* See this function's doc comment in as5600.h for the HAL_OK return contract this depends on --
-   * a STATUS-read failure below does NOT make this function return non-HAL_OK (angle already
-   * fresh from the RAW_ANGLE read above); only fault goes stale this call, and status keeps its
-   * previous value (kept local below, not read back from `dev` under a race -- see the commit
-   * block). */
-  uint8_t status_byte = dev->status;
-  uint8_t fault;
-  status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_STATUS,
-                             I2C_MEMADD_SIZE_8BIT, buf, 1, AS5600_I2C_TIMEOUT_MS);
-  if (status != HAL_OK) {
-    fault = 1U;
-  } else {
-    status_byte = buf[0];
-    fault = (status_byte & AS5600_STATUS_MD_BIT) ? 0U : 1U;
+  /* Rate data: wrapped signed step and cycle gap to the previous adjacent good sample. Ignored
+   * (delta_cycles = 0) if the gap is implausibly long, so a stalled main loop never produces an
+   * extrapolation slope from stale data. */
+  int16_t delta_counts = 0;
+  uint32_t delta_cycles = 0U;
+  if (had_prev) {
+    int32_t d = (int32_t)raw_angle - (int32_t)dev->raw_angle;
+    if (d > 2047) {
+      d -= 4096;
+    } else if (d < -2048) {
+      d += 4096;
+    }
+    uint32_t gap = raw_angle_tick_cycles - dev->raw_angle_tick_cycles;
+    if (gap != 0U && gap <= (SystemCoreClock / 1000U) * 3U) {
+      delta_counts = (int16_t)d;
+      delta_cycles = gap;
+    }
   }
 
-  /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***:
-   * commit the whole sample (angle, timestamp, status, fault) together, inside one short PRIMASK
-   * critical section -- see as5600.h's struct-level doc comment for the coherence problem this
-   * closes. Bounded: 4 plain register/RAM writes, no I2C or loop inside the section. */
+  /* STATUS (magnet detect) only every AS5600_STATUS_EVERY_N_POLLS-th poll, or immediately while a
+   * fault is set. See the define's comment. A failed STATUS read does NOT make this function return
+   * non-HAL_OK (angle already fresh); only fault goes stale (see as5600.h contract). */
+  uint8_t status_byte = dev->status;
+  uint8_t fault = dev->fault;
+  uint8_t countdown = dev->status_countdown;
+  if (countdown == 0U || fault) {
+    status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_STATUS,
+                               I2C_MEMADD_SIZE_8BIT, buf, 1, AS5600_I2C_TIMEOUT_MS);
+    if (status != HAL_OK) {
+      fault = 1U;
+      countdown = 0U;
+    } else {
+      status_byte = buf[0];
+      fault = (status_byte & AS5600_STATUS_MD_BIT) ? 0U : 1U;
+      countdown = fault ? 0U : (uint8_t)(AS5600_STATUS_EVERY_N_POLLS - 1U);
+    }
+  } else {
+    countdown--;
+  }
+
+  /* Commit the whole sample together inside one short PRIMASK critical section (SW-004). */
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
   dev->raw_angle = raw_angle;
   dev->raw_angle_tick_cycles = raw_angle_tick_cycles;
+  dev->delta_counts = delta_counts;
+  dev->delta_cycles = delta_cycles;
   dev->status = status_byte;
   dev->fault = fault;
   __set_PRIMASK(primask);
+  dev->status_countdown = countdown;
 
   return HAL_OK;
 }
