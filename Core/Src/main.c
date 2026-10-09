@@ -867,7 +867,13 @@ static void MX_TIM1_Init(void)
    * hardware without an oscilloscope check across each half-bridge's GHS/GLS nodes first.
    * BreakState is deliberately left at TIM_BREAK_DISABLE -- a separate, still-open fault-philosophy
    * question (whether an external break/fault input should hard-disable PWM), not touched here. */
-  sBreakDeadTimeConfig.DeadTime = 32;
+  /* *** CHANGED (2026-10-09, D-FW-2026-10-01-01) ***: DeadTime = 0x90 = 1 us (DTG[7:6]=10: (64+16)*2*tDTS,
+   * tDTS = 6.25 ns). The 200 ns value above shoot-through-collapsed the 22 V bus on bench board 2 (the
+   * STDRIVE101TR in INH/INL mode adds no dead time of its own, and the 33 ohm gate resistors plus the
+   * STL180N6F7 gate charge are slower than 200 ns); 1 us ran every closed-loop, calibration, soak and fault
+   * test since (bus draw about 100 mA unloaded) and also fixed the calibration quality metric (0.08 -> 0.79).
+   * Values between 200 ns and 1 us are untested. Still not scope-verified at the gate nodes. */
+  sBreakDeadTimeConfig.DeadTime = 0x90;
   sBreakDeadTimeConfig.BreakState = TIM_BREAK_DISABLE;
   sBreakDeadTimeConfig.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
   sBreakDeadTimeConfig.BreakFilter = 0;
