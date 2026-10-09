@@ -4,8 +4,8 @@ Built 2026-09-26. One line per issue; read only the entry you need.
 
 | ID | Severity | Status | Title | File |
 |---|---|---|---|---|
-| SW-005 | Medium | Fixed (software); DWT behavior under the | Encoder timestamp resolution | software_issues.md |
-| SW-008 | High (if it  | Deferred. | Blocking-fault precedence | software_issues.md |
+| SW-005 | Medium | Fixed and verified on board 2 (HW-007 pass, 2026-10-09) | Encoder timestamp resolution | software_issues.md |
+| SW-008 | High (if it  | Deferred; clear-on-re-entry done (D-FW-2026-10-09-18), blocking semantics still the Owner's | Blocking-fault precedence | software_issues.md |
 | SW-012 | Medium | Fixed (partial) — see `docs/hardware_val | Calibration-result quality | software_issues.md |
 | SW-014 | Low (residua | Fixed (collision, prior commit); residua | Error-state concurrency | software_issues.md |
 | SW-020 | Medium / **C | FIXED (reverses SW-007's earlier disposi | calibration_valid left true in RAM after a failed persistence (finding E, supersedes SW-00 | software_issues.md |
@@ -13,7 +13,7 @@ Built 2026-09-26. One line per issue; read only the entry you need.
 | SW-027 | High / **Con | FIXED (revises SW-020 — see the note add | Calibration rollback restores the flag but not the underlying persisted state (finding 5,  | software_issues.md |
 | SW-030 | Medium / **C | FIXED (diagnostic distinction only — see | ADC regular-group recovery failure indistinguishable from an ordinary timeout (finding 8) | software_issues.md |
 | SW-035 | High / **Con | FIXED (velocity/integrator corruption) — | Encoder recovery still computed elapsed time across an arbitrarily long dropout | software_issues.md |
-| SW-036 | Medium / **C | PARTIALLY FIXED — the retained/exposed d | ADC recovery failure distinguished internally but never retained/exposed | software_issues.md |
+| SW-036 | Medium / **C | PARTIALLY FIXED; escalation path tested (HW-016, 2026-10-09) | ADC recovery failure distinguished internally but never retained/exposed | software_issues.md |
 | SW-041 | Medium / **C | FIXED (observability only — see Owner de | ADC recovery-failure history was overwritten by the next start failure | software_issues.md |
 | SW-001 | High | Fixed. | Per-boot current-offset readiness | software_issues_archive.md |
 | SW-002 | High | Fixed. | Continuous encoder fault response | software_issues_archive.md |

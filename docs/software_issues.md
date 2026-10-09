@@ -45,6 +45,7 @@ history rather than duplicating entries in future passes.
   project's actual debug-connection configuration (SWD/JTAG can affect DEMCR in some debuggers) —
   logged as a residual check in `docs/hardware_validation_issues.md`.
 - **Status:** Fixed (software); DWT behavior under the real debug probe not bench-verified.
+- **Status update 2026-10-09:** HW-007 passed on board 2: the DWT timestamps ran through about 11 counter wraps (305 s soak) under the SWD debug session without a timestamp or freshness fault. Closed.
 
 ---
 
@@ -84,6 +85,7 @@ history rather than duplicating entries in future passes.
   design, ready to implement once authorized).
 - **Verification:** n/a (no behavior change).
 - **Status:** Deferred.
+- **Status update 2026-10-09 (partly addressed, D-FW-2026-10-09-18):** latched error bits are now cleared when the host successfully re-enters a closed-loop mode (previously nothing cleared them after boot), and the new protections (D-FW-2026-10-09-11 to -13) disable the outputs and force MODE_IDLE through the mode state machine. Which error bits should BLOCK a mode entry beyond the existing readiness gate remains an Owner decision (deferred).
 
 ---
 
@@ -444,6 +446,7 @@ current source and, where relevant, the exact STM32G4 HAL implementation
 
 - **Status:** PARTIALLY FIXED — the retained/exposed diagnostic state is implemented; the recovery
   POLICY question is explicitly left open, see Owner decision below
+- **Status update 2026-10-09:** HW-016 escalation path tested (stale bus reading -> ERROR_POWERSTAGE_ERROR in 10 ms, D-FW-2026-10-09-11). Whether a persistent genuine ADC failure should latch or trigger a full ADC re-init stays an Owner question; no ADC fault was injected.
 - **Severity:** Medium / **Confidence:** 99%
 - **Files/lines:** `Core/Inc/bus_voltage.h`/`Core/Src/bus_voltage.c`
   (`BusVoltage_getLastResult()`, new; `s_last_result`, new).

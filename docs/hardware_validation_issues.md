@@ -39,6 +39,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   placeholder, well under all experimental estimates) — risk is capability limitation, not a
   safety hazard, as long as the placeholder is never replaced with an unvalidated higher number.
 - **Status:** Not tested.
+- **Status 2026-10-09: Not tested (KGR-20260830-01 open).** No rating yet. No-load evidence only (steady phase current <= 2.6 A; transients 4.9 to 5.9 A; Owner accepted the no-load risk, library D-KB-2026-10-09-03); placeholders 5 A / 0.4 Nm / 7.5 A trip stay. See D-FW-2026-10-09-12.
 
 ---
 
@@ -68,6 +69,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Risk if left unresolved:** no automatic protection against over/undervoltage bus conditions —
   a known, already-tracked open item (D-2026-09-10-03), unchanged by this pass.
 - **Status:** Not tested (blocked on the Owner decision, not on equipment).
+- **Status 2026-10-09: Partly tested: trip mechanism works, thresholds not set.** Mechanism tested with RAM limits (OV 20 V and UV 25 V on the 22.3 V bus tripped in 7 ms, D-FW-2026-10-09-14). The decided policy (library D-KB-2026-10-02-02: OV 25.6/25.4 V regen cut, UV 21.0 warn / 20.0 latched fault, per-board bus calibration) is not implemented yet; the Owner must supply a DMM reading or step the supply.
 
 ---
 
@@ -101,6 +103,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   persist a noisy flux_offset — the two structural checks added this pass catch only the extreme
   (exactly-degenerate or fully-stuck) cases.
 - **Status:** Not tested.
+- **Status 2026-10-09: Partly tested: good vs degraded data, no threshold yet.** Good calibration: resultant 0.787 to 0.794 and excursion 357.5 deg (about 9 runs). Degraded by shoot-through (200 ns dead time): resultant 0.08 to 0.09. A threshold between the two would separate them; the loose-magnet / marginal air-gap case was not tried, so no pass/fail gate was added (D-FW-2026-10-09-01, -19).
 
 > **UPDATED (second pass, finding G, see docs/software_issues.md):** re-examined; confirmed no
 > further no-threshold-invented structural improvement exists beyond what SW-012 already added.
@@ -138,6 +141,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Risk if left unresolved:** unknown until first bench power-up; not a firmware defect, a
   hardware-integration unknown already flagged in the source.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-09).** FOC_PHASE_ORDER +1 and the AS5600 DIR strap are correct: positive velocity commands rotate the encoder count positively, negative commands negatively, loop stable in both directions and in position mode (D-FW-2026-10-09-02, -19).
 
 ---
 
@@ -162,6 +166,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Risk if left unresolved:** shoot-through (if dead-time too short) or excessive
   distortion/inefficiency (if too long) — not yet observable without hardware.
 - **Status:** Not tested.
+- **Status 2026-10-09: Not tested (scope on the gate nodes outstanding).** Dead time decided 1 us from bus-current evidence (200 ns shoots through, D-FW-2026-10-09-01). Gate-node timing (GHS/GLS) was never scoped; BreakState fault-philosophy question still the Owner's. Needed before a loaded power-up.
 
 ---
 
@@ -184,6 +189,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Risk if left unresolved:** unchanged from this project's existing tracked risk assessment
   ("very likely fine") — not newly introduced or elevated by this pass.
 - **Status:** Not tested (pre-existing tracked item, restated here per this log's schema).
+- **Status 2026-10-09: Pass, board 2 (Owner captures 2026-10-08; all runs at 20 kHz).** PC13 (TIM1_CH1N) switching measured clean on board 2 (library STATE); every motor run in 2026-10-09 used it at 20 kHz without fault.
 
 ---
 
@@ -215,6 +221,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   not a new failure mode) — `PositionController_update()`'s existing `dt_s > 1e-6f` guard already
   tolerates a stuck/zero dt gracefully.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-09).** DWT cycle counter used for every timestamp under the ST-LINK/OpenOCD/CubeProgrammer SWD session; a 305 s soak covers about 11 counter wraps (26.8 s each) with no timestamp or freshness fault.
 
 > **UPDATED (second pass, findings B/C, see docs/software_issues.md SW-017/SW-018):** the field
 > this entry references was renamed `raw_angle_tick_us` -> `raw_angle_tick_cycles` and no longer
@@ -261,6 +268,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   confirmation before trusting it in a closed-loop current mode.
 - **Related software issue:** SW-016.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-09).** Bus-voltage service and the injected current-sense ADCs run together: 61,100 bus samples over the 305 s soak with 0 outliers; current readings clean.
 
 ---
 
@@ -292,6 +300,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   operation — a false trip, not a safety hazard, but a functional regression worth tuning away.
 - **Related software issue:** SW-018.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-09).** The 10 ms sample-age budget with 2 kHz polling: no spurious stale-encoder trips in the 305 s soak, the 105,600-frame fuzz or any regression run (D-FW-2026-10-09-05, -11).
 
 ---
 
@@ -324,6 +333,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   checks) could still be accepted and used.
 - **Related software issue:** SW-021.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-05..09).** Current-offset noise 2 to 3 counts, repeatable, no drift after warm-up (test 4 in D-FW-2026-10-01-01); offsets are RAM-only and must be re-measured each boot.
 
 ---
 
@@ -356,6 +366,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   not a safety one.
 - **Related software issue:** SW-022.
 - **Status:** Not tested.
+- **Status 2026-10-09: Not tested (needs real burst traffic).** The 105,600-frame fuzz called the dispatcher directly, not through the FDCAN RX FIFO; the only real bus traffic was the 4 frames/s two-board loop.
 
 ---
 
@@ -390,6 +401,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   review) — this is a confirmation step, not a known-open defect.
 - **Related software issue:** SW-024.
 - **Status:** Not tested.
+- **Status 2026-10-09: Partly tested.** CAN FLASH store/load round trip and the refusal while energized pass (D-FW-2026-10-09-19) with synthetic frames; not under real FDCAN ISR load.
 
 ---
 
@@ -423,6 +435,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   v_bus reading), not an unsafe direction either way.
 - **Related software issue:** SW-033 (supersedes SW-026 for this specific item).
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass with a finding, board 2 (2026-10-09).** No spurious stale-bus trips in the soak or fuzz. Finding: the freshness flag is not yet true for the first ticks after a mode entry, so the stale-bus trip is debounced 10 ms (D-FW-2026-10-09-11).
 
 ---
 
@@ -457,6 +470,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   first bench pass rather than assuming the existing gains are still appropriate.
 - **Related software issue:** SW-028.
 - **Status:** Not tested.
+- **Status 2026-10-09: Done, board 2 (2026-10-09).** Loops retuned from the identified rotor inertia (6.1e-5 kg m^2): velocity PI 0.006 / 0.03, position kp 10; step responses measured (D-FW-2026-10-09-04, -08).
 
 ---
 
@@ -495,6 +509,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   only affects position/velocity TELEMETRY accuracy after an unusually long dropout, not safety.
 - **Related software issue:** SW-029.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass, board 2 (2026-10-09), behaviour changed.** SCL held low 30 ms, 100 ms and 300 ms during runs at 25 to 50 rad/s: the firmware now coasts and trips to IDLE with ERROR_ENCODER_FAULT, the encoder recovers by itself, and the host re-enters the mode (a rotor still spinning is caught without a current spike). A long dropout therefore cannot resume silently (D-FW-2026-10-09-06, -11, -19).
 
 ---
 
@@ -528,6 +543,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   gracefully (loses bus-voltage-dependent commutated output, does not misbehave).
 - **Related software issue:** SW-030.
 - **Status:** Not tested.
+- **Status 2026-10-09: Pass for the escalation path, board 2 (2026-10-09).** A bus-voltage reading that stops refreshing coasts and trips with ERROR_POWERSTAGE_ERROR after 10 ms (tested by not servicing it). A genuine ADC fault was not injected and a full ADC re-init was not attempted (D-FW-2026-10-09-11).
 
 ## HW-017 — nBOOT_SEL first-flash option-byte programming (STM32G431CBU6)
 
@@ -562,3 +578,4 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   booted standalone after a power cycle. Observed by this session, no Owner statement for board 2;
   Status below is unchanged until the Owner rules on it.
 - **Status:** Pass, board 1 (Owner 2026-09-28); required per board, option bytes are per chip.
+- **Status 2026-10-09: Pass, boards 1 and 2 (board 2 option bytes re-read 2026-10-09).** Board 2: nSWBOOT0=0, nBOOT0=1, nBOOT1=1, RDP level 0, read with STM32_Programmer_CLI -ob displ (read-only). PB8 root cause remains open in the library.

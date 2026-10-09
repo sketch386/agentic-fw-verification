@@ -1384,3 +1384,113 @@ Reformatted 2026-09-28 to the short cross-ref format (context_budget.md S4 item 
 ## Resolved 2026-10-01 (Owner confirmation, see decisions/2026-10.md D-FW-2026-10-01-01)
 - U1 pin 4 ("S1") -- sub-item of "UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item": Owner confirmed 2026-10-01 that U1 pin 4 ("S1") is the path for the 120 ohm CAN termination resistor (R1). The schematic render shows U1's D pin on CAN_H and its S1 pin on the net shared with R1 (120 ohm) to CAN_L. Related, same day: driving PC14 (`CAN_TERM`, reaching U8 pin 3 via R26) high measured 120 ohm CANH-CANL on board 2, so the termination switch control and polarity are also now bench-confirmed. The rest of the 2026-09-03 section (FDCAN bit rate on a real bus vs. the Jetson side, the CAN-ID sub-item) was not touched by this closure.
 - `CAN_TERM` corroborates-not-proves note -- second sub-item of the same 2026-09-03 section, closed 2026-10-01 on bench evidence: the schematic render shows `CAN_TERM` reaching U8 pin 3 (PC14) through R26 (0 ohm); driving PC14 high on board 2 over SWD measured 120 ohm CANH-CANL (Owner meter reading), so PC14 is the termination control and high = terminated; with both boards terminated the two-board CAN run was error-free (D-FW-2026-10-01-01). Not closed by this: the FDCAN 1 Mbps / Jetson-side line (1 Mbps is now seen between two boards, the Jetson `can0` side is untested), and the firmware does not yet drive `CAN_TERM` at boot (boot default is a separate, undecided item).
+
+## Closed 2026-10-09 by the bench series (D-FW-2026-10-09-01..20)
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: verified at 1 Mbps on the two-board loop (D-FW-2026-10-01-01); Jetson-side check stays in the new OPEN list]
+## UPDATED (2026-09-03): FDCAN bitrate computed (1 Mbps); CAN_TERM naming cross-reference strengthens (not closes) termination-pin item
+Open: reference FDCAN timing computes to 1 Mbps at 160 MHz (D-2026-09-03-04), not yet verified on a real bus; blocks confirming the Jetson-side bitrate.
+CAN-ID bit-packing sub-item (D-2026-09-03-02/03) recorded here as unchanged at the time of writing.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: current-sense scaling validated against the DMM (D-FW-2026-10-09-02); OPAMP mode/gain work as built]
+## UPDATED (2026-09-07): Current-sense gain chain — topology corrected, still not closed; new sub-item: OPAMP Mode likely needs to change from Standalone to PGA
+Topology corrected (D-2026-09-07-02): STDRIVE101TR has no current-sense amp; the gain stage is STM32G431 OPAMP1/2/3 with R64/67/80 level shift off shunts R54/55/56.
+Open as recorded: (1) CubeMX OPAMP Mode "Standalone" looks inconsistent with the netlist (VINM grounded), PGA mode suggested, Owner makes CubeMX changes;
+(2) PGA gain value and ADC-counts-to-amps coefficient blocked on KGR-20260830-01. Optional RM0440 KGR not requested.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: OPAMP/PGA selection validated on the bench; KGR-20260830-01 itself stays open in the library]
+## UPDATED (2026-09-07): KGR-20260830-01 (motor current rating) — Owner-directed estimate now available; OPAMP PGA gain selection unblocked (still needs bench validation to fully close)
+KGR-20260830-01 estimate (D-2026-09-07-04): ~10-15 A continuous / ~25-35 A peak per phase for MAD M6C12 150KV; EXPERIMENTAL, KGR stays Researching.
+Unblocks OPAMP PGA gain selection targeting ~30 A full scale (D-2026-09-07-02/03, R64/67/80).
+Open: bench thermal test to close the KGR for real once hardware exists.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: dead time (-01), PC13 limit (HW-006 pass), AS5600 address, config store all exercised on board 2]
+## NEW (2026-09-10): Embedded Firmware Engineer integration pass -- CAN dispatch/current-sense drafts, PWM output stage, AS5600L encoder driver, mode state machine, bus-voltage path, and persistent config storage all now in Core/Src, Core/Inc, compiling cleanly
+EFE integration pass (D-2026-09-10-05/06/07): CAN dispatch, PWM output stage, AS5600L driver, mode state machine, bus voltage, config storage in Core/.
+Open as recorded: TIM1 DeadTime=0 / BreakState=DISABLE flagged as a shoot-through risk before `MotorHAL_enablePWM()` on hardware (see dead-time entries below);
+`CLAUDE.md` cites D-2026-09-10-04 (PC13/14/15 pin-domain limit) but no such decision entry exists; CKE to supply. The pin limit itself is bench item HW-006.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: dead time -01, 2 kHz polling -05, pole pairs 14, Kt -03, PI gains -08, calibration constants -01/-19; CAN control targets -16]
+## NEW (2026-09-10): Motor Controls Engineer FOC pass -- current/position controllers, commutation math, TIM1 10kHz ISR wiring, flux-angle calibration sequence implemented
+MCE FOC pass (D-2026-09-10-08..-13). Closed in-entry: TIM1 ISR branch, TIM1 NVIC priority 2, TIM1/ADC injected start (D-2026-09-10-10), ISR-safe feedback (D-2026-09-10-11), current limit enforced.
+Open as recorded: dead time (escalated, D-2026-09-10-13); blocking AS5600L I2C driver, DMA/IRQ driver suggested for EFE (position loop ~1-1.1 kHz vs 2 kHz nominal);
+pole pairs 14, PI gains, Kt from the unconfirmed MAD M6C12 profile (D-2026-09-10-09); no writable CAN/SDO control targets yet; calibration constants not bench-validated (D-2026-09-10-12).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: dead time decided (-01); scope/BreakState remainder moved to the new OPEN list]
+## NEW (2026-09-11): TIM1 dead-time gap de-escalated -- real STDRIVE101TR/STL220N6F7 datasheet timing data found, computed recommendation supplied
+Dead-time recommendation (D-2026-09-11-01): `BDTR.DeadTime = 32`, ~200 ns at 160 MHz (assumes default CKD), from datasheet timing; ~70% confidence, not bench-validated.
+Still needed as recorded: EFE writes DeadTime/confirms CKD in `MX_TIM1_Init()`; scope check on GHS/GLS; BreakState=DISABLE fault-philosophy question;
+actual gate-resistor value vs the FET datasheet's R_G=4.7 ohm test condition. Blocks PWM enable with the gate driver connected. Bench item HW-005.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: findings #5/#6/#9 were resolved by later passes (-11, -19: encoder gating, flash refused while energized)]
+## NEW/RESOLVED (2026-09-11): independent read-only verification of a separate 16-finding firmware review; 10 findings fixed, 3 skipped pending Owner fault-philosophy input
+Verification of a 16-finding review (D-FW-2026-09-11-15): 10 fixed (1-4, 7, 8, 10-15), no pin remapped; TIM1 CH4 PWM1/TRGO fix needs bench scope confirmation.
+Skipped pending Owner fault philosophy: #5 energized modes before valid calibration, #6 stale/faulty encoder data ungated, #9 flash erase stalls the 10 kHz loop ~22-24.5 ms;
+#16 full fix (bus voltage onto an injected ADC channel) not attempted. Later passes below revisit #5, #6, #9 and #16.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: AS5600 address, #5/#6/#9 done; SW-008 and OV/UV carried to the new OPEN list]
+## NEW (2026-09-12): Second independent verification pass (11-category Owner checklist) -- 4 confirmed defects fixed, see decisions.md D-FW-2026-09-12-01 for full evidence/rationale
+Second pass (D-FW-2026-09-12-01) fixed: AS5600L address 0x36 to 0x40; #5/#6 via calibration_valid + encoder-health gating (Owner asked to double-check); #9 narrowed (CAN flash reject while energized).
+Also recorded: bus-voltage ISR read RESOLVED (SW-003, D-FW-2026-09-12-03); current-offset plausibility PARTIALLY RESOLVED (SW-012, threshold is HW-003).
+Open: OV/UV response (D-2026-09-10-03); SW-008 mode-transition/fault precedence, Owner to decide which error bits block and what clears them (deferred 2026-09-12; design in `ModeStateMachine_clearError()` doc comment).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: SW-001..SW-012 resolved; HW-001..HW-007 statuses updated 2026-10-09]
+## NEW (2026-09-12): Third independent verification pass (14-item Owner checklist SW-001..SW-014) -- 10 confirmed defects fixed (partial on 1), 1 already-fixed, 1 no-change-needed, 1 blocked-by-decision -- see decisions.md D-FW-2026-09-12-03
+Third pass (D-FW-2026-09-12-03): SW-001..SW-006, SW-009..SW-011 resolved, SW-012 partial; issue tracking moved to software_issues.md / hardware_validation_issues.md by ID.
+Open as recorded: SW-008, OV/UV response (D-2026-09-10-03), HW-001..HW-007. No pin remapped; clean build; 26/26 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: SW-015..SW-022 resolved; SW-019/SW-020 Owner questions carried to the new OPEN list]
+## NEW (2026-09-12): Fourth independent verification pass (findings A-I + a new HAL_ADC_Stop defect) -- see decisions.md D-FW-2026-09-12-04 / docs/software_issues.md SW-015..SW-022
+Fourth pass (D-FW-2026-09-12-04): SW-015..SW-022 resolved (SW-016 HAL_ADC_Stop defect, SW-017 DWT wrap regression, SW-020 reverses SW-007).
+Open as recorded: SW-008; Owner decisions on SW-019 `ERROR_POWERSTAGE_ERROR` latching and SW-020 rollback-vs-two-flag; reviewer questions on SW-016 error bit
+and bus-voltage rate limiting (defaulted conservatively); HW-001..HW-011. No pin remapped; clean build; 39/39 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: SW-023..SW-030 resolved; HW-014 retune done (-08)]
+## NEW (2026-09-12): Fifth independent verification pass (findings 1-8, post commit `2040f10`) -- see decisions.md D-FW-2026-09-12-05 / docs/software_issues.md SW-023..SW-030
+Fifth pass (D-FW-2026-09-12-05): SW-023..SW-030 resolved; SW-027 supersedes SW-020's restore; SW-028 scale fix roughly doubles physical loop gain, retune is HW-014.
+Open as recorded: SW-008; SW-019 latching policy; SW-020/SW-027 rollback-vs-two-flag Owner question; OV/UV response (D-2026-09-10-03); HW-001..HW-016.
+No pin remapped; clean build; 47/47 host tests.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: SW-035 resolved; the long-dropout question is answered: HW-015 pass, coast + trip (-11)]
+## NEW (2026-09-12): Fifth follow-up fix -- encoder recovery still computed elapsed time across an arbitrarily long dropout -- see decisions.md D-FW-2026-09-12-10 / docs/software_issues.md SW-035
+SW-035 RESOLVED (D-FW-2026-09-12-10): encoder recovery reseeds (dt=0) after any gap instead of differentiating across a possibly wrapped interval.
+Open Owner question: should a long dropout invalidate accumulated position and require explicit recovery before MODE_POSITION resumes (bench item HW-015).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+
+[CLOSED 2026-10-09 by the bench series D-FW-2026-10-09-01..20: SW-036 partially fixed; escalation path tested (HW-016); latch/re-init policy carried to the new OPEN list]
+## NEW (2026-09-12): Sixth follow-up fix -- ADC recovery failure distinguished internally but never retained/exposed -- see decisions.md D-FW-2026-09-12-11 / docs/software_issues.md SW-036
+SW-036 PARTIALLY RESOLVED (D-FW-2026-09-12-11): `BusVoltage_getLastResult()` now retains and exposes the recovery-failed detail.
+Open Owner question: escalate a persistent failure to a latched/explicit-recovery policy, or attempt a full ADC reinit (needs current-sense coordination; bench item HW-016).
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+
+[SUPERSEDED 2026-10-09 by the section "OPEN (2026-10-09): bus OV/UV implementation" below]
+## OPEN (2026-09-10): Item 4 sub-decision 2 — bus over/undervoltage threshold values and response action
+Open, needs Owner: (1) UV/OV threshold voltages for the 6S1P pack (19.2 V min / 25.2 V max, D-2026-09-07-08; divider characterized, D-2026-09-07-21);
+(2) response when crossed (hard PWM disable / MODE_DAMPING ramp / flag-only). BHL defines the parameters but never wires the logic (D-2026-09-10-03). Sub-decisions 1 and 3 closed (D-2026-09-10-01/-02).
+2026-09-28 Owner ruling (D-FW-2026-09-28-02): OV trip between 25.2 V pack max and 26 V D20 standoff; divider/ADC accuracy matters. Bench item HW-002.
+- D-KB-2026-10-02-02 DECIDED in library (thresholds + response) -> lib:decisions/2026-10.md; fw mechanism (D-FW-2026-10-01-01) still at 0, implement. Cross-ref D-KB-2026-10-09-01.
+Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
+

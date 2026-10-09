@@ -124,3 +124,23 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-09-28-06 | 2026-09-28 | open_gaps.md short cross-ref format; tombstones moved to open_gaps_tombstones.md (library D-KB-2026-09-28-11) | decisions/2026-09.md |
 | D-FW-2026-09-29-01 | 2026-09-29 | PB6/STATUS LED implemented (board-1 confirmed active-high); HAL_Delay "stuck" root cause was boot source, not SysTick | decisions/2026-09.md |
 | D-FW-2026-10-01-01 | 2026-10-01 | Boards 1/2 bring-up: clock/I2C/ADC verified; two-board CAN SDO loop works with both ends terminated; CAN_TERM (PC14) high = terminated | decisions/2026-10.md |
+| D-FW-2026-10-09-01 | 2026-10-09 | Dead time 200 ns -> 1 us (DTG 0x90, also TIM1.DeadTime=144 in the .ioc): 200 ns shoots through on board 2 | decisions/2026-10.md |
+| D-FW-2026-10-09-02 | 2026-10-09 | CURRENT_SENSE_SIGN = -1: with +1 the current loop ran away; confirmed by a static V/I cross-check | decisions/2026-10.md |
+| D-FW-2026-10-09-03 | 2026-10-09 | Kt = 0.082 Nm/A and flux linkage 3.895 mWb measured on the MAD 5010; position controller default replaced (was BHL 0.08958); interface stays rotor-side | decisions/2026-10.md |
+| D-FW-2026-10-09-04 | 2026-10-09 | Rotor-side inertia 6.1e-5 kg m^2 and friction 0.012 Nm identified from constant-current acceleration runs; used to retune the velocity loop | decisions/2026-10.md |
+| D-FW-2026-10-09-05 | 2026-10-09 | AS5600 polled at about 2 kHz (STATUS every 8th poll); angle extrapolated with a measured 1.6 ms lead and a 4-interval slope | decisions/2026-10.md |
+| D-FW-2026-10-09-06 | 2026-10-09 | AS5600_recoverBus(): frees a stuck I2C bus without a power cycle; tested 40/40 random resets and SCL held low 30/300 ms | decisions/2026-10.md |
+| D-FW-2026-10-09-07 | 2026-10-09 | Velocity = total angle step over total time of the last 4 samples; steps are wrap-corrected, fixing a float-resolution failure after about 100 h of rotation | decisions/2026-10.md |
+| D-FW-2026-10-09-08 | 2026-10-09 | Velocity PI 0.006 / 0.03 Nm per rad/s from the identified inertia, friction feedforward 0.02 Nm, position kp 10; step responses measured | decisions/2026-10.md |
+| D-FW-2026-10-09-09 | 2026-10-09 | velocity_accel_limit (default 100 rad/s^2 at the rotor): velocity setpoint slew-limited in velocity and position modes | decisions/2026-10.md |
+| D-FW-2026-10-09-10 | 2026-10-09 | Per-phase dead-time voltage compensation (0.0065 x v_bus, smooth sign over +/-0.3 A) from the measured static V/I curve | decisions/2026-10.md |
+| D-FW-2026-10-09-11 | 2026-10-09 | Stale encoder (0.3 ms) or stale bus reading (10 ms) in a closed-loop mode now coasts and trips to IDLE instead of driving neutral duty | decisions/2026-10.md |
+| D-FW-2026-10-09-12 | 2026-10-09 | SW overcurrent trip: any phase above 7.5 A (1.5 x 5 A placeholder) for 3 ticks disables the outputs; board has no hardware OC protection | decisions/2026-10.md |
+| D-FW-2026-10-09-13 | 2026-10-09 | Overspeed trip (default 150 rad/s at the rotor, 2 ms): coast, MODE_IDLE, ERROR_OVER_SPEED 0x10000 | decisions/2026-10.md |
+| D-FW-2026-10-09-14 | 2026-10-09 | Bus-window trip mechanism in the 10 kHz tick (disabled until thresholds are set); library D-KB-2026-10-02-02 values not yet implemented | decisions/2026-10.md |
+| D-FW-2026-10-09-15 | 2026-10-09 | MODE_DAMPING: short-circuit brake only below 10 rad/s, coast above 15: the old brake drew 6.7 A at 40 rad/s | decisions/2026-10.md |
+| D-FW-2026-10-09-16 | 2026-10-09 | FUNC_RECEIVE_PDO_2/3 implemented ([pos, vel] and [pos, torque] floats, replies with measured values, non-finite rejected); PDO_4 no-op | decisions/2026-10.md |
+| D-FW-2026-10-09-17 | 2026-10-09 | PARAM_MODE (0x010), PARAM_MOTOR_POLE_PAIRS (0x104), PARAM_ENCODER_FLUX_OFFSET (0x13C) readable over SDO | decisions/2026-10.md |
+| D-FW-2026-10-09-18 | 2026-10-09 | Mode-state-machine and CAN error words clear when the host successfully re-enters a closed-loop mode (previously never cleared after boot) | decisions/2026-10.md |
+| D-FW-2026-10-09-19 | 2026-10-09 | Test record: soak 305 s, regression, CAN fuzz 105,600 frames, ISR timing 35 us, stack 1.3 KB, flash round trip, catch-a-spinning-rotor, low speed | decisions/2026-10.md |
+| D-FW-2026-10-09-20 | 2026-10-09 | Corrections: the 3 to 5 A closed-loop 'spikes' were controller behaviour, not ADC glitches; a stale-object build artifact; earlier speed ceilings superseded | decisions/2026-10.md |

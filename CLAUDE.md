@@ -12,18 +12,16 @@ driver, PWM, current-sense, or CAN code.
   DECIDED (`docs/decisions_index.md` D-2026-09-07-13/-14): PC13 supports TIM1_CH1N, all 6 lines run on
   TIM1's hardware complementary-output feature (PA8/PA9/PA10 = CH1/CH2/CH3, PC13/PA12/PB1 =
   CH1N/CH2N/CH3N), TIM1 = CenterAligned1/Period=3999/RepetitionCounter=3/CH4 driving TRGO=OC4REF,
-  matching BHL's reference values exactly — implement this, don't re-derive it. One open
-  bench-check (HumanoidSkillLibrary `04_projects/Custom_Motor_Controller/decisions_index.md`
-  D-2026-09-10-04 — hardware finding, lives in the knowledge library per the
-  `02_standards/knowledge_sync.md` split, not in this repo's own `docs/decisions_index.md`):
-  PC13/14/15 are a 3 mA-sink/2 MHz-limited pin domain — very likely fine at this board's ~20kHz
-  switching frequency, but confirm against STDRIVE101TR's input spec or scope it once boards
-  arrive.
-- Current sense: 3x 0.003 ohm shunts through STDRIVE101TR's own sense amps; gain chain not
-  finalized — do not hardcode a current-scaling constant without checking
-  `docs/firmware_design_kickoff.md` section 5.
+  matching BHL's reference values exactly — implement this, don't re-derive it. PC13/14/15 are a
+  3 mA-sink/2 MHz-limited pin domain (library D-2026-09-10-04); measured clean at 20 kHz on board 2
+  (hardware_validation_issues HW-006 pass). Dead time is 1 us (DTG 0x90, D-FW-2026-10-09-01): the old
+  200 ns shoots through on this board. Gate-node timing is still unscoped (HW-005).
+- Current sense: 3x 0.003 ohm shunts into the STM32 OPAMP1/2/3 (the STDRIVE101TR has no sense amps);
+  0.029375 A/count, bias about 2554 counts (offsets are RAM-only, measured each boot), sign -1; scale
+  validated against the DMM (D-FW-2026-10-09-02). The board has NO hardware overcurrent protection
+  (SCREF 3.3 V, nFAULT unconnected): the software trips in `foc_controller.c` are the only protection.
 - Encoder: AS5600L over I2C1.
-- CAN: FDCAN1, Standard ID, Classic CAN, ~1 Mbps (verify on real bus).
+- CAN: FDCAN1, Standard ID, Classic CAN, 1 Mbps (verified on a two-board loop; Jetson-side host test pending).
 - Debug probe: STLINK-V3SET.
 
 ## CAN protocol (fully specified, implement as-is)
@@ -53,8 +51,11 @@ Orin Nano Super over SocketCAN (`can0`).
 - Safety/fault philosophy is a fresh design decision for this board, not inherited from the
   reference — flag any fault-handling change for review rather than assuming a default. As of
   2026-09-10 this is PARTIALLY decided: watchdog timeout and active-fault-reporting policy are
-  settled (`docs/decisions_index.md` D-2026-09-10-01/02), bus over/undervoltage response is still
-  OPEN (D-2026-09-10-03) — do not invent threshold values or a response action for that one.
+  settled (`docs/decisions_index.md` D-2026-09-10-01/02). Bus over/undervoltage thresholds and
+  response were DECIDED by the Owner in library D-KB-2026-10-02-02 (OV 25.6/25.4 V regen cut, UV 21.0 V
+  warn / 20.0 V latched fault, per-board bus calibration): implement that, do not invent values; the
+  trip mechanism exists with thresholds still 0 (D-FW-2026-10-09-14). Hardware overcurrent philosophy
+  is still the Owner's.
 - One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
   anywhere in the org) — don't hardcode final current-loop limit numbers until that's confirmed;
   placeholder/conservative values with a clear TODO are fine in the meantime. Battery

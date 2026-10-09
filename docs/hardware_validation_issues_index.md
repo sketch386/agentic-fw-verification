@@ -1,23 +1,23 @@
 # Hardware-validation issues index
 
-Built 2026-09-26. All open until tested, except where Status says otherwise.
+Built 2026-09-26. All open until tested, except where Status says otherwise. Statuses updated 2026-10-09 from the bench series in D-FW-2026-10-09-01..20.
 
 | ID | Severity | Status | Title | File |
 |---|---|---|---|---|
-| HW-001 |  | Not tested. | Final motor current-loop rating (KGR-20260830-01) | hardware_validation_issues.md |
-| HW-002 |  | Not tested (blocked on the Owner decisio | Bus over/undervoltage threshold + response action (D-2026-09-10-03) | hardware_validation_issues.md |
-| HW-003 |  | Not tested. | Calibration circular-mean resultant-vector-magnitude threshold (SW-012 residual) | hardware_validation_issues.md |
-| HW-004 |  | Not tested. | Phase order / encoder mechanical-direction sign convention | hardware_validation_issues.md |
-| HW-005 |  | Not tested. | STDRIVE101TR dead-time / BreakState review | hardware_validation_issues.md |
-| HW-006 |  | Not tested (pre-existing tracked item, r | PC13/14/15 pin-domain current/speed limit at real switching frequency | hardware_validation_issues.md |
-| HW-007 |  | Not tested. | DWT cycle-counter behavior under the real debug probe (SW-005 residual) | hardware_validation_issues.md |
-| HW-008 |  | Not tested. | Bus-voltage/current-sense ADC interaction after the HAL_ADC_Stop fix (SW-016 residual) | hardware_validation_issues.md |
-| HW-009 |  | Not tested. | Encoder max-sample-age budget tuning under real main-loop scheduling (SW-018 residual) | hardware_validation_issues.md |
-| HW-010 |  | Not tested. | Current-offset calibration noise, repeatability, and practical acceptance window (SW-021 r | hardware_validation_issues.md |
-| HW-011 |  | Not tested. | CAN Rx FIFO drain behavior and RF0N semantics under real burst traffic (SW-022 residual) | hardware_validation_issues.md |
-| HW-012 |  | Not tested. | Flash-op/mode-change race timing under real FDCAN ISR load (SW-024 residual) | hardware_validation_issues.md |
-| HW-013 |  | Not tested. | Bus-voltage sample-freshness budget tuning under real TIM1 ISR scheduling (SW-033 residual | hardware_validation_issues.md |
-| HW-014 |  | Not tested. | Control-loop gain retuning after the voltage/duty scale-factor correction (SW-028 residual | hardware_validation_issues.md |
-| HW-015 |  | Not tested. | Position/velocity recovery behavior across a real encoder dropout (SW-029 residual) | hardware_validation_issues.md |
-| HW-016 |  | Not tested. | Bus-voltage ADC regular-group recovery-failure escalation path (SW-030 residual) | hardware_validation_issues.md |
-| HW-017 |  | Pass, board 1 (Owner 2026-09-28); required per board | nBOOT_SEL first-flash option-byte programming (STM32G431CBU6) | hardware_validation_issues.md |
+| HW-001 |  | Not tested (KGR-20260830-01 open) (2026-10-09) | Final motor current-loop rating (KGR-20260830-01) | hardware_validation_issues.md |
+| HW-002 |  | Partly tested: trip mechanism works, thresholds not set (2026-10-09) | Bus over/undervoltage threshold + response action (D-2026-09-10-03) | hardware_validation_issues.md |
+| HW-003 |  | Partly tested: good vs degraded data, no threshold yet (2026-10-09) | Calibration circular-mean resultant-vector-magnitude threshold (SW-012 residual) | hardware_validation_issues.md |
+| HW-004 |  | Pass, board 2 (2026-10-09) | Phase order / encoder mechanical-direction sign convention | hardware_validation_issues.md |
+| HW-005 |  | Not tested (scope on the gate nodes outstanding) (2026-10-09) | STDRIVE101TR dead-time / BreakState review | hardware_validation_issues.md |
+| HW-006 |  | Pass, board 2 (Owner captures 2026-10-08; all runs at 20 kHz) | PC13/14/15 pin-domain current/speed limit at real switching frequency | hardware_validation_issues.md |
+| HW-007 |  | Pass, board 2 (2026-10-09) | DWT cycle-counter behavior under the real debug probe (SW-005 residual) | hardware_validation_issues.md |
+| HW-008 |  | Pass, board 2 (2026-10-09) | Bus-voltage/current-sense ADC interaction after the HAL_ADC_Stop fix (SW-016 residual) | hardware_validation_issues.md |
+| HW-009 |  | Pass, board 2 (2026-10-09) | Encoder max-sample-age budget tuning under real main-loop scheduling (SW-018 residual) | hardware_validation_issues.md |
+| HW-010 |  | Pass, board 2 (2026-10-05..09) | Current-offset calibration noise, repeatability, and practical acceptance window (SW-021 r | hardware_validation_issues.md |
+| HW-011 |  | Not tested (needs real burst traffic) (2026-10-09) | CAN Rx FIFO drain behavior and RF0N semantics under real burst traffic (SW-022 residual) | hardware_validation_issues.md |
+| HW-012 |  | Partly tested (2026-10-09) | Flash-op/mode-change race timing under real FDCAN ISR load (SW-024 residual) | hardware_validation_issues.md |
+| HW-013 |  | Pass with a finding, board 2 (2026-10-09) | Bus-voltage sample-freshness budget tuning under real TIM1 ISR scheduling (SW-033 residual | hardware_validation_issues.md |
+| HW-014 |  | Done, board 2 (2026-10-09) | Control-loop gain retuning after the voltage/duty scale-factor correction (SW-028 residual | hardware_validation_issues.md |
+| HW-015 |  | Pass, board 2 (2026-10-09), behaviour changed (2026-10-09) | Position/velocity recovery behavior across a real encoder dropout (SW-029 residual) | hardware_validation_issues.md |
+| HW-016 |  | Pass for the escalation path, board 2 (2026-10-09) | Bus-voltage ADC regular-group recovery-failure escalation path (SW-030 residual) | hardware_validation_issues.md |
+| HW-017 |  | Pass, boards 1 and 2 (board 2 option bytes re-read 2026-10-09) | nBOOT_SEL first-flash option-byte programming (STM32G431CBU6) | hardware_validation_issues.md |
