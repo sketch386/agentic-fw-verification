@@ -997,6 +997,22 @@ static void runCalibrationSequence(uint32_t my_generation) {
 #define FOC_DAMPING_COAST_ABOVE_RAD_S  15.0f   /* rotor rad/s: coast (outputs off) above this */
 #define FOC_DAMPING_BRAKE_BELOW_RAD_S  10.0f   /* rotor rad/s: short-circuit brake only below this */
 static uint8_t s_damping_coasting = 0U;
+
+/* Dead-time voltage compensation (D-FW-2026-10-01-01). With 1 us of dead time at 20 kHz the bridge loses about
+ * v_bus x t_dead x f_sw of pole voltage whenever the phase current is non-zero (it follows the diode of the
+ * opposite device during the gap). Measured with a static d-axis current: vd = 0.245, 0.440, 0.580, 0.687 V at 0.5,
+ * 1.0, 1.5, 2.0 A against R x id = 0.114, 0.229, 0.343, 0.457 V (R = 0.2285 ohm phase), i.e. a roughly constant
+ * 0.23 V error that fades at small current. Each phase command is raised by comp x sign(i) (linear through
+ * zero over +/-FOC_DEADTIME_COMP_I_A), with comp = fraction x v_bus. */
+#define FOC_DEADTIME_COMP_I_A        0.3f
+static float s_deadtime_comp_fraction = 0.0065f;   /* bench: 0.004 under-compensates at 2 A, 0.008 over-compensates at 0.5 A */
+void FocController_setDeadTimeCompFraction(float fraction) {
+  s_deadtime_comp_fraction = (fraction >= 0.f && isfinite(fraction)) ? fraction : 0.f;
+}
+static float deadTimeSign(float i) {
+  float x = i / FOC_DEADTIME_COMP_I_A;
+  return (x > 1.f) ? 1.f : ((x < -1.f) ? -1.f : x);
+}
 #define FOC_ENCODER_TRIP_TICKS      3U     /* consecutive stale-encoder ticks (0.3 ms) before coasting */
 #define FOC_BUS_STALE_TRIP_TICKS    100U   /* consecutive stale bus-reading ticks (10 ms) before coasting */
 #define FOC_OVERSPEED_DEFAULT_RAD_S  150.0f
@@ -1440,7 +1456,12 @@ void FocController_tick(void) {
     case MODE_VELOCITY:
     case MODE_POSITION:
       CurrentController_update(&s_cc, sin_theta, cos_theta, fb.v_bus, FOC_DT_S);
-      applyPhaseVoltages(s_cc.v_a_setpoint, s_cc.v_b_setpoint, s_cc.v_c_setpoint, fb.v_bus);
+      {
+        float comp = s_deadtime_comp_fraction * fb.v_bus;
+        applyPhaseVoltages(s_cc.v_a_setpoint + comp * deadTimeSign(i_a),
+                           s_cc.v_b_setpoint + comp * deadTimeSign(i_b),
+                           s_cc.v_c_setpoint + comp * deadTimeSign(i_c), fb.v_bus);
+      }
       break;
 
     case MODE_VQD_OVERRIDE: {

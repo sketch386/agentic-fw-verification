@@ -101,6 +101,9 @@ void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v
  * ERROR_OVER_SPEED. Default 150 rad/s (about 1430 rpm; no-load speed at 22 V is about 220 rad/s, and torque
  * mode otherwise has no speed limit); 0 disables. */
 void FocController_setOverspeedTripRadS(float rad_s);
+/* Dead-time voltage compensation as a fraction of v_bus added per phase in the direction of the phase current
+ * (smooth through zero over +/-0.3 A); 0 disables. See foc_controller.c. */
+void FocController_setDeadTimeCompFraction(float fraction);
 void FocController_setCurrentTargetQD(float i_q_a, float i_d_a);
 void FocController_setVoltageOverrideQD(float v_q, float v_d);
 void FocController_setVoltageOverrideAlphaBeta(float v_alpha, float v_beta);

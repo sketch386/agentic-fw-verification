@@ -48,6 +48,9 @@ typedef struct {
   float velocity_ki;             /* A per (rad/s * s) */
   float torque_limit;            /* Nm, clamps torque_setpoint */
   float velocity_limit;          /* rad/s, clamps velocity_setpoint */
+  float friction_ff_nm;          /* Nm, Coulomb-friction feedforward added in the velocity/position cascade,
+                                    ramped in over +/-1 rad/s of velocity setpoint; 0 disables. Measured
+                                    friction on this motor is about 0.012 Nm (D-FW-2026-10-01-01). */
   float velocity_accel_limit;    /* rad/s^2, max rate of change of velocity_setpoint in velocity and
                                     position modes; 0 disables (setpoint follows the target at once).
                                     Added 2026-10-09 (D-FW-2026-10-01-01): without it a velocity step

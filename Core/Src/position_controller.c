@@ -48,7 +48,7 @@
  * BHL's published 0.1176 for this motor is a different current convention and is not used. */
 #define POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A   0.082f
 #define POSITION_CONTROLLER_GEAR_RATIO_DEFAULT          1.0f
-#define POSITION_CONTROLLER_POSITION_KP_DEFAULT         5.0f     /* (rad/s)/rad */
+#define POSITION_CONTROLLER_POSITION_KP_DEFAULT         10.0f    /* (rad/s)/rad; 0.5 rad step: kp 5 about 1 s and stuck 0.1 rad short, 10 gives 295 ms with no overshoot, 20 overshoots 8%, 40 overshoots 62% (D-FW-2026-10-01-01) */
 /* Velocity PI (Nm per rad/s, Nm per rad/s*s), D-FW-2026-10-01-01: rotor inertia identified at about 6e-5
  * kg m^2 (constant-current acceleration runs), Coulomb friction about 0.012 Nm. Step 0 -> 30 rad/s: 0.006 /
  * 0.03 gives 90% in 31 ms, 5% overshoot and no steady-state error; the earlier 0.008 / 0.0008 never settled
@@ -57,6 +57,7 @@
 #define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.03f
 #define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
 #define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
+#define POSITION_CONTROLLER_FRICTION_FF_DEFAULT_NM     0.02f  /* Nm: measured steady torque at constant speed, about 0.021 Nm (D-FW-2026-10-01-01) */
 #define POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT 100.0f  /* rad/s^2 at the rotor (gear ratio 1): 0 to 60 rad/s in 0.6 s */
 #define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
 #define POSITION_CONTROLLER_VELOCITY_WINDOW             4U       /* samples; must match the array size in position_controller.h */
@@ -69,6 +70,7 @@ void PositionController_init(PositionController *pc) {
   pc->torque_limit = POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM;
   pc->velocity_limit = POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT;
   pc->velocity_accel_limit = POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT;
+  pc->friction_ff_nm = POSITION_CONTROLLER_FRICTION_FF_DEFAULT_NM;
   pc->position_limit_lower = 0.f;
   pc->position_limit_upper = 0.f;   /* lower==upper -> limiting disabled, matches BHL's convention */
   pc->position_offset = 0.f;
@@ -152,10 +154,17 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     pc->initialized = 1U;
   }
   float delta = mech_angle_rad - pc->prev_mech_angle_rad;
+  /* Per-sample angle step with the wrap removed. The velocity window below is fed with THIS, not with the
+   * difference of two unwrapped positions: the unwrapped position grows without bound and a float loses
+   * its resolution (0.0078 rad above 65,536 rad, 0.125 rad above about 1e6 rad), which broke velocity
+   * control after roughly 100 h of one-way rotation in a bench test (D-FW-2026-10-01-01). */
+  float step = delta;
   if (delta > FOC_PI_F) {
     pc->n_rotations -= 1;
+    step -= FOC_TWO_PI_F;
   } else if (delta < -FOC_PI_F) {
     pc->n_rotations += 1;
+    step += FOC_TWO_PI_F;
   }
   pc->prev_mech_angle_rad = mech_angle_rad;
 
@@ -177,7 +186,7 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
   if (dt_s > 1e-6f) {
     /* Windowed estimate: total position change over total elapsed time across the last
      * POSITION_CONTROLLER_VELOCITY_WINDOW samples (fewer right after a reseed). */
-    pc->vel_win_dpos[pc->vel_win_idx] = new_position_measured - pc->position_measured;
+    pc->vel_win_dpos[pc->vel_win_idx] = step / pc->gear_ratio;
     pc->vel_win_dt[pc->vel_win_idx] = dt_s;
     pc->vel_win_idx = (uint8_t)((pc->vel_win_idx + 1U) % POSITION_CONTROLLER_VELOCITY_WINDOW);
     if (pc->vel_win_n < POSITION_CONTROLLER_VELOCITY_WINDOW) {
@@ -227,7 +236,9 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
    * substitution the reviewer's recommendation specifically warned against. */
   if ((mode == PC_MODE_POSITION || mode == PC_MODE_VELOCITY) && pc->velocity_valid) {
     float velocity_error = pc->velocity_setpoint - pc->velocity_measured;
-    float torque_unclamped = pc->velocity_kp * velocity_error + pc->velocity_integrator;
+    /* Coulomb friction feedforward, linear through zero over +/-1 rad/s of setpoint so it cannot chatter. */
+    float friction_ff = pc->friction_ff_nm * FOC_clampf(pc->velocity_setpoint, -1.f, 1.f);
+    float torque_unclamped = pc->velocity_kp * velocity_error + pc->velocity_integrator + friction_ff;
     uint8_t saturated = (torque_unclamped > pc->torque_limit) || (torque_unclamped < -pc->torque_limit);
     /* *** FIX (2026-09-11, code-review finding #4/5, see docs/decisions.md) *** -- same
      * duplicated-pattern bug as current_controller.c's CurrentController_update(): gate on whether
@@ -238,7 +249,7 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     if (!pushes_further_into_saturation) {
       pc->velocity_integrator += pc->velocity_ki * velocity_error * dt_s;
     }
-    float torque = pc->velocity_kp * velocity_error + pc->velocity_integrator;
+    float torque = pc->velocity_kp * velocity_error + pc->velocity_integrator + friction_ff;
     pc->torque_setpoint = FOC_clampf(torque, -pc->torque_limit, pc->torque_limit);
   } else if (mode == PC_MODE_TORQUE) {
     /* User sets torque_target directly; no cascade. Matches BHL's documented behavior for
