@@ -18,7 +18,7 @@
  * angle after the rotor's stick-slip jerks and the loop lost synchronism at about 10 rad/s with 4
  * (D-FW-2026-10-01-01). */
 #ifndef AS5600_SLOPE_INTERVALS
-#define AS5600_SLOPE_INTERVALS        2U
+#define AS5600_SLOPE_INTERVALS        4U
 #endif
 #define AS5600_STATUS_EVERY_N_POLLS   8U
 /* Bus recovery: after this many consecutive failed polls, and at most once per

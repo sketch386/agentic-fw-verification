@@ -49,8 +49,12 @@
 #define POSITION_CONTROLLER_TORQUE_CONSTANT_NM_PER_A   0.082f
 #define POSITION_CONTROLLER_GEAR_RATIO_DEFAULT          1.0f
 #define POSITION_CONTROLLER_POSITION_KP_DEFAULT         5.0f     /* (rad/s)/rad */
-#define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.008f   /* Nm per (rad/s) of velocity error (was 0.02: marginal with the measured Kt, see D-FW-2026-10-01-01) */
-#define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.0008f  /* Nm per (rad/s*s) */
+/* Velocity PI (Nm per rad/s, Nm per rad/s*s), D-FW-2026-10-01-01: rotor inertia identified at about 6e-5
+ * kg m^2 (constant-current acceleration runs), Coulomb friction about 0.012 Nm. Step 0 -> 30 rad/s: 0.006 /
+ * 0.03 gives 90% in 31 ms, 5% overshoot and no steady-state error; the earlier 0.008 / 0.0008 never settled
+ * (7.5% low), 0.004 / 0.02 is slower (63 ms) and 0.012 is unstable (crossover too high for the loop delay). */
+#define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.006f
+#define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.03f
 #define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
 #define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
 #define POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT 100.0f  /* rad/s^2 at the rotor (gear ratio 1): 0 to 60 rad/s in 0.6 s */

@@ -97,6 +97,10 @@ void FocController_setOvercurrentTripA(float trip_a);
  * ERROR_POWERSTAGE_ERROR for the low one). 0 disables that limit; both default to the stored config
  * thresholds, which are 0 while D-2026-09-10-03 is open. */
 void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v);
+/* Rotor overspeed trip (rad/s at the rotor, |gear_ratio x velocity|, 2 ms above it): coast, MODE_IDLE,
+ * ERROR_OVER_SPEED. Default 150 rad/s (about 1430 rpm; no-load speed at 22 V is about 220 rad/s, and torque
+ * mode otherwise has no speed limit); 0 disables. */
+void FocController_setOverspeedTripRadS(float rad_s);
 void FocController_setCurrentTargetQD(float i_q_a, float i_d_a);
 void FocController_setVoltageOverrideQD(float v_q, float v_d);
 void FocController_setVoltageOverrideAlphaBeta(float v_alpha, float v_beta);

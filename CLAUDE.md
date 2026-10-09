@@ -35,9 +35,16 @@ Orin Nano Super over SocketCAN (`can0`).
 - Build: `cmake --preset Debug && cmake --build --preset Debug` (CMake + Ninja + arm-none-eabi-gcc,
   per `CMakePresets.json`/`cmake/gcc-arm-none-eabi.cmake` in this repo). `Release` preset also
   defined.
-- Flash (STM32CubeProgrammer via STLINK-V3SET): `TODO` — exact CLI invocation not yet confirmed in
-  this repo.
-- Debug: `TODO` (OpenOCD or STM32CubeIDE debugger)
+- Flash (STM32CubeProgrammer via STLINK-V3SET, used for every bench flash so far; `mode=UR` = connect under
+  reset, which also works when the previous image left the MCU in a bad state):
+  `STM32_Programmer_CLI.exe -c port=SWD mode=UR -w build/<preset>/custom-motor-controller-fw.elf -v -rst`
+  (CubeIDE bundles it under `STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.cubeprogrammer.*/tools/bin`).
+  Option bytes are per chip and have never been changed by this flow.
+- Debug: OpenOCD (the CubeIDE-bundled one, `-f interface/stlink-dap.cfg -f target/stm32g4x.cfg`) over SWD with Tcl
+  scripts for register/RAM reads; its Tcl has no pow/sqrt, use loops. Used for all bring-up evidence in
+  `docs/decisions/2026-10.md` (D-FW-2026-10-01-01).
+- After a flash or reset the AS5600 can hold I2C SDA low; the firmware now recovers the bus itself
+  (`AS5600_recoverBus()`), no power cycle needed.
 
 ## Constraints
 - Do not assume any Recoil/reference-firmware constant (gain, timing, thresholds) is correct for

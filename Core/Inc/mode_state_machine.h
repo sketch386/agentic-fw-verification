@@ -93,6 +93,8 @@ typedef enum {
    * ERROR_INVALID_MODE, which means the MODE value/transition itself is invalid; this means the
    * mode is a legal target but its prerequisites are not met yet. */
   ERROR_NOT_READY                = 0x8000U,
+  /* Rotor speed above the overspeed trip (foc_controller.c FocController_setOverspeedTripRadS()). */
+  ERROR_OVER_SPEED               = 0x10000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */

@@ -999,6 +999,10 @@ static void runCalibrationSequence(uint32_t my_generation) {
 static uint8_t s_damping_coasting = 0U;
 #define FOC_ENCODER_TRIP_TICKS      3U     /* consecutive stale-encoder ticks (0.3 ms) before coasting */
 #define FOC_BUS_STALE_TRIP_TICKS    100U   /* consecutive stale bus-reading ticks (10 ms) before coasting */
+#define FOC_OVERSPEED_DEFAULT_RAD_S  150.0f
+#define FOC_OVERSPEED_TRIP_TICKS     20U    /* consecutive ticks (2 ms) above the limit */
+static float s_overspeed_trip_rad_s = FOC_OVERSPEED_DEFAULT_RAD_S;
+static uint32_t s_overspeed_ticks = 0U;
 static uint32_t s_encoder_stale_ticks = 0U;
 static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
@@ -1013,6 +1017,10 @@ static void tripToIdle(uint32_t error_bits) {
 
 void FocController_setOvercurrentTripA(float trip_a) {
   s_overcurrent_trip_a = (trip_a > 0.f && isfinite(trip_a)) ? trip_a : 0.f;
+}
+
+void FocController_setOverspeedTripRadS(float rad_s) {
+  s_overspeed_trip_rad_s = (rad_s > 0.f && isfinite(rad_s)) ? rad_s : 0.f;
 }
 
 void FocController_setBusVoltageLimits(float undervoltage_v, float overvoltage_v) {
@@ -1366,6 +1374,17 @@ void FocController_tick(void) {
       } else {
         s_overcurrent_ticks = 0U;
       }
+    }
+    /* Overspeed (rotor-side speed, from the windowed velocity estimate). */
+    if (s_overspeed_trip_rad_s > 0.f && s_pc.velocity_valid
+        && fabsf(s_pc.velocity_measured) * s_pc.gear_ratio > s_overspeed_trip_rad_s) {
+      if (++s_overspeed_ticks >= FOC_OVERSPEED_TRIP_TICKS) {
+        s_overspeed_ticks = 0U;
+        tripToIdle(ERROR_OVER_SPEED);
+        return;
+      }
+    } else {
+      s_overspeed_ticks = 0U;
     }
     /* Bus window (disabled limits are 0). */
     if (bus_voltage_fresh && ((s_bus_uv_v > 0.f && fb.v_bus < s_bus_uv_v)
