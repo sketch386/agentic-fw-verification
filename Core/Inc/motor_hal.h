@@ -374,6 +374,14 @@ void MotorHAL_setFluxOffsetRad(float flux_offset_rad);
 uint32_t MotorHAL_getPolePairs(void);
 float MotorHAL_getFluxOffsetRad(void);
 
+/* Fault-handler output kill (D-FW-2026-10-09-26): one unconditional write that clears TIM1 BDTR.MOE.
+ * Register-only (no HAL state, no calls), so it is safe from HardFault/NMI/Error_Handler even with
+ * interrupts disabled. Without it a trapped CPU leaves TIM1 running on its last compare values, i.e. a
+ * constant voltage vector on the motor. */
+static inline void MotorHAL_faultKillOutputs(void) {
+  TIM1->BDTR &= ~TIM_BDTR_MOE;
+}
+
 #ifdef __cplusplus
 }
 #endif

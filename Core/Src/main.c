@@ -299,6 +299,17 @@ int main(void)
    * foc_controller.c's runCalibrationSequence() (Motor Controls Engineer, 2026-09-10) instead of
    * unconditionally at boot, matching this comment's original intent. */
 
+  /* Independent watchdog (D-FW-2026-10-09-26): ~1 s, started once everything slow has run. Kicked (FocController_kickWatchdog)
+   * from the main loop and the calibration waits, only while the 10 kHz control tick is advancing, so a dead control interrupt or a hung main
+   * loop ends in a reset (outputs off at boot). Frozen while a debugger halts the core. */
+  __HAL_DBGMCU_FREEZE_IWDG();
+  IWDG->KR = 0xCCCCU;
+  IWDG->KR = 0x5555U;
+  IWDG->PR = 3U;      /* LSI 32 kHz / 32 = 1 kHz */
+  IWDG->RLR = 1000U;  /* ~1 s */
+  for (uint32_t n = 0U; n < 1000000U && IWDG->SR != 0U; n++) { }
+  IWDG->KR = 0xAAAAU;
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -311,6 +322,8 @@ int main(void)
     /* D-2026-09-07-18/20: flash store/load only ever happens here, in the main loop -- never in
      * the FDCAN ISR (see can_dispatch.h / config_store.h for why). */
     CANDispatch_serviceFlashRequest();
+
+    FocController_kickWatchdog();
 
     /* Crude error-flag mirror for the PARAM_ERROR SDO read -- real aggregation/clearing policy
      * (which errors are sticky, who can clear what) is part of Item 4 (safety/fault philosophy)
@@ -1167,6 +1180,7 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
+  MotorHAL_faultKillOutputs();
   __disable_irq();
   while (1)
   {

@@ -105,6 +105,14 @@ void FocController_setOvercurrentTripA(float trip_a);
  * FocController_serviceBusPolicy() runs from the main loop after MotorHAL_serviceBusVoltage(); it acts on new bus samples
  * only. */
 void FocController_serviceBusPolicy(void);
+
+/* Number of control ticks executed since boot; the main loop kicks the independent watchdog only while this
+ * advances (D-FW-2026-10-09-26). */
+uint32_t FocController_getTickCount(void);
+
+/* Feeds the independent watchdog if the control tick advanced since the last call. Main loop and the
+ * blocking calibration waits call it. */
+void FocController_kickWatchdog(void);
 /* 1 if a closed-loop mode may be entered with the present bus voltage (also releases a latched UV fault when allowed). */
 uint8_t FocController_busEntryAllowed(void);
 /* Bit0 = OV regen cut active, bit1 = UV warning active, bit2 = UV fault latched. */

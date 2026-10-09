@@ -301,13 +301,35 @@ static uint8_t pollEncoderAndCheckFresh(void) {
  * value beyond that -- *cal_aborted / *cal_failed already record which). */
 #define FOC_CAL_WAIT_CHUNK_MS   10U
 
+static volatile uint32_t s_tick_count;
+
+uint32_t FocController_getTickCount(void) {
+  return s_tick_count;
+}
+
+void FocController_kickWatchdog(void) {
+  static uint32_t last_tick;
+  uint32_t now = s_tick_count;
+  if (now != last_tick) {
+    last_tick = now;
+    IWDG->KR = 0xAAAAU;
+  }
+}
+
+/* HAL_Delay() that keeps the independent watchdog fed: the calibration sweeps block the main loop for
+ * seconds, longer than the 1 s watchdog period (D-FW-2026-10-09-26). */
+static void calDelay(uint32_t ms) {
+  HAL_Delay(ms);
+  FocController_kickWatchdog();
+}
+
 static uint8_t calibrationServiceWait(uint32_t total_ms, uint32_t my_generation,
                                        uint8_t check_encoder, uint8_t *cal_aborted,
                                        uint8_t *cal_failed) {
   uint32_t remaining_ms = total_ms;
   while (remaining_ms > 0U) {
     uint32_t chunk_ms = (remaining_ms < FOC_CAL_WAIT_CHUNK_MS) ? remaining_ms : FOC_CAL_WAIT_CHUNK_MS;
-    HAL_Delay(chunk_ms);
+    calDelay(chunk_ms);
     remaining_ms -= chunk_ms;
 
     if (calibrationAborted(my_generation)) {
@@ -363,7 +385,7 @@ static void runCalibrationSequence(uint32_t my_generation) {
        * our own setMode()/error bits. */
       return;
     }
-    HAL_Delay(10);
+    calDelay(10);
     waited_ms += 10U;
     bus_voltage_ok = MotorHAL_serviceBusVoltage();
     MotorHAL_getFeedback(&fb);
@@ -639,7 +661,7 @@ static void runCalibrationSequence(uint32_t my_generation) {
         cal_aborted = 1U;
         break;
       }
-      HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
+      calDelay(FOC_CAL_SWEEP_STEP_DELAY_MS);
       /* *** NEW (2026-09-12, independent verification finding #5, see docs/decisions.md) ***:
        * re-checked every sample, not just once before the sweep -- a magnet dropout mid-sweep
        * (connector wiggle, airgap fault) must not let the remaining samples silently blend garbage
@@ -695,7 +717,7 @@ static void runCalibrationSequence(uint32_t my_generation) {
           cal_aborted = 1U;
           break;
         }
-        HAL_Delay(FOC_CAL_SWEEP_STEP_DELAY_MS);
+        calDelay(FOC_CAL_SWEEP_STEP_DELAY_MS);
         /* Same per-sample encoder-health-and-freshness re-check as the forward loop above. */
         if (!pollEncoderAndCheckFresh()) {
           cal_failed = 1U;
@@ -1175,6 +1197,7 @@ void FocController_init(void) {
 }
 
 void FocController_tick(void) {
+  s_tick_count++;
   MotorHAL_Feedback fb;
   MotorHAL_getFeedback(&fb);   /* fast path, ISR-safe -- see motor_hal.h */
 
