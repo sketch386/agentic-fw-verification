@@ -186,6 +186,10 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame);
  */
 void CANDispatch_serviceFlashRequest(void);
 
+/* Call from the main loop. Restarts the FDCAN after a bus-off (hardware leaves it stopped) and latches
+ * CAN_ERROR_TX_FAULT; no-op otherwise. */
+void CANDispatch_serviceBusOff(void);
+
 /* Returns the module's own sticky error bitmask (CAN_ERROR_RX_FAULT etc). Read-only; there is
  * deliberately no way to clear it from outside this file yet -- error-clearing policy is part of
  * Item 4 (safety/fault philosophy), not decided today.

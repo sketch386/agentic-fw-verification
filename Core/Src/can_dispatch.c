@@ -356,6 +356,16 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
  * Deferred FUNC_FLASH service -- call from the main loop, NEVER from an ISR.
  * ------------------------------------------------------------------------------------------- */
 
+void CANDispatch_serviceBusOff(void) {
+  /* On bus-off (TEC > 255, e.g. a shorted or noisy bus) the FDCAN sets CCCR.INIT itself and stays stopped
+   * until software clears it; after that it rejoins the bus once it has seen 128 x 11 recessive bits.
+   * Without this the controller would never hear the host again until a power cycle (D-FW-2026-10-09-29). */
+  if (s_hfdcan != NULL && (s_hfdcan->Instance->PSR & FDCAN_PSR_BO) != 0U) {
+    s_error_flags |= CAN_ERROR_TX_FAULT;
+    CLEAR_BIT(s_hfdcan->Instance->CCCR, FDCAN_CCCR_INIT);
+  }
+}
+
 void CANDispatch_serviceFlashRequest(void) {
   /* *** FIX (2026-09-11, independent verification finding #10, see docs/decisions.md) ***: each
    * flag's read-then-clear was two separate, non-atomic accesses (`if (flag) { flag = 0; ... }`).

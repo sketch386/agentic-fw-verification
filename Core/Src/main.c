@@ -322,6 +322,7 @@ int main(void)
     /* D-2026-09-07-18/20: flash store/load only ever happens here, in the main loop -- never in
      * the FDCAN ISR (see can_dispatch.h / config_store.h for why). */
     CANDispatch_serviceFlashRequest();
+    CANDispatch_serviceBusOff();
 
     FocController_kickWatchdog();
 
