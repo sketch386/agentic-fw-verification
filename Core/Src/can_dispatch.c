@@ -10,6 +10,7 @@
 
 #include "can_dispatch.h"
 #include <string.h>
+#include <math.h>
 
 static FDCAN_HandleTypeDef *s_hfdcan = 0;
 static uint16_t s_device_id = 0;
@@ -22,6 +23,15 @@ static uint16_t s_param_table_count = 0;
  * flash operation happens in CANDispatch_serviceFlashRequest(), called from the main loop. */
 static volatile uint8_t s_flash_store_pending = 0;
 static volatile uint8_t s_flash_load_pending = 0;
+
+/* Weak default for the target hook; overridden in foc_controller.c. */
+__attribute__((weak)) void CANDispatch_onTargetsReceived(uint8_t is_pdo2, float position_target,
+                                                          float second_target, float *position_measured,
+                                                          float *second_measured) {
+  (void)is_pdo2; (void)position_target; (void)second_target;
+  *position_measured = 0.f;
+  *second_measured = 0.f;
+}
 
 /* ---------------------------------------------------------------------------------------------
  * Weak default hooks -- overridden by the rest of the firmware once it exists. Kept here (not
@@ -239,17 +249,39 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
       break;
 
     case FUNC_RECEIVE_PDO_2:
-    case FUNC_RECEIVE_PDO_3:
+    case FUNC_RECEIVE_PDO_3: {
+      /* Wire format kept from BHL (reference/BHL_Recoil/motor_controller.c): payload is two
+       * little-endian floats. PDO_2 = [position_target, velocity_target] -> reply
+       * [position_measured, velocity_measured]; PDO_3 = [position_target, torque_target] -> reply
+       * [position_measured, torque_measured]. Both count as host traffic for the watchdog.
+       * Added 2026-10-09 (D-FW-2026-10-01-01): until now these were an unimplemented gap, so a host
+       * could change mode but not command any target. Non-finite floats are rejected (a NaN would
+       * pass the controllers' clamps) and reported as an RX fault; the targets are not touched. */
+      if (rx_frame->size != 8) {
+        s_error_flags |= CAN_ERROR_RX_FAULT;
+        break;
+      }
+      float first, second;
+      memcpy(&first, &rx_frame->data[0], sizeof(float));
+      memcpy(&second, &rx_frame->data[4], sizeof(float));
+      if (!isfinite(first) || !isfinite(second)) {
+        s_error_flags |= CAN_ERROR_RX_FAULT;
+        break;
+      }
+      float pos_meas = 0.f, second_meas = 0.f;
+      uint8_t is_pdo2 = (func_id == FUNC_RECEIVE_PDO_2) ? 1U : 0U;
+      CANDispatch_onTargetsReceived(is_pdo2, first, second, &pos_meas, &second_meas);
+      tx_frame.id = ((is_pdo2 ? FUNC_TRANSMIT_PDO_2 : FUNC_TRANSMIT_PDO_3) << CAN_DISPATCH_FUNC_SHIFT)
+                    | s_device_id;
+      tx_frame.size = 8;
+      memcpy(&tx_frame.data[0], &pos_meas, sizeof(float));
+      memcpy(&tx_frame.data[4], &second_meas, sizeof(float));
+      CANDispatch_onHostTrafficReceived();
+      break;
+    }
+
     case FUNC_RECEIVE_PDO_4:
-      /* NOT IMPLEMENTED in this draft. BHL's PDO_2/3 set position/velocity/torque targets and
-       * echo back measured position/velocity/torque -- that needs the position/current
-       * controller state, which was not part of today's design walkthrough (Section 5 Item 5
-       * covered dispatch architecture only). Deliberately left as a documented gap rather than
-       * guessed at; wire these up once the control-loop state struct and Item 4 (fault
-       * philosophy, since PDO writes set live targets) are designed.
-       * REMINDER (D-2026-09-10-01): BHL also kicks the watchdog timer from PDO_2/PDO_3 (not
-       * PDO_4) -- when those cases get real bodies, add a CANDispatch_onHostTrafficReceived()
-       * call there too, matching PDO_1 above, or the watchdog surface will be incomplete. */
+      /* BHL: fast-frame transmit-only, nothing to do on receive. Not a watchdog kick (matches BHL). */
       break;
 
     case FUNC_FLASH:

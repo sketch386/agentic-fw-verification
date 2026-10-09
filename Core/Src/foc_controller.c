@@ -11,6 +11,7 @@
 #include "motor_hal.h"
 #include "mode_state_machine.h"
 #include "config_store.h"
+#include "can_dispatch.h"
 #include <math.h>
 
 /* --------------------------------------------------------------------------------------------
@@ -1519,4 +1520,20 @@ float FocController_getLastCalibrationResultantMagnitude(void) {
 
 float FocController_getLastCalibrationExcursionRad(void) {
   return s_last_calibration_excursion_rad;
+}
+
+/* PDO_2 / PDO_3 target hook (see can_dispatch.h). Targets are only acted on by the matching mode,
+ * and PositionController_reset() clears them on every mode entry, so a stale target cannot jump the
+ * motor when a mode is entered. */
+void CANDispatch_onTargetsReceived(uint8_t is_pdo2, float position_target, float second_target,
+                                   float *position_measured, float *second_measured) {
+  PositionController_setPositionTarget(&s_pc, position_target);
+  if (is_pdo2) {
+    PositionController_setVelocityTarget(&s_pc, second_target);
+    *second_measured = s_pc.velocity_measured;
+  } else {
+    PositionController_setTorqueTarget(&s_pc, second_target);
+    *second_measured = s_pc.torque_measured;
+  }
+  *position_measured = PositionController_getPositionMeasured(&s_pc);
 }

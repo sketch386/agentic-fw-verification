@@ -214,6 +214,13 @@ void CANDispatch_onModeChangeRequested(uint8_t requested_mode);
  * cases. */
 void CANDispatch_onHostTrafficReceived(void);
 
+/* Called for FUNC_RECEIVE_PDO_2 (is_pdo2 = 1: [position_target, velocity_target]) and
+ * FUNC_RECEIVE_PDO_3 (is_pdo2 = 0: [position_target, torque_target]) with finite values only.
+ * Implementation (foc_controller.c) applies the targets and returns the measured position and
+ * velocity (PDO_2) or torque (PDO_3) for the reply. Runs in the FDCAN RX interrupt. */
+void CANDispatch_onTargetsReceived(uint8_t is_pdo2, float position_target, float second_target,
+                                   float *position_measured, float *second_measured);
+
 /* Called by CANDispatch_serviceFlashRequest(), from the main loop, never from an ISR. Overridden
  * in config_store.c -> ConfigStore_save()/ConfigStore_load(). */
 void CANDispatch_onFlashStoreRequested(void);
