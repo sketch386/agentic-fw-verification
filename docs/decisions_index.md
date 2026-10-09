@@ -150,3 +150,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-24 | 2026-10-09 | Test record: control interrupt max 46 us (of 100 us) under about 1,750 random CAN frames per second, same as unloaded | decisions/2026-10.md |
 | D-FW-2026-10-09-25 | 2026-10-09 | Test record: position mode via PDO_2 120 s (mean error 0.03 rad, no drops); watchdog 999 ms in position mode, host recovery OK | decisions/2026-10.md |
 | D-FW-2026-10-09-26 | 2026-10-09 | Fault handlers now clear TIM1 MOE; independent watchdog (1 s) resets a dead control loop; tested incl. rotating calibration | decisions/2026-10.md |
+| D-FW-2026-10-09-27 | 2026-10-09 | Test record: 6,900 random mode requests + 118 flash store requests through the host path, no hang, no uncommanded output, clean boot after | decisions/2026-10.md |
