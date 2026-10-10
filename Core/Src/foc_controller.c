@@ -1740,8 +1740,12 @@ void FocController_tick(void) {
   }
 
   if (s_feedback_coasting && is_commutated_mode) {
-    /* The duty for this tick is already latched above, so the outputs come back with a current command. */
-    if (MotorHAL_enablePWM() == HAL_OK) {
+    /* Two steps: this tick wrote the new duty, but the compare registers are preloaded and only take it at the
+     * next update event (repetition counter 3, up to 100 us). Enabling now would drive the stale duty from before
+     * the gap at an angle the rotor has left: bench capture showed i_d to -4.7 A and 6.5 A peaks at 95 rad/s. */
+    if (s_feedback_coasting == 1U) {
+      s_feedback_coasting = 2U;
+    } else if (MotorHAL_enablePWM() == HAL_OK) {
       s_feedback_coasting = 0U;
     }
   }
