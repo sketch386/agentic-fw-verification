@@ -157,3 +157,5 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-31 | 2026-10-09 | Record: shipped velocity limit is 20 rad/s rotor side; soak builds ran 300; Owner must give max joint speed | decisions/2026-10.md |
 | D-FW-2026-10-09-32 | 2026-10-09 | Record: max speed held 120 rad/s, trips at 130; max current 4.9 A delivered; encoder jitter limits clean speed to ~100 rad/s; 400 kHz I2C no help; PDO_3 test-ID correction | decisions/2026-10.md |
 | D-FW-2026-10-09-33 | 2026-10-09 | Velocity limit set to 100 rad/s rotor side (Owner); live run +/-100 rad/s, 956 rpm, no errors | decisions/2026-10.md |
+| D-FW-2026-10-09-34 | 2026-10-09 | Position mode: braking-aware velocity demand; 15 rad step overshot 6.3 rad, now 0.001 rad | decisions/2026-10.md |
+| D-FW-2026-10-09-35 | 2026-10-09 | Torque mode: speed limiter holds 100 rad/s instead of overspeed trip when load disappears | decisions/2026-10.md |

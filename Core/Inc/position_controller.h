@@ -99,6 +99,7 @@ typedef struct {
 
   /* internal state */
   float velocity_integrator;
+  int8_t torque_limiting;        /* MODE_TORQUE speed limiter: direction held (+1/-1), 0 = off (D-FW-2026-10-09-34) */
   /* Velocity estimate window (D-FW-2026-10-01-01): ring of the last POSITION_CONTROLLER_VELOCITY_WINDOW
    * (position step, dt) pairs; velocity_measured = sum(step) / sum(dt). A single-sample finite
    * difference of a 12-bit encoder over ~0.5 ms has 1-count quantisation plus timestamp jitter, which

@@ -59,6 +59,7 @@
 #define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      100.0f   /* rad/s rotor side; Owner 2026-10-09, D-FW-2026-10-09-33 */
 #define POSITION_CONTROLLER_FRICTION_FF_DEFAULT_NM     0.02f  /* Nm: measured steady torque at constant speed, about 0.021 Nm (D-FW-2026-10-01-01) */
 #define POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT 100.0f  /* rad/s^2 at the rotor (gear ratio 1): 0 to 60 rad/s in 0.6 s */
+#define POSITION_CONTROLLER_BRAKE_MARGIN                0.8f     /* fraction of the accel limit used for the stopping profile */
 #define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
 #define POSITION_CONTROLLER_VELOCITY_WINDOW             4U       /* samples; must match the array size in position_controller.h */
 
@@ -91,6 +92,7 @@ void PositionController_init(PositionController *pc) {
   pc->position_setpoint = 0.f;
 
   pc->velocity_integrator = 0.f;
+  pc->torque_limiting = 0;
   pc->vel_win_n = 0U;
   pc->vel_win_idx = 0U;
   for (uint8_t i = 0U; i < POSITION_CONTROLLER_VELOCITY_WINDOW; i++) {
@@ -107,6 +109,7 @@ void PositionController_reset(PositionController *pc) {
   pc->position_setpoint = pc->position_measured;
   pc->velocity_setpoint = pc->velocity_measured;
   pc->velocity_integrator = 0.f;
+  pc->torque_limiting = 0;
   pc->torque_setpoint = 0.f;
   pc->torque_target = 0.f;
   pc->velocity_target = 0.f;
@@ -215,8 +218,17 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
     pc->position_setpoint = clampRange(pc->position_target,
                                         pc->position_limit_lower, pc->position_limit_upper);
     float position_error = pc->position_setpoint - pc->position_measured;
-    slewVelocitySetpoint(pc, FOC_clampf(pc->position_kp * position_error,
-                                         -pc->velocity_limit, pc->velocity_limit), dt_s);
+    float wanted = pc->position_kp * position_error;
+    /* Braking-aware demand (D-FW-2026-10-09-34): the linear law alone asks for a deceleration of
+     * kp x speed, and with velocity_accel_limit slewing the setpoint a large move overshot (15 rad
+     * step: 6.3 rad, one rotor revolution). Cap the demand at the speed from which the accel limit
+     * can still stop inside the remaining error, with 20% margin for the velocity loop lag. */
+    if (pc->velocity_accel_limit > 0.f) {
+      float v_brake = sqrtf(2.f * POSITION_CONTROLLER_BRAKE_MARGIN * pc->velocity_accel_limit
+                            * fabsf(position_error));
+      wanted = FOC_clampf(wanted, -v_brake, v_brake);
+    }
+    slewVelocitySetpoint(pc, FOC_clampf(wanted, -pc->velocity_limit, pc->velocity_limit), dt_s);
   } else if (mode == PC_MODE_VELOCITY) {
     slewVelocitySetpoint(pc, FOC_clampf(pc->velocity_target,
                                          -pc->velocity_limit, pc->velocity_limit), dt_s);
@@ -254,6 +266,45 @@ void PositionController_update(PositionController *pc, uint8_t mode, float mech_
   } else if (mode == PC_MODE_TORQUE) {
     /* User sets torque_target directly; no cascade. Matches BHL's documented behavior for
      * MODE_TORQUE (position_controller.h's own doc comment). */
-    pc->torque_setpoint = FOC_clampf(pc->torque_target, -pc->torque_limit, pc->torque_limit);
+    float tq = FOC_clampf(pc->torque_target, -pc->torque_limit, pc->torque_limit);
+    /* Speed limiter (D-FW-2026-10-09-34): with the load gone a torque command accelerates the rotor
+     * until the overspeed trip (bench: 40 to 80 ms at 0.1 to 0.2 Nm) and the joint goes limp. Once the
+     * speed is at the velocity limit and the torque still pushes further, hold the limit with the same
+     * velocity PI as the velocity mode, started from the friction torque. The torque never
+     * exceeds the command in the direction of motion, so a lighter command or a reversal ends it. */
+    float v = pc->velocity_measured;
+    float vlim = pc->velocity_limit;
+    /* torque_limiting holds the direction (+1/-1) being limited, 0 = off. It latches: encoder velocity
+     * noise (+-10 rad/s) around the limit must not end it and re-enter at the commanded torque. */
+    if (pc->velocity_valid && vlim > 0.f) {
+      if (pc->torque_limiting == 0 && fabsf(v) >= vlim && tq * v > 0.f) {
+        pc->torque_limiting = (v > 0.f) ? 1 : -1;
+        /* Start from the friction torque, not the command: entering at the commanded torque keeps
+         * accelerating while the integrator unwinds (bench: 146 rad/s peak at 0.2 Nm, 150 trips). */
+        pc->velocity_integrator = (float)pc->torque_limiting * pc->friction_ff_nm;
+      } else if (pc->torque_limiting != 0) {
+        float s = (float)pc->torque_limiting;
+        if (tq * s <= 0.f || s * v < 0.5f * vlim) {
+          pc->torque_limiting = 0;
+        } else {
+          pc->velocity_integrator = FOC_clampf(
+              pc->velocity_integrator + pc->velocity_ki * (s * vlim - v) * dt_s,
+              -pc->torque_limit, pc->torque_limit);
+        }
+      }
+      if (pc->torque_limiting != 0) {
+        float s = (float)pc->torque_limiting;
+        float pi = FOC_clampf(pc->velocity_kp * (s * vlim - v) + pc->velocity_integrator,
+                              -pc->torque_limit, pc->torque_limit);
+        if (s * pi >= s * tq) {
+          pc->torque_limiting = 0;     /* the PI no longer binds: back to the plain command */
+        } else {
+          tq = pi;
+        }
+      }
+    } else {
+      pc->torque_limiting = 0;
+    }
+    pc->torque_setpoint = tq;
   }
 }
