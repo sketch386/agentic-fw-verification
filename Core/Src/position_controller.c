@@ -56,7 +56,7 @@
 #define POSITION_CONTROLLER_VELOCITY_KP_DEFAULT         0.006f
 #define POSITION_CONTROLLER_VELOCITY_KI_DEFAULT         0.03f
 #define POSITION_CONTROLLER_TORQUE_LIMIT_DEFAULT_NM     0.4f     /* conservative; ~i_limit*Kt */
-#define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      20.0f    /* rad/s, conservative */
+#define POSITION_CONTROLLER_VELOCITY_LIMIT_DEFAULT      100.0f   /* rad/s rotor side; Owner 2026-10-09, D-FW-2026-10-09-33 */
 #define POSITION_CONTROLLER_FRICTION_FF_DEFAULT_NM     0.02f  /* Nm: measured steady torque at constant speed, about 0.021 Nm (D-FW-2026-10-01-01) */
 #define POSITION_CONTROLLER_VELOCITY_ACCEL_LIMIT_DEFAULT 100.0f  /* rad/s^2 at the rotor (gear ratio 1): 0 to 60 rad/s in 0.6 s */
 #define POSITION_CONTROLLER_TORQUE_FILTER_ALPHA_DEFAULT 0.2f
