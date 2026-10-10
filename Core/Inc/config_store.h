@@ -75,8 +75,14 @@ typedef struct {
   uint32_t struct_version;                 /* CONFIG_STORE_VERSION */
   uint32_t device_id;                      /* PARAM_DEVICE_ID, DEVICE_CAN_ID convention [1,63] */
   uint32_t watchdog_timeout_ms;            /* PARAM_WATCHDOG_TIMEOUT-equivalent */
-  float    bus_undervoltage_threshold_v;   /* TODO D-2026-09-10-03 OPEN -- unused placeholder */
-  float    bus_overvoltage_threshold_v;    /* TODO D-2026-09-10-03 OPEN -- unused placeholder */
+  /* These two words were the unused bus_under/overvoltage_threshold_v placeholders (always written as 0.0f; the
+   * policy that replaced them uses compiled constants, D-FW-2026-10-09-21). Reused 2026-10-10 (D-FW-2026-10-10-05)
+   * without changing the record size or version, so a stored calibration is not lost:
+   *   host_gear_ratio: signed rotor-turns per output-turn for the host interface, see host_units.h.
+   *   ext_flags: high half 0x4745 marker + low-half flags. A record from before this change holds 0.0f here (no
+   *   marker), which reads as gear ratio 1.0, so old records behave exactly as before. */
+  float    host_gear_ratio;
+  uint32_t ext_flags;
   uint32_t pole_pairs;                     /* motor-profile value, Motor Controls Engineer's to set */
   float    flux_offset_rad;                /* calibration output, Motor Controls Engineer's to set */
   uint32_t current_limit_placeholder_mA;   /* CONSERVATIVE PLACEHOLDER ONLY, KGR-20260830-01 OPEN.
@@ -123,6 +129,10 @@ void ConfigStore_setFluxOffsetRad(float flux_offset_rad);
  * 1.0 for an unset or invalid stored value. RAM only until ConfigStore_save(). */
 uint8_t ConfigStore_setBusVoltageGain(float gain);
 float ConfigStore_getBusVoltageGain(void);
+/* Host gear ratio (signed, 0.1 <= |g| <= 1000; returns 0 and changes nothing otherwise). The getter returns 1.0
+ * when no valid value is stored (old record, bad value). RAM only until ConfigStore_save(). */
+uint8_t ConfigStore_setHostGearRatio(float gear_ratio);
+float ConfigStore_getHostGearRatio(void);
 
 /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: read/write
  * the in-RAM calibration_valid flag. Set by foc_controller.c's runCalibrationSequence() on a

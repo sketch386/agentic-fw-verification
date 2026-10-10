@@ -79,6 +79,8 @@ static float s_flux_offset_param;    /* PARAM_ENCODER_FLUX_OFFSET (rad) */
 static float s_bus_gain_param = 1.0f;      /* PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN: WRITABLE, validated in the main loop */
 static float s_bus_gain_applied = 1.0f;
 static uint32_t s_bus_status_param;        /* PARAM_POWERSTAGE_BUS_POLICY_STATUS */
+static float s_gear_param = 1.0f;          /* PARAM_POSITION_CONTROLLER_GEAR_RATIO: WRITABLE, validated in the main loop */
+static float s_gear_applied = 1.0f;        /* D-FW-2026-10-10-05 */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -113,6 +115,7 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_ENCODER_FLUX_OFFSET,             &s_flux_offset_param, 0 },
   { PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN,     &s_bus_gain_param,    1 },
   { PARAM_POWERSTAGE_BUS_POLICY_STATUS,    &s_bus_status_param,  0 },
+  { PARAM_POSITION_CONTROLLER_GEAR_RATIO,  &s_gear_param,        1 },
 };
 
 /* USER CODE END PV */
@@ -271,6 +274,9 @@ int main(void)
   s_error_param = 0U;
   s_bus_gain_applied = ConfigStore_getBusVoltageGain();
   s_bus_gain_param = s_bus_gain_applied;
+  s_gear_applied = ConfigStore_getHostGearRatio();
+  s_gear_param = s_gear_applied;
+  FocController_setHostGearRatio(s_gear_applied);
 
   /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
    * s_param_table's own comment above for why), after FocController_init(), before
@@ -368,6 +374,27 @@ int main(void)
         CANDispatch_reportRxFormatFault();
       }
     }
+    /* Host gear ratio (D-FW-2026-10-10-05): same acceptance rule as the bus gain above. Only while not energized,
+     * because the host's position/velocity/torque targets change meaning with it. */
+    if (ConfigStore_getHostGearRatio() != s_gear_applied && s_gear_param == s_gear_applied) {
+      /* changed underneath us (FUNC_FLASH load): resync, and re-point the controller's host scale */
+      if (!ModeStateMachine_isEnergized()) {
+        s_gear_applied = ConfigStore_getHostGearRatio();
+        s_gear_param = s_gear_applied;
+        FocController_setHostGearRatio(s_gear_applied);
+      }
+    }
+    if (s_gear_param != s_gear_applied) {
+      float g = s_gear_param;
+      if (!ModeStateMachine_isEnergized() && ConfigStore_setHostGearRatio(g)) {
+        FocController_setHostGearRatio(g);
+        s_gear_applied = g;
+      } else {
+        s_gear_param = s_gear_applied;
+        CANDispatch_reportRxFormatFault();
+      }
+    }
+    FocController_refreshHostTelemetry();
     MotorHAL_getFeedback(&s_feedback);
 
     /* *** MOTOR CONTROLS ENGINEER ADDITIONS (2026-09-10), see docs/decisions.md *** */

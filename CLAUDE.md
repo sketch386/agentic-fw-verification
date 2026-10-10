@@ -23,6 +23,7 @@ driver, PWM, current-sense, or CAN code.
 - Encoder: AS5600L over I2C1.
 - Host sequence after boot (verified D-FW-2026-10-09-22): offsets are measured automatically while idle; NMT IDLE first
   (DISABLED -> closed-loop is rejected), then the mode, then PDO_2/PDO_3 targets with traffic at least every second (watchdog).
+- Host interface is in output-shaft units (D-FW-2026-10-10-05): SDO 0x01C signed `gear_ratio` (stored; board 2 = 15, default 1.0), applied only to PDO/SDO position, velocity and torque; the control loops, limits (100 rad/s, 0.4 Nm, 7.5 A, 150 rad/s) and trips stay rotor-side. Watchdog: the counter is reset only by PDO/heartbeat frames and is not restarted at mode entry, so send PDOs without a gap after a mode request (docs/open_gaps.md).
 - Limits and protections now in the image (2026-10-09): velocity setpoint limit 100 rad/s rotor side (Owner, D-FW-2026-10-09-33;
   clean ceiling set by the AS5600 update step, D-FW-2026-10-09-32), overspeed trip 150 rad/s, SW overcurrent trip 7.5 A, bus OV/UV
   policy, independent watchdog 1 s fed from the main loop only while the 10 kHz control tick runs, fault handlers clear TIM1 MOE

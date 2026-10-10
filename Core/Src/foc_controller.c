@@ -12,6 +12,7 @@
 #include "mode_state_machine.h"
 #include "config_store.h"
 #include "can_dispatch.h"
+#include "host_units.h"
 #include <math.h>
 
 /* --------------------------------------------------------------------------------------------
@@ -1806,21 +1807,43 @@ void FocController_setVoltageOverrideABC(float v_a, float v_b, float v_c) {
   s_vc_override = v_c;
 }
 
+/* Host-unit mirrors (output shaft), refreshed from the rotor-side controller state by
+ * FocController_refreshHostTelemetry() in the main loop. */
+static volatile float s_host_gear_ratio = 1.0f;
+static float s_host_position = 0.f, s_host_velocity = 0.f, s_host_torque = 0.f;
+
+void FocController_setHostGearRatio(float gear_ratio) {
+  if (HostUnits_isValidGearRatio(gear_ratio)) {
+    s_host_gear_ratio = gear_ratio;
+  }
+}
+
+float FocController_getHostGearRatio(void) {
+  return s_host_gear_ratio;
+}
+
+void FocController_refreshHostTelemetry(void) {
+  float g = s_host_gear_ratio;
+  s_host_position = HostUnits_positionToHost(g, s_pc.position_measured_reported);
+  s_host_velocity = HostUnits_velocityToHost(g, s_pc.velocity_measured);
+  s_host_torque = HostUnits_torqueToHost(g, s_pc.torque_measured);
+}
+
 const float *FocController_getPositionMeasuredPtr(void) {
   /* *** FIX (2026-09-11, code-review finding, "dormant position_offset read/write asymmetry", see
    * docs/decisions.md and position_controller.h's doc comment on position_measured_reported) ***:
    * now points at the offset-subtracted mirror, not the raw internal-control-math value, so this
    * CAN-exposed telemetry stays consistent with FocController's own position-target setter (below),
-   * which DOES apply position_offset on the way in. */
-  return &s_pc.position_measured_reported;
+   * which DOES apply position_offset on the way in. Now the host-unit mirror (D-FW-2026-10-10-05). */
+  return &s_host_position;
 }
 
 const float *FocController_getVelocityMeasuredPtr(void) {
-  return &s_pc.velocity_measured;
+  return &s_host_velocity;
 }
 
 const float *FocController_getTorqueMeasuredPtr(void) {
-  return &s_pc.torque_measured;
+  return &s_host_torque;
 }
 
 const float *FocController_getIqMeasuredPtr(void) {
@@ -1848,13 +1871,15 @@ float FocController_getLastCalibrationExcursionRad(void) {
  * motor when a mode is entered. */
 void CANDispatch_onTargetsReceived(uint8_t is_pdo2, float position_target, float second_target,
                                    float *position_measured, float *second_measured) {
-  PositionController_setPositionTarget(&s_pc, position_target);
+  /* Host values are output-shaft units; the controller works in rotor units (host_units.h). */
+  float g = s_host_gear_ratio;
+  PositionController_setPositionTarget(&s_pc, HostUnits_positionToRotor(g, position_target));
   if (is_pdo2) {
-    PositionController_setVelocityTarget(&s_pc, second_target);
-    *second_measured = s_pc.velocity_measured;
+    PositionController_setVelocityTarget(&s_pc, HostUnits_velocityToRotor(g, second_target));
+    *second_measured = HostUnits_velocityToHost(g, s_pc.velocity_measured);
   } else {
-    PositionController_setTorqueTarget(&s_pc, second_target);
-    *second_measured = s_pc.torque_measured;
+    PositionController_setTorqueTarget(&s_pc, HostUnits_torqueToRotor(g, second_target));
+    *second_measured = HostUnits_torqueToHost(g, s_pc.torque_measured);
   }
-  *position_measured = PositionController_getPositionMeasured(&s_pc);
+  *position_measured = HostUnits_positionToHost(g, PositionController_getPositionMeasured(&s_pc));
 }

@@ -94,8 +94,12 @@ typedef enum {
   PARAM_POWERSTAGE_UNDERVOLTAGE_THRESHOLD     = 0x0F4U,
   PARAM_POWERSTAGE_OVERVOLTAGE_THRESHOLD      = 0x0F8U,
   PARAM_POWERSTAGE_BUS_VOLTAGE_MEASURED       = 0x100U,
+  PARAM_POSITION_CONTROLLER_GEAR_RATIO        = 0x01CU,   /* BHL's ID; writable float, signed, see below */
   PARAM_MOTOR_POLE_PAIRS                      = 0x104U,
   PARAM_ENCODER_FLUX_OFFSET                   = 0x13CU,
+  /* 0x01C gear ratio (D-KB-2026-10-10-08): rotor turns per output turn, signed, 0.1 <= |g| <= 1000, default 1.0.
+   * The host interface is in output-shaft units (position, velocity, torque); writes are accepted only while not
+   * energized and persisted with the FUNC_FLASH store. */
   /* Board-specific extensions (not in BHL's table; chosen above its highest ID): 0x200 = per-board bus-voltage gain
    * (writable float in [0.9, 1.1], applied only while not energized, persisted with FUNC_FLASH store), 0x204 = bus
    * policy status (read-only: bit0 OV regen cut, bit1 UV warning, bit2 UV fault latched). */

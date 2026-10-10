@@ -6,6 +6,7 @@
  */
 
 #include "config_store.h"
+#include "host_units.h"
 #include "can_dispatch.h"
 #include "mode_state_machine.h"
 #include "motor_hal.h"
@@ -102,8 +103,8 @@ static void applyDefaults(ConfigStore_Data *cfg) {
   cfg->struct_version = CONFIG_STORE_VERSION;
   cfg->device_id = 1U;                          /* DEVICE_CAN_ID convention default, BHL conf.h */
   cfg->watchdog_timeout_ms = 1000U;              /* BHL app.c default */
-  cfg->bus_undervoltage_threshold_v = 0.f;       /* TODO D-2026-09-10-03 OPEN -- unused */
-  cfg->bus_overvoltage_threshold_v = 0.f;        /* TODO D-2026-09-10-03 OPEN -- unused */
+  cfg->host_gear_ratio = 1.0f;                   /* D-FW-2026-10-10-05, see config_store.h */
+  cfg->ext_flags = HOST_UNITS_EXT_MARKER;
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: was 1U (a purely
    * arbitrary placeholder, wrong for any real PMSM), despite decisions.md D-2026-09-10-09 already
    * claiming this exact field had been changed to 14 alongside motor_hal.c's s_pole_pairs default
@@ -195,6 +196,19 @@ void ConfigStore_setFluxOffsetRad(float flux_offset_rad) {
 
 uint8_t ConfigStore_isCalibrationValid(void) {
   return (s_config.calibration_valid != 0U) ? 1U : 0U;
+}
+
+uint8_t ConfigStore_setHostGearRatio(float gear_ratio) {
+  if (!HostUnits_isValidGearRatio(gear_ratio)) {
+    return 0U;
+  }
+  s_config.host_gear_ratio = gear_ratio;
+  s_config.ext_flags = (s_config.ext_flags & ~HOST_UNITS_EXT_MARKER_MASK) | HOST_UNITS_EXT_MARKER;
+  return 1U;
+}
+
+float ConfigStore_getHostGearRatio(void) {
+  return HostUnits_gearFromStored(s_config.host_gear_ratio, s_config.ext_flags);
 }
 
 uint8_t ConfigStore_setBusVoltageGain(float gain) {

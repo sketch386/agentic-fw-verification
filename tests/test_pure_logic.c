@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
+#include "../Core/Inc/host_units.h"   /* the real header, not a mirror (D-FW-2026-10-10-05) */
 
 static int g_failures = 0;
 
@@ -1345,6 +1346,46 @@ static void test_calibration_duty_write_guards_against_session_confusion(void) {
         "calibration then begins from the neutral state its own mode-entry established");
 }
 
+/* --- host_units.h (the firmware's own header): output-side host units, signed gear ratio, stored-record rules. --- */
+static void test_host_units(void) {
+  const float tol = 1e-5f;
+  /* default 1.0: host values equal rotor values (no behavior change for existing hosts and records) */
+  CHECK(HostUnits_positionToRotor(1.0f, 2.5f) == 2.5f && HostUnits_velocityToHost(1.0f, -7.0f) == -7.0f
+        && HostUnits_torqueToRotor(1.0f, 0.3f) == 0.3f, "host units: gear 1.0 is the identity");
+  /* 15:1: 1 output rad = 15 rotor rad, 1 output rad/s = 15 rotor rad/s, 1 Nm at the output = 1/15 Nm at the rotor */
+  CHECK(fabsf(HostUnits_positionToRotor(15.0f, 1.0f) - 15.0f) < tol, "host units: position host->rotor x15");
+  CHECK(fabsf(HostUnits_velocityToRotor(15.0f, 1.0f) - 15.0f) < tol, "host units: velocity host->rotor x15");
+  CHECK(fabsf(HostUnits_torqueToRotor(15.0f, 1.5f) - 0.1f) < tol, "host units: torque host->rotor /15");
+  CHECK(fabsf(HostUnits_positionToHost(15.0f, 15.0f) - 1.0f) < tol, "host units: position rotor->host /15");
+  CHECK(fabsf(HostUnits_torqueToHost(15.0f, 0.1f) - 1.5f) < tol, "host units: torque rotor->host x15");
+  /* the rotor's 100 rad/s velocity limit is 6.67 rad/s at the output at 15:1 */
+  CHECK(fabsf(HostUnits_velocityToHost(15.0f, 100.0f) - 6.6666667f) < 1e-4f, "host units: 100 rad/s rotor = 6.67 rad/s output at 15:1");
+  /* sign: negative ratio reverses the output direction in all three quantities, torque included */
+  CHECK(HostUnits_positionToRotor(-15.0f, 1.0f) == -15.0f && HostUnits_velocityToHost(-15.0f, 30.0f) == -2.0f
+        && HostUnits_torqueToHost(-15.0f, 0.1f) < 0.0f && HostUnits_torqueToRotor(-15.0f, -1.5f) > 0.0f,
+        "host units: negative ratio flips position, velocity and torque");
+  /* round trips */
+  { float g = -15.0f, x = 3.14159f;
+    CHECK(fabsf(HostUnits_positionToHost(g, HostUnits_positionToRotor(g, x)) - x) < tol
+          && fabsf(HostUnits_velocityToHost(g, HostUnits_velocityToRotor(g, x)) - x) < tol
+          && fabsf(HostUnits_torqueToHost(g, HostUnits_torqueToRotor(g, x)) - x) < tol, "host units: round trips"); }
+  /* validity: finite, 0.1 <= |g| <= 1000, never 0 or NaN or inf */
+  CHECK(HostUnits_isValidGearRatio(1.0f) && HostUnits_isValidGearRatio(15.0f) && HostUnits_isValidGearRatio(-15.0f)
+        && HostUnits_isValidGearRatio(0.1f) && HostUnits_isValidGearRatio(1000.0f), "host units: valid ratios accepted");
+  CHECK(!HostUnits_isValidGearRatio(0.0f) && !HostUnits_isValidGearRatio(-0.0f) && !HostUnits_isValidGearRatio(0.05f)
+        && !HostUnits_isValidGearRatio(1000.1f) && !HostUnits_isValidGearRatio(NAN) && !HostUnits_isValidGearRatio(INFINITY)
+        && !HostUnits_isValidGearRatio(-INFINITY), "host units: 0, tiny, huge, NaN and inf rejected");
+  /* stored record: only a marked, valid value counts; everything else (old records) is 1.0 */
+  CHECK(HostUnits_gearFromStored(0.0f, 0U) == 1.0f, "host units: old record (0.0 placeholder, no marker) -> 1.0");
+  CHECK(HostUnits_gearFromStored(19.2f, 0U) == 1.0f, "host units: unmarked non-zero placeholder is not trusted -> 1.0");
+  CHECK(HostUnits_gearFromStored(15.0f, HOST_UNITS_EXT_MARKER) == 15.0f, "host units: marked valid value is used");
+  CHECK(HostUnits_gearFromStored(-15.0f, HOST_UNITS_EXT_MARKER | HOST_UNITS_EXT_FLAG_CAN_TERM) == -15.0f,
+        "host units: flag bits do not disturb the marker");
+  CHECK(HostUnits_gearFromStored(0.0f, HOST_UNITS_EXT_MARKER) == 1.0f && HostUnits_gearFromStored(NAN, HOST_UNITS_EXT_MARKER) == 1.0f
+        && HostUnits_gearFromStored(5000.0f, HOST_UNITS_EXT_MARKER) == 1.0f, "host units: marked but invalid value -> 1.0");
+  CHECK(HostUnits_gearFromStored(15.0f, 0xFFFFFFFFUL) == 1.0f, "host units: erased-flash ext_flags (all ones) is not the marker");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -1375,6 +1416,7 @@ int main(void) {
   test_vabc_override_uses_peak_phase_realizability_check();
   test_calibration_param_override_guards_against_session_confusion();
   test_calibration_duty_write_guards_against_session_confusion();
+  test_host_units();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

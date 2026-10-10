@@ -1,0 +1,196 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc rb {a} { return [lindex [read_memory $a 8 1] 0] }
+proc rh {a} { return [lindex [read_memory $a 16 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc ang {} { return [expr {[rh [expr {@SYM:s_encoder@ + 4}]] * 6.2831853 / 4096.0}] }
+proc wrap {d} { while {$d > 3.14159265} { set d [expr {$d - 6.2831853}] }; while {$d < -3.14159265} { set d [expr {$d + 6.2831853}] }; return $d }
+proc state {} { return [list [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@]] }
+proc peak {} { set p 0.0; foreach o {32 36 40} { set x [expr {abs([f32 [r1 [expr {@SYM:s_current_sense@ + $o}]]])}]; if {$x > $p} { set p $x } }; return $p }
+
+proc pc {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc pos {} { return [pc 72] }
+proc vel {} { return [pc 68] }
+halt
+resume
+# Host units on the output side (D-FW-2026-10-10-05): SDO 0x01C gear ratio, storage, scaling of velocity/position/torque.
+# Rotor velocity <= about 20 rad/s, torque pulse 0.1 s. Aborts the motion parts on peak phase current > 3 A.
+proc rd32 {a} { return [r1 $a] }
+proc gp {} { return [f32 [r1 @SYM:s_gear_param@]] }
+proc ga {} { return [f32 [r1 @SYM:s_gear_applied@]] }
+proc hpos {} { return [f32 [r1 @SYM:s_host_position@]] }
+proc hvel {} { return [f32 [r1 @SYM:s_host_velocity@]] }
+proc htq {} { return [f32 [r1 @SYM:s_host_torque@]] }
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc sdo_gear {v_bits} { send 0x601 8 [expr {0x20 | (0x1C << 8)}] $v_bits }
+proc report {tag} {
+  set st [state]
+  echo [format "SOAK %s gear_param=%.4f gear_applied=%.4f mode=0x%02x err=0x%x host_pos=%.4f rotor_pos=%.4f host_vel=%.3f rotor_vel=%.3f host_tq=%.4f ipk=%.2f" $tag [gp] [ga] [lindex $st 0] [lindex $st 1] [hpos] [pos] [hvel] [vel] [htq] [ipk]]
+}
+proc guard {} { if {[ipk] > 3.0} { nmt 0x00; echo "SOAK GUARD peak current [ipk] A"; return 1 }; return 0 }
+proc pdo2 {p v secs} {
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < [expr {int($secs * 1000)}]} {
+    send 0x301 8 [f2bits $p] [f2bits $v]
+    if {[guard]} { return 1 }
+  }
+  return 0
+}
+proc pdo3 {p tq secs} {
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < [expr {int($secs * 1000)}]} {
+    send 0x401 8 [f2bits $p] [f2bits $tq]
+    if {[guard]} { return 1 }
+  }
+  return 0
+}
+reset run
+sleep 2500
+halt
+resume
+report "T0_boot"
+echo [format "SOAK T0 flash record gear=0x%08x ext=0x%08x" [r1 0x0801F810] [r1 0x0801F814]]
+
+# T1 SDO writes while not energized: invalid values must be rejected and reverted
+sdo_gear 0
+sleep 150
+report "T1_write_0"
+sdo_gear 0x7FC00000
+sleep 150
+report "T1_write_nan"
+sdo_gear [f2bits 2000.0]
+sleep 150
+report "T1_write_2000"
+sdo_gear [f2bits 0.05]
+sleep 150
+report "T1_write_0.05"
+sdo_gear [f2bits 15.0]
+sleep 150
+report "T1_write_15"
+echo [format "SOAK T1 host_pos*15=%.4f rotor_pos=%.4f" [expr {[hpos]*15.0}] [pos]]
+
+# T2 store, then check the flash record
+send 0x681 1 1 0
+sleep 400
+echo [format "SOAK T2 flash record gear=0x%08x (15.0f = 0x41700000) ext=0x%08x" [r1 0x0801F810] [r1 0x0801F814]]
+
+# T3 reset: persisted?
+reset run
+sleep 2500
+halt
+resume
+report "T3_after_reset"
+
+# T4 velocity: host 1.3333 rad/s output -> rotor 20 rad/s
+nmt 0x01
+sleep 100
+nmt 0x12
+sleep 100
+mww @SYM:t_ipk@ 0
+set g [pdo2 0.0 1.33333 2.5]
+set sum 0.0; set n 0
+set t0 [clock milliseconds]
+while {([clock milliseconds] - $t0) < 700} {
+  send 0x301 8 0 [f2bits 1.33333]
+  set sum [expr {$sum + [vel]}]; incr n
+}
+echo [format "SOAK T4 velocity mean rotor_vel=%.2f rad/s (want 20) host_vel mirror=%.3f (want 1.333) n=%d" [expr {$sum/$n}] [hvel] $n]
+report "T4_velocity"
+# T5 gear write while energized must be refused
+sdo_gear [f2bits 5.0]
+set t0 [clock milliseconds]
+while {([clock milliseconds] - $t0) < 400} { send 0x301 8 0 [f2bits 1.33333] }
+report "T5_write_5_while_energized"
+echo [format "SOAK T5 stored flash gear=0x%08x" [r1 0x0801F810]]
+pdo2 0.0 0.0 0.6
+nmt 0x00
+sleep 300
+
+# T6 position: +0.0667 rad host = +1.0 rad rotor
+nmt 0x01
+sleep 100
+nmt 0x13
+sleep 150
+set p0 [pos]; set h0 [hpos]
+pdo2 [expr {$h0 + 0.066667}] 0.0 2.0
+sleep 100
+set p1 [pos]; set h1 [hpos]
+echo [format "SOAK T6 position step: host delta=%.4f rad (want 0.0667), rotor delta=%.3f rad (want 1.000)" [expr {$h1-$h0}] [expr {$p1-$p0}]]
+report "T6_position"
+nmt 0x00
+sleep 300
+
+# T7 torque pulse: host 0.45 Nm = 0.03 Nm rotor (about 0.37 A); a missing /15 would be 5 A
+nmt 0x01
+sleep 100
+nmt 0x11
+sleep 100
+mww @SYM:t_ipk@ 0
+pdo3 0.0 0.45 0.10
+set pk [ipk]
+nmt 0x01
+sleep 100
+echo [format "SOAK T7 torque pulse 0.45 Nm host for 0.10 s: peak phase current %.2f A (want about 0.4 to 1.0 A, rotor torque 0.03 Nm), rotor_vel=%.1f" $pk [vel]]
+nmt 0x00
+sleep 500
+
+# T8 negative ratio: host +1.3333 rad/s -> rotor -20 rad/s
+sdo_gear [f2bits -15.0]
+sleep 150
+report "T8_write_minus15"
+nmt 0x01
+sleep 100
+nmt 0x12
+sleep 100
+mww @SYM:t_ipk@ 0
+pdo2 0.0 1.33333 2.0
+set sum 0.0; set n 0
+set t0 [clock milliseconds]
+while {([clock milliseconds] - $t0) < 600} {
+  send 0x301 8 0 [f2bits 1.33333]
+  set sum [expr {$sum + [vel]}]; incr n
+}
+echo [format "SOAK T8 gear -15: mean rotor_vel=%.2f rad/s (want -20) host_vel mirror=%.3f (want +1.333)" [expr {$sum/$n}] [hvel]]
+pdo2 0.0 0.0 0.6
+nmt 0x00
+sleep 300
+
+# T9 back to +15 and store (left on the board)
+sdo_gear [f2bits 15.0]
+sleep 150
+send 0x681 1 1 0
+sleep 400
+report "T9_final"
+echo [format "SOAK T9 flash record gear=0x%08x ext=0x%08x" [r1 0x0801F810] [r1 0x0801F814]]
+halt
+resume
+shutdown

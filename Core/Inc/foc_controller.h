@@ -131,8 +131,18 @@ void FocController_setVoltageOverrideQD(float v_q, float v_d);
 void FocController_setVoltageOverrideAlphaBeta(float v_alpha, float v_beta);
 void FocController_setVoltageOverrideABC(float v_a, float v_b, float v_c);
 
+/* Host interface units (D-KB-2026-10-10-08, D-FW-2026-10-10-05, host_units.h): position/velocity/torque targets
+ * received from the host and the measured values returned to it (PDO replies, SDO telemetry below) are in OUTPUT
+ * shaft units; the control loops and every limit stay in rotor units. Default 1.0 = host values equal rotor values.
+ * Set at boot from the config record and from the SDO write; the caller must not change it while energized. */
+void FocController_setHostGearRatio(float gear_ratio);
+float FocController_getHostGearRatio(void);
+/* Refresh the host-unit telemetry mirrors the three pointers below return. Main loop, every iteration. */
+void FocController_refreshHostTelemetry(void);
+
 /* --- Read-only telemetry pointers, for binding directly into a CANDispatch_ParamEntry table
- * (matches how main.c already binds &s_feedback.i_a etc. -- see main.c). --- */
+ * (matches how main.c already binds &s_feedback.i_a etc. -- see main.c). Position/velocity/torque point at
+ * host-unit mirrors (output shaft). --- */
 const float *FocController_getPositionMeasuredPtr(void);
 const float *FocController_getVelocityMeasuredPtr(void);
 const float *FocController_getTorqueMeasuredPtr(void);
