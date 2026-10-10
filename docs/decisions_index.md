@@ -159,3 +159,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-33 | 2026-10-09 | Velocity limit set to 100 rad/s rotor side (Owner); live run +/-100 rad/s, 956 rpm, no errors | decisions/2026-10.md |
 | D-FW-2026-10-09-34 | 2026-10-09 | Position mode: braking-aware velocity demand; 15 rad step overshot 6.3 rad, now 0.001 rad | decisions/2026-10.md |
 | D-FW-2026-10-09-35 | 2026-10-09 | Torque mode: speed limiter holds 100 rad/s instead of overspeed trip when load disappears | decisions/2026-10.md |
+| D-FW-2026-10-09-36 | 2026-10-09 | Encoder sample gaps 2-14 ms drew 5-11 A and tripped; coast-on-stale fix on branch wip/encoder-gap-coast, bench verification pending | decisions/2026-10.md |
