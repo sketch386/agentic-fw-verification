@@ -1,2 +1,7 @@
 # Normalize line endings: LF in the repo, working copies may use CRLF (CubeMX/CubeIDE on Windows).
 * text=auto
+
+# bench scripts run under Git Bash / OpenOCD: keep LF
+tools/bench/*.sh text eol=lf
+tools/bench/*.py text eol=lf
+tools/bench/templates/*.tmpl text eol=lf
