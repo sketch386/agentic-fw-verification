@@ -23,6 +23,11 @@ driver, PWM, current-sense, or CAN code.
 - Encoder: AS5600L over I2C1.
 - Host sequence after boot (verified D-FW-2026-10-09-22): offsets are measured automatically while idle; NMT IDLE first
   (DISABLED -> closed-loop is rejected), then the mode, then PDO_2/PDO_3 targets with traffic at least every second (watchdog).
+- Limits and protections now in the image (2026-10-09): velocity setpoint limit 100 rad/s rotor side (Owner, D-FW-2026-10-09-33;
+  clean ceiling set by the AS5600 update step, D-FW-2026-10-09-32), overspeed trip 150 rad/s, SW overcurrent trip 7.5 A, bus OV/UV
+  policy, independent watchdog 1 s fed from the main loop only while the 10 kHz control tick runs, fault handlers clear TIM1 MOE
+  (D-FW-2026-10-09-26), CAN bus-off restart in the main loop (-29, recovery path not exercised on hardware). PDO_2 receive ID 0x301,
+  PDO_3 receive ID 0x401 (device 1).
 - CAN: FDCAN1, Standard ID, Classic CAN, 1 Mbps (verified on a two-board loop; Jetson-side host test pending).
 - Debug probe: STLINK-V3SET.
 
