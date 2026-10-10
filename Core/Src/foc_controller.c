@@ -1588,10 +1588,6 @@ void FocController_tick(void) {
     feedbackCoast();
     return;
   }
-  if (s_feedback_coasting) {
-    s_cc.i_q_integrator = 0.f;   /* the integrators held a torque for a rotor state that has since moved on */
-    s_cc.i_d_integrator = 0.f;
-  }
 
   switch (mode) {
     case MODE_CURRENT:
