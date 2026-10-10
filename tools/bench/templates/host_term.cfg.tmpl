@@ -1,0 +1,83 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc rb {a} { return [lindex [read_memory $a 8 1] 0] }
+proc rh {a} { return [lindex [read_memory $a 16 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc ang {} { return [expr {[rh [expr {@SYM:s_encoder@ + 4}]] * 6.2831853 / 4096.0}] }
+proc wrap {d} { while {$d > 3.14159265} { set d [expr {$d - 6.2831853}] }; while {$d < -3.14159265} { set d [expr {$d + 6.2831853}] }; return $d }
+proc state {} { return [list [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@]] }
+proc peak {} { set p 0.0; foreach o {32 36 40} { set x [expr {abs([f32 [r1 [expr {@SYM:s_current_sense@ + $o}]]])}]; if {$x > $p} { set p $x } }; return $p }
+
+proc pc {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc pos {} { return [pc 72] }
+proc vel {} { return [pc 68] }
+halt
+resume
+# CAN termination flag (D-FW-2026-10-10-06): SDO 0x208 writes, PC14 level, store, reset persistence, invalid values.
+proc tp {} { return [r1 @SYM:s_can_term_param@] }
+proc ta {} { return [r1 @SYM:s_can_term_applied@] }
+proc pc14 {} { return [expr {([r1 0x48000814] >> 14) & 1}] }
+proc sdo_term {v} { send 0x601 8 [expr {0x20 | (0x208 << 8)}] $v }
+proc rep {tag} {
+  echo [format "SOAK %s param=%d applied=%d PC14_ODR=%d canerr=0x%x flash_ext=0x%08x gear=%.2f bus_gain=%.4f" $tag [tp] [ta] [pc14] [r1 @SYM:s_error_param@] [r1 0x0801F814] [f32 [r1 @SYM:s_gear_applied@]] [f32 [r1 @SYM:s_bus_gain_applied@]]]
+}
+proc boot {} { reset run; sleep 2500; halt; resume }
+boot
+rep "T0_boot"
+sdo_term 2
+sleep 150
+rep "T1_write_2"
+sdo_term 0xFFFFFFFF
+sleep 150
+rep "T1_write_ffffffff"
+sdo_term 1
+sleep 150
+rep "T2_write_1_no_store"
+boot
+rep "T3_reset_without_store"
+sdo_term 1
+sleep 150
+send 0x681 1 1 0
+sleep 400
+rep "T4_write_1_and_store"
+boot
+rep "T5_reset_after_store"
+sdo_term 0
+sleep 150
+send 0x681 1 1 0
+sleep 400
+rep "T6_write_0_and_store"
+boot
+rep "T7_reset_after_clear"
+halt
+resume
+shutdown

@@ -166,3 +166,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-10-03 | 2026-10-10 | Records: CLAUDE.md overcurrent/limits lines follow library D-KB-2026-10-10-07/-08; HW-002 and open_gaps catch-up | decisions/2026-10.md |
 | D-FW-2026-10-10-04 | 2026-10-10 | UV fault on board 2 with the rotor at 20 rad/s on a real supply: warning 21.0 V, latch 0.3 s below 20.0 V, 500 ms ramp, outputs off, entry refused while latched, released above 21.0 V; peak 1.47 A | decisions/2026-10.md |
 | D-FW-2026-10-10-05 | 2026-10-10 | Host interface in output-shaft units: signed gear_ratio stored (SDO 0x01C), scaling at the host boundary only, board 2 left at 15; watchdog-phase-at-entry finding | decisions/2026-10.md |
+| D-FW-2026-10-10-06 | 2026-10-10 | CAN_TERM: default off, stored flag (ext_flags bit 0) applied at boot, SDO 0x208 settable; tested on board 2; gear setter flag-bit bug fixed | decisions/2026-10.md |

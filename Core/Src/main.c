@@ -81,6 +81,8 @@ static float s_bus_gain_applied = 1.0f;
 static uint32_t s_bus_status_param;        /* PARAM_POWERSTAGE_BUS_POLICY_STATUS */
 static float s_gear_param = 1.0f;          /* PARAM_POSITION_CONTROLLER_GEAR_RATIO: WRITABLE, validated in the main loop */
 static float s_gear_applied = 1.0f;        /* D-FW-2026-10-10-05 */
+static uint32_t s_can_term_param = 0U;     /* PARAM_CAN_TERMINATION: WRITABLE (0/1), validated in the main loop */
+static uint32_t s_can_term_applied = 0U;   /* D-FW-2026-10-10-06 */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -116,6 +118,7 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN,     &s_bus_gain_param,    1 },
   { PARAM_POWERSTAGE_BUS_POLICY_STATUS,    &s_bus_status_param,  0 },
   { PARAM_POSITION_CONTROLLER_GEAR_RATIO,  &s_gear_param,        1 },
+  { PARAM_CAN_TERMINATION,                 &s_can_term_param,    1 },
 };
 
 /* USER CODE END PV */
@@ -277,6 +280,11 @@ int main(void)
   s_gear_applied = ConfigStore_getHostGearRatio();
   s_gear_param = s_gear_applied;
   FocController_setHostGearRatio(s_gear_applied);
+  /* CAN termination (D-FW-2026-10-10-06): the pin was initialized low (off) in MX_GPIO_Init(); a stored "on" is applied
+   * here. An old, unmarked or corrupt record reads as off. */
+  s_can_term_applied = ConfigStore_getCanTermination() ? 1U : 0U;
+  s_can_term_param = s_can_term_applied;
+  HAL_GPIO_WritePin(CAN_TERM_GPIO_Port, CAN_TERM_Pin, s_can_term_applied ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
   /* Fill in the FOC telemetry param-table entries' addresses -- must happen at runtime (see
    * s_param_table's own comment above for why), after FocController_init(), before
@@ -391,6 +399,25 @@ int main(void)
         s_gear_applied = g;
       } else {
         s_gear_param = s_gear_applied;
+        CANDispatch_reportRxFormatFault();
+      }
+    }
+    /* CAN termination: an SDO write of 0 or 1 is applied at once (not tied to the energized state: the host is
+     * changing its own bus termination), anything else is reverted and counted as an RX fault. A FUNC_FLASH load
+     * that changes the stored flag is applied the same way. */
+    if ((ConfigStore_getCanTermination() ? 1U : 0U) != s_can_term_applied && s_can_term_param == s_can_term_applied) {
+      s_can_term_applied = ConfigStore_getCanTermination() ? 1U : 0U;
+      s_can_term_param = s_can_term_applied;
+      HAL_GPIO_WritePin(CAN_TERM_GPIO_Port, CAN_TERM_Pin, s_can_term_applied ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    }
+    if (s_can_term_param != s_can_term_applied) {
+      uint32_t v = s_can_term_param;
+      if (v <= 1U) {
+        ConfigStore_setCanTermination((uint8_t)v);
+        s_can_term_applied = v;
+        HAL_GPIO_WritePin(CAN_TERM_GPIO_Port, CAN_TERM_Pin, v ? GPIO_PIN_SET : GPIO_PIN_RESET);
+      } else {
+        s_can_term_param = s_can_term_applied;
         CANDispatch_reportRxFormatFault();
       }
     }

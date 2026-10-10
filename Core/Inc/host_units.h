@@ -18,15 +18,16 @@
 
 #include <math.h>
 #include <stdint.h>
+#include "config_ext.h"
 
 #define HOST_GEAR_RATIO_MIN_ABS  0.1f
 #define HOST_GEAR_RATIO_MAX_ABS  1000.0f
 
-/* Stored in the config record's `ext_flags` word: the high half is a marker so records written before
- * this field existed (the word held the unused 0.0f placeholder) never read as "gear ratio stored". */
-#define HOST_UNITS_EXT_MARKER_MASK  0xFFFF0000UL
-#define HOST_UNITS_EXT_MARKER       0x47450000UL   /* 'GE' */
-#define HOST_UNITS_EXT_FLAG_CAN_TERM 0x0001UL      /* reserved for D-KB-2026-10-10-08 item 2, not used yet */
+/* The stored ratio is trusted only when the config record's `ext_flags` word carries the marker (config_ext.h):
+ * records written before the field existed hold the unused 0.0f placeholder there. */
+#define HOST_UNITS_EXT_MARKER_MASK  CONFIG_EXT_MARKER_MASK
+#define HOST_UNITS_EXT_MARKER       CONFIG_EXT_MARKER
+#define HOST_UNITS_EXT_FLAG_CAN_TERM CONFIG_EXT_FLAG_CAN_TERM
 
 static inline uint8_t HostUnits_isValidGearRatio(float g) {
   return (isfinite(g) && fabsf(g) >= HOST_GEAR_RATIO_MIN_ABS && fabsf(g) <= HOST_GEAR_RATIO_MAX_ABS) ? 1U : 0U;

@@ -133,6 +133,10 @@ float ConfigStore_getBusVoltageGain(void);
  * when no valid value is stored (old record, bad value). RAM only until ConfigStore_save(). */
 uint8_t ConfigStore_setHostGearRatio(float gear_ratio);
 float ConfigStore_getHostGearRatio(void);
+/* CAN termination switch (PC14) flag, D-KB-2026-10-10-08 item 2: 0 = off (unterminated, the default and the
+ * fallback for an old, unmarked or corrupt record), 1 = on. RAM only until ConfigStore_save(). */
+void ConfigStore_setCanTermination(uint8_t on);
+uint8_t ConfigStore_getCanTermination(void);
 
 /* *** NEW (2026-09-12, independent verification finding #3, see docs/decisions.md) ***: read/write
  * the in-RAM calibration_valid flag. Set by foc_controller.c's runCalibrationSequence() on a

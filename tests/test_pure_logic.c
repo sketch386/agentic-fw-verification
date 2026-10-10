@@ -23,6 +23,7 @@
 #include <math.h>
 #include <string.h>
 #include "../Core/Inc/host_units.h"   /* the real header, not a mirror (D-FW-2026-10-10-05) */
+#include "../Core/Inc/config_ext.h"   /* the real header (D-FW-2026-10-10-06) */
 
 static int g_failures = 0;
 
@@ -1386,6 +1387,30 @@ static void test_host_units(void) {
   CHECK(HostUnits_gearFromStored(15.0f, 0xFFFFFFFFUL) == 1.0f, "host units: erased-flash ext_flags (all ones) is not the marker");
 }
 
+/* --- config_ext.h: stored CAN_TERM flag and the marker rule (fw D-FW-2026-10-10-06). --- */
+static void test_config_ext_flags(void) {
+  uint32_t zero_float_bits = 0x00000000UL;      /* an old record: the unused 0.0f placeholder */
+  uint32_t garbage_float_bits = 0x41980001UL;   /* e.g. 19.0f with a set low bit: an unmarked word's low half is not flag data */
+  uint32_t erased = 0xFFFFFFFFUL;               /* erased flash */
+  CHECK(ConfigExt_getFlag(zero_float_bits, CONFIG_EXT_FLAG_CAN_TERM) == 0U, "ext flags: old record (0.0f) -> termination off");
+  CHECK(ConfigExt_getFlag(garbage_float_bits, CONFIG_EXT_FLAG_CAN_TERM) == 0U, "ext flags: unmarked word with low bit set is not trusted");
+  CHECK(ConfigExt_getFlag(erased, CONFIG_EXT_FLAG_CAN_TERM) == 0U, "ext flags: erased flash (all ones) -> termination off");
+  CHECK(ConfigExt_getFlag(CONFIG_EXT_MARKER, CONFIG_EXT_FLAG_CAN_TERM) == 0U, "ext flags: marked default word -> off");
+  CHECK(ConfigExt_getFlag(CONFIG_EXT_MARKER | CONFIG_EXT_FLAG_CAN_TERM, CONFIG_EXT_FLAG_CAN_TERM) == 1U, "ext flags: marked and set -> on");
+  /* set on an unmarked word must not inherit the stale low bits of other flags */
+  { uint32_t w = ConfigExt_setFlag(garbage_float_bits, CONFIG_EXT_FLAG_CAN_TERM, 0U);
+    CHECK(w == CONFIG_EXT_MARKER, "ext flags: clear on an unmarked word gives a clean marked word (stale low bits dropped)"); }
+  { uint32_t w = ConfigExt_setFlag(garbage_float_bits, CONFIG_EXT_FLAG_CAN_TERM, 1U);
+    CHECK(w == (CONFIG_EXT_MARKER | CONFIG_EXT_FLAG_CAN_TERM), "ext flags: set on an unmarked word sets only that flag"); }
+  { uint32_t w = ConfigExt_setFlag(CONFIG_EXT_MARKER | CONFIG_EXT_FLAG_CAN_TERM, CONFIG_EXT_FLAG_CAN_TERM, 0U);
+    CHECK(w == CONFIG_EXT_MARKER, "ext flags: clearing a set flag"); }
+  /* writing the gear ratio next to it (withMarker) must keep a valid flag and drop an invalid one */
+  CHECK(ConfigExt_withMarker(CONFIG_EXT_MARKER | CONFIG_EXT_FLAG_CAN_TERM) == (CONFIG_EXT_MARKER | CONFIG_EXT_FLAG_CAN_TERM),
+        "ext flags: gear write keeps a stored termination flag");
+  CHECK(ConfigExt_withMarker(garbage_float_bits) == CONFIG_EXT_MARKER, "ext flags: gear write on an unmarked word does not turn termination on");
+  CHECK(ConfigExt_withMarker(zero_float_bits) == CONFIG_EXT_MARKER, "ext flags: gear write on an old record gives the clean marked word");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -1417,6 +1442,7 @@ int main(void) {
   test_calibration_param_override_guards_against_session_confusion();
   test_calibration_duty_write_guards_against_session_confusion();
   test_host_units();
+  test_config_ext_flags();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

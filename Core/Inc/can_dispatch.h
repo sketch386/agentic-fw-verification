@@ -105,6 +105,8 @@ typedef enum {
    * policy status (read-only: bit0 OV regen cut, bit1 UV warning, bit2 UV fault latched). */
   PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN           = 0x200U,
   PARAM_POWERSTAGE_BUS_POLICY_STATUS          = 0x204U,
+  PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
+                                                             other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;
 
 /* Error bitmask (module-local). main.c's PARAM_ERROR read ORs this word together with

@@ -7,6 +7,7 @@
 
 #include "config_store.h"
 #include "host_units.h"
+#include "config_ext.h"
 #include "can_dispatch.h"
 #include "mode_state_machine.h"
 #include "motor_hal.h"
@@ -104,7 +105,7 @@ static void applyDefaults(ConfigStore_Data *cfg) {
   cfg->device_id = 1U;                          /* DEVICE_CAN_ID convention default, BHL conf.h */
   cfg->watchdog_timeout_ms = 1000U;              /* BHL app.c default */
   cfg->host_gear_ratio = 1.0f;                   /* D-FW-2026-10-10-05, see config_store.h */
-  cfg->ext_flags = HOST_UNITS_EXT_MARKER;
+  cfg->ext_flags = CONFIG_EXT_MARKER;           /* all flags clear: CAN termination off */
   /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: was 1U (a purely
    * arbitrary placeholder, wrong for any real PMSM), despite decisions.md D-2026-09-10-09 already
    * claiming this exact field had been changed to 14 alongside motor_hal.c's s_pole_pairs default
@@ -203,8 +204,16 @@ uint8_t ConfigStore_setHostGearRatio(float gear_ratio) {
     return 0U;
   }
   s_config.host_gear_ratio = gear_ratio;
-  s_config.ext_flags = (s_config.ext_flags & ~HOST_UNITS_EXT_MARKER_MASK) | HOST_UNITS_EXT_MARKER;
+  s_config.ext_flags = ConfigExt_withMarker(s_config.ext_flags);   /* an unmarked word's low half is not flag data */
   return 1U;
+}
+
+void ConfigStore_setCanTermination(uint8_t on) {
+  s_config.ext_flags = ConfigExt_setFlag(s_config.ext_flags, CONFIG_EXT_FLAG_CAN_TERM, on ? 1U : 0U);
+}
+
+uint8_t ConfigStore_getCanTermination(void) {
+  return ConfigExt_getFlag(s_config.ext_flags, CONFIG_EXT_FLAG_CAN_TERM);
 }
 
 float ConfigStore_getHostGearRatio(void) {
