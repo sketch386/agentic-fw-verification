@@ -27,7 +27,7 @@ driver, PWM, current-sense, or CAN code.
   clean ceiling set by the AS5600 update step, D-FW-2026-10-09-32), overspeed trip 150 rad/s, SW overcurrent trip 7.5 A, bus OV/UV
   policy, independent watchdog 1 s fed from the main loop only while the 10 kHz control tick runs, fault handlers clear TIM1 MOE
   (D-FW-2026-10-09-26), CAN bus-off restart in the main loop (-29, recovery path not exercised on hardware). PDO_2 receive ID 0x301,
-  PDO_3 receive ID 0x401 (device 1).
+  PDO_3 receive ID 0x401 (device 1). Added later the same day: position mode has a braking-aware velocity demand (-34), torque mode holds the velocity limit instead of tripping overspeed (-35), outputs coast when the encoder sample is older than 3 ms and resume on the next fresh one, encoder fault flag needs 8 failed reads, trip to IDLE after 10 ms (-36). No absolute joint position across power cycles and no thermal limit yet (docs/open_gaps.md).
 - CAN: FDCAN1, Standard ID, Classic CAN, 1 Mbps (verified on a two-board loop; Jetson-side host test pending).
 - Debug probe: STLINK-V3SET.
 
