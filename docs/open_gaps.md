@@ -34,7 +34,7 @@ NSSP/NSS/CRC not checked against the LAN9252 datasheet; nothing validated end to
 Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-28].
 
 ## OPEN (2026-10-09): live firmware gaps after the bench series (everything else above this line in the old log is closed, see archive and decisions D-FW-2026-10-09-01..20)
-- **Bus OV/UV** (library D-KB-2026-10-02-02): IMPLEMENTED and tested with an emulated bus input, D-FW-2026-10-09-21. Open: per-board gain calibration with a DMM (Owner, board 2 and board 1), a real-supply or pack sweep (HW-002), and the Owner confirming the engineer's choices (warning 50% limit, 0.2 V hysteresis, 500 ms ramp).
+- **Bus OV/UV** (library D-KB-2026-10-02-02): IMPLEMENTED (D-FW-2026-10-09-21); board 2 calibrated (gain 0.9842) and OV/UV-warning thresholds checked on a real supply with PWM off (D-FW-2026-10-10-01/-02). Open: board 1 gain calibration, the energized checks (latch, ramp, regen cut, entry refusal; Part C), and the Owner confirming the engineer's choices (warning 50% limit, 0.2 V hysteresis, 500 ms ramp).
 - **Gate-level dead time** (HW-005): scope GHS/GLS before a loaded power-up; BreakState / hardware overcurrent philosophy (STDRIVE101 gives no OC/VDS protection; SW trip D-FW-2026-10-09-12 is the only protection). Owner.
 - **Motor current rating** KGR-20260830-01 (library): placeholders 5 A / 0.4 Nm / 7.5 A trip; Owner accepted no-load risk only (library D-KB-2026-10-09-03).
 - **Owner fault-policy questions carried over:** SW-008 which error bits block a mode entry; SW-019 `ERROR_POWERSTAGE_ERROR` latching; SW-020/SW-027 rollback vs two-flag; SW-036 latch or full ADC re-init on a persistent ADC failure.

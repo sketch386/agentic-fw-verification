@@ -161,3 +161,6 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-09-35 | 2026-10-09 | Torque mode: speed limiter holds 100 rad/s instead of overspeed trip when load disappears | decisions/2026-10.md |
 | D-FW-2026-10-09-36 | 2026-10-09 | Encoder sample gaps: coast on a stale sample (3 ms) instead of stale-angle commutation; gaps 2-9 ms now ride through at 50/90 rad/s; fault flag needs 8 failed reads | decisions/2026-10.md |
 | D-FW-2026-10-09-37 | 2026-10-09 | Soak 95 rad/s with random 1-8 ms encoder pauses: 25 min, 0 drops, peaks to 7.58 A; resume enabled one tick after duty write | decisions/2026-10.md |
+| D-FW-2026-10-10-01 | 2026-10-10 | Bus gain calibrated on board 2: 0.9842 (DMM 21.99 V / 22.344 V), written and stored over SWD, persisted across a power cycle; error vs DMM +0.002 to +0.021 V from 19.8 to 25.8 V | decisions/2026-10.md |
+| D-FW-2026-10-10-02 | 2026-10-10 | Real-supply sweep of bus OV/UV on board 2 with PWM off: OV 25.6/25.4 V and UV warning 21.0/21.2 V match the DMM to 0.01 V; latch/ramp/entry refusal not reachable with the bridge off | decisions/2026-10.md |
+| D-FW-2026-10-10-03 | 2026-10-10 | Records: CLAUDE.md overcurrent/limits lines follow library D-KB-2026-10-10-07/-08; HW-002 and open_gaps catch-up | decisions/2026-10.md |

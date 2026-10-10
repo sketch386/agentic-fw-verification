@@ -1,0 +1,35 @@
+# Read-only, no-halt poll. Addresses from a plain master build (nm).
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]; set ex [expr {($w >> 23) & 0xFF}]; set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0; set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc rb {a} { return [lindex [read_memory $a 8 1] 0] }
+proc sample {} {
+  set vbus [f32 [r1 0x20000524]]
+  set gapp [f32 [r1 0x20000030]]
+  set gpar [f32 [r1 0x2000002c]]
+  set stat [r1 0x20000540]
+  set errp [r1 0x20000530]
+  set errm [r1 0x20000634]
+  set mode [expr {[r1 0x20000630] & 0xff}]
+  set ilim [f32 [r1 0x20000670]]
+  set ibase [f32 [r1 0x200007d0]]
+  set ia [f32 [r1 0x2000051c]]
+  return [list $vbus $gapp $gpar $stat $errp $errm $mode $ilim $ibase $ia]
+}
+set n @N@
+set dt @DT@
+set t0 [clock milliseconds]
+puts "HDR,t_ms,vbus_V,gain_applied,gain_param,policy_status,error_param,error_msm,mode,ilim_A,ilim_base_A,ia_A"
+for {set i 0} {$i < $n} {incr i} {
+  set s [sample]
+  puts "ROW,[expr {[clock milliseconds]-$t0}],[format %.4f [lindex $s 0]],[format %.5f [lindex $s 1]],[format %.5f [lindex $s 2]],[lindex $s 3],[format 0x%x [lindex $s 4]],[format 0x%x [lindex $s 5]],[lindex $s 6],[format %.3f [lindex $s 7]],[format %.3f [lindex $s 8]],[format %.3f [lindex $s 9]]"
+  if {$dt > 0} { after $dt }
+}
+shutdown

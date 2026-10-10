@@ -61,11 +61,13 @@ Orin Nano Super over SocketCAN (`can0`).
   settled (`docs/decisions_index.md` D-2026-09-10-01/02). Bus over/undervoltage thresholds and
   response were DECIDED by the Owner in library D-KB-2026-10-02-02 and are now IMPLEMENTED
   (D-FW-2026-10-09-21: OV 25.6/25.4 V regen cut, UV 21.0 V warn / 20.0 V latched fault, per-board bus gain
-  at SDO 0x200); the logic was tested with an emulated bus input, the DMM calibration of each board and a
-  real-supply sweep are pending. Hardware overcurrent philosophy is still the Owner's.
+  at SDO 0x200); board 2 is calibrated (gain 0.9842) and its OV/UV-warning thresholds matched the DMM on a real
+  supply with PWM off (D-FW-2026-10-10-01/-02); the latch, ramp and entry refusal need the bridge energized (not
+  yet run) and board 1 is not calibrated. Overcurrent philosophy is decided (library D-KB-2026-10-10-07/-08): test
+  first, then add limits; software trip only for now, a hardware protection path before loaded or M6C12 runs.
 - One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
-  anywhere in the org) — don't hardcode final current-loop limit numbers until that's confirmed;
-  placeholder/conservative values with a clear TODO are fine in the meantime. Battery
+  anywhere in the org) — the current-loop limits (5 A / 0.4 Nm / 7.5 A trip) stay placeholders until that is
+  confirmed; the Owner's order is performance first, then add limits (library D-KB-2026-10-10-07/-08), so keep a clear TODO. Battery
   voltage/chemistry IS confirmed (6S1P LiPo, 19.2V min / 25.2V max, `docs/decisions_index.md`
   D-2026-09-07-08) and the bus-voltage divider is fully characterized (D-2026-09-07-21) — safe to
   use those numbers now.
