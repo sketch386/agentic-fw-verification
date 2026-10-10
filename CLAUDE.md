@@ -62,8 +62,8 @@ Orin Nano Super over SocketCAN (`can0`).
   response were DECIDED by the Owner in library D-KB-2026-10-02-02 and are now IMPLEMENTED
   (D-FW-2026-10-09-21: OV 25.6/25.4 V regen cut, UV 21.0 V warn / 20.0 V latched fault, per-board bus gain
   at SDO 0x200); board 2 is calibrated (gain 0.9842) and its OV/UV-warning thresholds matched the DMM on a real
-  supply with PWM off (D-FW-2026-10-10-01/-02); the latch, ramp and entry refusal need the bridge energized (not
-  yet run) and board 1 is not calibrated. Overcurrent philosophy is decided (library D-KB-2026-10-10-07/-08): test
+  supply with PWM off (D-FW-2026-10-10-01/-02), and its UV latch, ramp, entry refusal and release passed with the
+  rotor at 20 rad/s (D-FW-2026-10-10-04); board 1 is not calibrated and the OV regen cut was not exercised. Overcurrent philosophy is decided (library D-KB-2026-10-10-07/-08): test
   first, then add limits; software trip only for now, a hardware protection path before loaded or M6C12 runs.
 - One hardware spec is still open: motor current rating (KGR-20260830-01, no bench data exists
   anywhere in the org) — the current-loop limits (5 A / 0.4 Nm / 7.5 A trip) stay placeholders until that is

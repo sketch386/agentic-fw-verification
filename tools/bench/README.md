@@ -24,6 +24,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_gaps | secs | natural encoder sample-gap histogram under CAN load and reversals |
 | host_soak100, host_both | secs | +-95 rad/s reversals + random 1..8 ms pauses (rev = no pauses, pause = no reversals) |
 | host_cap2 | 0 | 10 kHz capture around the largest current spike (needs `t_cap*`), prints 128 ticks |
+| host_partc | secs | 20 rad/s velocity run while the supply is lowered by hand (bus UV warning, latch, ramp, refusal, release); logs ~100 ms rows, aborts on 5 A / 25.4 V / abort.flag |
 
 ## Hooks (`hookpatch.py`)
 `t_tx_*` frame injection; `t_enc_pause_req` (ms) skips encoder polls; `t_gap_*` sample-gap histogram; `t_ipk` peak phase
