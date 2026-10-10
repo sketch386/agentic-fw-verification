@@ -61,7 +61,7 @@ typedef struct {
   I2C_HandleTypeDef *hi2c;
   uint16_t raw_angle;   /* [0, 4095], 12-bit RAW_ANGLE register */
   uint8_t  status;      /* raw STATUS register byte (MD/ML/MH in bits [5:3]) */
-  uint8_t  fault;       /* nonzero if last I2C transaction failed OR magnet not detected */
+  uint8_t  fault;       /* nonzero if magnet not detected OR 8 consecutive angle reads failed (isolated failures only stale the sample) */
   /* *** FIX (2026-09-12, independent verification finding SW-005, see docs/decisions.md) ***: was
    * HAL_GetTick() (1ms resolution) -- this board's real achievable poll interval (~800-900us,
    * I2C1-transaction-bound, see motor_hal.h) is close enough to that resolution that consecutive
