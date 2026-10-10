@@ -1,0 +1,37 @@
+# Bench tooling (D-FW-2026-10-09 test series)
+
+Host-emulator tests: an OpenOCD/Tcl script over SWD acts as the CAN host by injecting frames into the real
+dispatcher (`t_tx_*` hook), so the shipped control logic runs unchanged. Needs board powered, STLINK-V3SET connected.
+The hooks are added to a COPY of the firmware in `$BENCH_WORK`; the repo and the shipped image never contain them.
+
+## Use (Git Bash; PowerShell for step 3)
+1. `bash tools/bench/mkhook.sh` : copy Core, patch (`hookpatch.py`), configure on first use, build `$BENCH_WORK/build/*.elf`.
+2. `bash tools/bench/flash.sh` : flash that elf (connect under reset, verify). `flash.sh <elf>` flashes any other elf,
+   e.g. the plain repo build to restore the shipped image.
+3. `powershell -NoProfile -File tools/bench/run_tcl.ps1 <template> [-Arg <seconds>]` : fills `@SYM:name@` from the elf's
+   symbols and runs the template. Output lines start with `SOAK`.
+Tool paths come from `env.sh` (CubeIDE 2.2.0 plugin dir; override `CUBEIDE_PLUGINS`, `BENCH_WORK`, `BENCH_REPO`).
+Foreground tool calls time out at 2 minutes in the agent shell: run long soaks in the background.
+
+## Templates (`templates/`)
+| template | arg | what it does |
+|---|---|---|
+| host_pos | secs | random position targets, silence -> watchdog, recovery |
+| host_step | 0 | position steps (list in the file), overshoot / settling / peak current |
+| host_tq, host_tq2 | 0 | torque mode with no load: speed limiter (tq2 logs the hold) |
+| host_encgap | 0 | encoder poll paused 2..14 ms at 50 and 90 rad/s: mode kept, peak current |
+| host_psweep | 0 | pause length 1..9 ms x10 at +-95 rad/s, worst/mean peak current |
+| host_gaps | secs | natural encoder sample-gap histogram under CAN load and reversals |
+| host_soak100, host_both | secs | +-95 rad/s reversals + random 1..8 ms pauses (rev = no pauses, pause = no reversals) |
+| host_cap2 | 0 | 10 kHz capture around the largest current spike (needs `t_cap*`), prints 128 ticks |
+
+## Hooks (`hookpatch.py`)
+`t_tx_*` frame injection; `t_enc_pause_req` (ms) skips encoder polls; `t_gap_*` sample-gap histogram; `t_ipk` peak phase
+current (write 0 to reset); `t_cap*` capture ring (16 floats per tick: ia ib ic iq id vq vd coasting theta_e vel iq_target
+vel_valid mech_angle sample_us24 tick_us24 vbus).
+
+## Gotchas learned
+- Never kill an OpenOCD that is mid-transfer: the ST-LINK can wedge until the USB cable is replugged.
+- A debugger halt in the middle of an I2C transaction creates spurious encoder faults; use no-halt reads.
+- The OpenOCD Tcl has no sqrt/pow/fmod; floats are decoded with the `f32`/`f2bits` procs in the templates.
+- Velocity readings from SWD-timed windows are not reliable overshoot figures.

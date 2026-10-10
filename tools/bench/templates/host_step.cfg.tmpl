@@ -1,0 +1,77 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc rb {a} { return [lindex [read_memory $a 8 1] 0] }
+proc rh {a} { return [lindex [read_memory $a 16 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc ang {} { return [expr {[rh [expr {@SYM:s_encoder@ + 4}]] * 6.2831853 / 4096.0}] }
+proc wrap {d} { while {$d > 3.14159265} { set d [expr {$d - 6.2831853}] }; while {$d < -3.14159265} { set d [expr {$d + 6.2831853}] }; return $d }
+proc state {} { return [list [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@]] }
+proc peak {} { set p 0.0; foreach o {32 36 40} { set x [expr {abs([f32 [r1 [expr {@SYM:s_current_sense@ + $o}]]])}]; if {$x > $p} { set p $x } }; return $p }
+
+proc pc {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc pos {} { return [pc 72] }
+proc vel {} { return [pc 68] }
+halt
+resume
+reset run
+sleep 2500
+halt
+resume
+nmt 0x01
+sleep 100
+nmt 0x13
+sleep 150
+foreach step {0.5 5.0 15.0 -15.0} {
+  set p0 [pos]
+  set tgt [expr {$p0 + $step}]
+  set t0 [clock milliseconds]
+  set vmax 0.0; set pk 0.0; set pmax $p0; set pmin $p0
+  set tsettle -1
+  while {1} {
+    set t [expr {([clock milliseconds] - $t0)/1000.0}]
+    if {$t > 4.0} { break }
+    send 0x301 8 [f2bits $tgt] 0
+    set p [pos]; set v [vel]
+    if {abs($v) > $vmax} { set vmax [expr {abs($v)}] }
+    if {$p > $pmax} { set pmax $p }
+    if {$p < $pmin} { set pmin $p }
+    set x [peak]; if {$x > $pk} { set pk $x }
+    if {$tsettle < 0 && abs($p - $tgt) < 0.05} { set tsettle $t }
+  }
+  if {$step > 0} { set ov [expr {$pmax - $tgt}] } else { set ov [expr {$tgt - $pmin}] }
+  echo [format "SOAK step=%.1f vmax=%.1f overshoot=%.3f rad t_in_0.05=%.2f s peak_i=%.2f A final_err=%.3f mode=0x%02x err=0x%x" $step $vmax $ov $tsettle $pk [expr {[pos]-$tgt}] [lindex [state] 0] [lindex [state] 1]]
+}
+nmt 0x00
+sleep 200
+halt
+resume
+shutdown

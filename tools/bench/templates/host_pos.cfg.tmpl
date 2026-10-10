@@ -1,0 +1,108 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc rb {a} { return [lindex [read_memory $a 8 1] 0] }
+proc rh {a} { return [lindex [read_memory $a 16 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc ang {} { return [expr {[rh [expr {@SYM:s_encoder@ + 4}]] * 6.2831853 / 4096.0}] }
+proc wrap {d} { while {$d > 3.14159265} { set d [expr {$d - 6.2831853}] }; while {$d < -3.14159265} { set d [expr {$d + 6.2831853}] }; return $d }
+proc state {} { return [list [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@]] }
+proc peak {} { set p 0.0; foreach o {32 36 40} { set x [expr {abs([f32 [r1 [expr {@SYM:s_current_sense@ + $o}]]])}]; if {$x > $p} { set p $x } }; return $p }
+halt
+resume
+reset run
+sleep 2500
+halt
+resume
+nmt 0x01
+sleep 100
+nmt 0x13
+sleep 100
+set base [ang]
+set pk 0.0
+set worst 0.0
+set drops 0
+set T_END @SECS@
+set t0 [clock milliseconds]
+set target $base
+set next_change 0.0
+set next_check 1.5
+set frames 0
+set nerr 0
+set sumerr 0.0
+set nsamp 0
+while {1} {
+  set t [expr {([clock milliseconds] - $t0) / 1000.0}]
+  if {$t > $T_END} { break }
+  if {$t >= $next_change} {
+    set target [expr {$base + (rand() * 4.0) - 2.0}]
+    set next_change [expr {$t + 1.5 + rand() * 2.0}]
+    set next_check [expr {$t + 1.2}]
+  }
+  send 0x301 8 [f2bits $target] 0
+  incr frames
+  if {$t >= $next_check} {
+    set next_check [expr {$t + 0.5}]
+    set st [state]
+    if {[lindex $st 0] != 0x13} { incr drops; echo [format "SOAK t=%.1f POSITION dropped mode=0x%02x err=0x%x" $t [lindex $st 0] [lindex $st 1]]; nmt 0x01; sleep 60; nmt 0x13 }
+    set e [expr {abs([wrap [expr {[ang] - $target}]])}]
+    set sumerr [expr {$sumerr + $e}]; incr nsamp
+    if {$e > $worst} { set worst $e }
+    set x [peak]; if {$x > $pk} { set pk $x }
+    if {$x > 4.0} { echo "SOAK peak $x A abort"; nmt 0x00; break }
+  }
+}
+echo [format "SOAK POS DONE secs=%d frames=%d drops=%d settled-error samples=%d mean=%.3f rad worst=%.3f rad peak_i=%.2f A" $T_END $frames $drops $nsamp [expr {$sumerr/$nsamp}] $worst $pk]
+# host silence while in position mode
+echo "SOAK silence test: stop sending, expect watchdog -> DAMPING + 0x40"
+set ts [clock milliseconds]
+set seen 0
+while {([clock milliseconds] - $ts) < 3000} {
+  set st [state]
+  if {[lindex $st 0] == 0x02 || ([lindex $st 1] & 0x40)} { set seen [expr {[clock milliseconds] - $ts}]; break }
+}
+echo [format "SOAK watchdog reaction after %d ms: mode=0x%02x err=0x%x" $seen [lindex [state] 0] [lindex [state] 1]]
+sleep 1500
+halt
+echo [format "SOAK after 4.5 s silence: mode=0x%02x err=0x%x MOE=%d" [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [expr {([r1 0x40012C44]>>15)&1}]]
+resume
+# recovery: IDLE then position again
+nmt 0x01
+sleep 80
+nmt 0x13
+for {set k 0} {$k < 100} {incr k} { send 0x301 8 [f2bits [expr {[ang] + 0.0}]] 0; sleep 10 }
+echo [format "SOAK recovery: mode=0x%02x err=0x%x" [lindex [state] 0] [lindex [state] 1]]
+nmt 0x00
+sleep 200
+halt
+echo [format "SOAK END MOE=%d offsets_valid=%d" [expr {([r1 0x40012C44]>>15)&1}] [rb @SYM:s_current_offsets_valid@]]
+resume
+shutdown
