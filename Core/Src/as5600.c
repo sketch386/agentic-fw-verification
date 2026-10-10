@@ -24,6 +24,10 @@
 /* Bus recovery: after this many consecutive failed polls, and at most once per
  * AS5600_RECOVERY_MIN_INTERVAL_MS, run AS5600_recoverBus(). */
 #define AS5600_RECOVERY_FAIL_THRESHOLD    3U
+/* Consecutive failed angle reads before `fault` is raised (D-FW-2026-10-09-36). One NAK or bus glitch used to
+ * set `fault` at once, and the control tick trips to IDLE 0.3 ms later; now a short gap is ridden through
+ * (the tick coasts on a sample older than 3 ms and trips after 10 ms) and only a persistent failure faults. */
+#define AS5600_FAULT_FAIL_THRESHOLD       8U
 #define AS5600_RECOVERY_MIN_INTERVAL_MS   100U
 #define AS5600_RECOVERY_CLOCKS            9U
 #define AS5600_SCL_PORT   GPIOB
@@ -160,13 +164,15 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_RAW_ANGLE,
                              I2C_MEMADD_SIZE_8BIT, buf, 2, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {
-    dev->fault = 1;
     dev->delta_cycles = 0U;      /* the previous sample is no longer adjacent: no extrapolation */
     dev->delta_intervals = 0U;
     dev->hist_n = 0U;
     dev->status_countdown = 0U;  /* re-read STATUS on the next good poll */
     if (dev->fail_count < 255U) {
       dev->fail_count++;
+    }
+    if (dev->fail_count >= AS5600_FAULT_FAIL_THRESHOLD) {
+      dev->fault = 1;
     }
     if (dev->fail_count >= AS5600_RECOVERY_FAIL_THRESHOLD &&
         (uint32_t)(DWT->CYCCNT - dev->last_recovery_cycles) >=
@@ -227,8 +233,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
     status = HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_STATUS,
                                I2C_MEMADD_SIZE_8BIT, buf, 1, AS5600_I2C_TIMEOUT_MS);
     if (status != HAL_OK) {
-      fault = 1U;
-      countdown = 0U;
+      countdown = 0U;   /* retry next poll; the angle read just worked, so keep the previous fault state */
     } else {
       status_byte = buf[0];
       fault = (status_byte & AS5600_STATUS_MD_BIT) ? 0U : 1U;

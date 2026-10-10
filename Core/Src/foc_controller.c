@@ -1035,6 +1035,10 @@ static float deadTimeSign(float i) {
   return (x > 1.f) ? 1.f : ((x < -1.f) ? -1.f : x);
 }
 #define FOC_ENCODER_TRIP_TICKS      3U     /* consecutive stale-encoder ticks (0.3 ms) before coasting */
+/* A sample older than this (3 ms) is no longer trusted for commutation: outputs coast until a fresh sample
+ * arrives, without a mode change (D-FW-2026-10-09-36). Bench: a 2 ms sample gap at 90 rad/s drew 11 A. */
+#define FOC_ENCODER_COAST_TICKS     30U
+static uint8_t s_feedback_coasting = 0U;
 #define FOC_BUS_STALE_TRIP_TICKS    100U   /* consecutive stale bus-reading ticks (10 ms) before coasting */
 #define FOC_OVERSPEED_DEFAULT_RAD_S  150.0f
 #define FOC_OVERSPEED_TRIP_TICKS     20U    /* consecutive ticks (2 ms) above the limit */
@@ -1044,6 +1048,13 @@ static uint32_t s_encoder_stale_ticks = 0U;
 static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
 static uint32_t s_overcurrent_ticks = 0U;
+
+static void feedbackCoast(void) {
+  if (!s_feedback_coasting) {
+    (void)MotorHAL_disablePWM();
+    s_feedback_coasting = 1U;
+  }
+}
 
 static void tripToIdle(uint32_t error_bits) {
   ModeStateMachine_setErrorBits(error_bits);
@@ -1242,6 +1253,10 @@ void FocController_tick(void) {
   uint8_t encoder_ready = encoder_healthy
       && MotorHAL_checkFreshnessTracked(&s_encoder_freshness_tracker, sample_tick_cycles,
                                          MOTOR_HAL_ENCODER_MAX_STALE_TICKS);
+  static MotorHAL_FreshnessTracker s_encoder_coast_tracker = {0U, 0U, 0U};
+  uint8_t encoder_fresh_short = encoder_healthy
+      && MotorHAL_checkFreshnessTracked(&s_encoder_coast_tracker, sample_tick_cycles,
+                                         FOC_ENCODER_COAST_TICKS);
   /* *** FIX (2026-09-12, independent verification finding "encoder recovery still computes
    * elapsed time across an arbitrarily long dropout"/SW-035, see docs/decisions.md) ***: latch,
    * every tick, that a gap happened -- consumed at the next decimated position-loop update (see
@@ -1306,6 +1321,7 @@ void FocController_tick(void) {
   MSM_Mode mode = ModeStateMachine_getMode();
   if (mode != s_prev_mode) {
     s_damping_coasting = 0U;   /* entering any mode: ModeStateMachine_setMode() has just (re)enabled the outputs */
+    s_feedback_coasting = 0U;
     CurrentController_reset(&s_cc);
     PositionController_reset(&s_pc);
     s_prev_mode = mode;
@@ -1560,13 +1576,16 @@ void FocController_tick(void) {
     } else {
       s_bus_stale_ticks = 0U;
     }
-    MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
+    feedbackCoast();
     return;
   }
   s_encoder_stale_ticks = 0U;
   s_bus_stale_ticks = 0U;
-  if (is_commutated_mode && !velocity_feedback_ready) {
-    MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);   /* velocity estimate re-seeding after a mode entry: brief, neutral */
+  /* Sample older than 3 ms, or the velocity estimate re-seeding after a mode entry or a gap: coast, do not
+   * commutate from an old angle and do not short the windings with neutral duty (at speed that is a brake
+   * of several amps per 10 rad/s). No mode change and no error; control resumes on the next fresh sample. */
+  if (is_commutated_mode && (!encoder_fresh_short || !velocity_feedback_ready)) {
+    feedbackCoast();
     return;
   }
 
@@ -1718,6 +1737,13 @@ void FocController_tick(void) {
     case MODE_DEBUG:
     default:
       break;
+  }
+
+  if (s_feedback_coasting && is_commutated_mode) {
+    /* The duty for this tick is already latched above, so the outputs come back with a current command. */
+    if (MotorHAL_enablePWM() == HAL_OK) {
+      s_feedback_coasting = 0U;
+    }
   }
 }
 

@@ -237,8 +237,10 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
   if (span_cycles != 0U && intervals != 0U) {
     uint32_t avg_gap = span_cycles / intervals;
     uint32_t age_cycles = DWT->CYCCNT - s_encoder.raw_angle_tick_cycles;
-    if (age_cycles > 2U * avg_gap) {
-      age_cycles = 2U * avg_gap;
+    /* Up to 6 sample intervals (about 3 ms), the same age after which foc_controller.c stops commutating:
+     * a missed sample or two is then ridden through on the measured slope instead of a frozen angle. */
+    if (age_cycles > 6U * avg_gap) {
+      age_cycles = 6U * avg_gap;
     }
     age_cycles += (SystemCoreClock / 1000000U) * MOTOR_HAL_ENCODER_LEAD_US;
     counts += (float)s_encoder.delta_counts * ((float)age_cycles / (float)span_cycles);
