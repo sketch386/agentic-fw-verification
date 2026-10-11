@@ -1,11 +1,14 @@
 """Bench hook patcher: adds scratch test hooks to a COPY of the firmware (never to the repo).
 
-usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c
+usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<copy>/Core/Src/mode_state_machine.c <copy>/Core/Src/config_store.c]
 
 main.c: CAN frame injection (t_tx_*: lets an SWD script act as the host), encoder poll pause (t_enc_pause_req, ms),
         encoder sample-gap histogram (t_gap_*).
 foc_controller.c: peak phase current (t_ipk, reset by writing 0) and a 128-entry x 16-float capture ring
         (t_cap*, freezes 40 ticks after a phase current above t_cap_thr).
+mode_state_machine.c, config_store.c (optional, HW-012 race): counters of flash-store requests (t_store_req/ok/
+        refused/fail, t_store_energized = energized seen inside a store) and of NMT MODE_VELOCITY requests
+        (t_mode_req/enter/refused, t_mode_viol = energized entry while a flash op was in progress).
 """
 import sys
 # --- injection hook (tx) ---
@@ -67,3 +70,52 @@ cap = ('  if (t_cap_arm && !t_cap_frozen) { volatile float *e = t_cap[t_cap_idx 
        '    if (t_cap_post) { if (++t_cap_post > 40U) t_cap_frozen = 1U; } }' + nl)
 s = s.replace(k, cap + k, 1)
 open(sys.argv[2], 'w', newline='').write(s)
+
+# --- HW-012 race counters (optional 3rd/4th file) ---
+if len(sys.argv) >= 5:
+    p = sys.argv[3]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    old = ('void CANDispatch_onModeChangeRequested(uint8_t requested_mode) {' + nl +
+           '  ModeStateMachine_setMode((MSM_Mode)requested_mode);' + nl + '}')
+    assert old in s
+    new = ('volatile uint32_t t_mode_req = 0, t_mode_enter = 0, t_mode_refused = 0, t_mode_viol = 0;' + nl +
+           'void CANDispatch_onModeChangeRequested(uint8_t requested_mode) {' + nl +
+           '  ModeStateMachine_setMode((MSM_Mode)requested_mode);' + nl +
+           '  if (requested_mode == MODE_VELOCITY) {' + nl +
+           '    t_mode_req++;' + nl +
+           '    if (ModeStateMachine_isEnergized()) { t_mode_enter++; if (s_flash_op_in_progress) { t_mode_viol++; } }' + nl +
+           '    else { t_mode_refused++; }' + nl +
+           '  }' + nl + '}')
+    open(p, 'w', newline='').write(s.replace(old, new, 1))
+    p = sys.argv[4]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    old = ('void CANDispatch_onFlashStoreRequested(void) {' + nl +
+           '  if (!ModeStateMachine_beginFlashOp()) {' + nl +
+           '    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);' + nl +
+           '    return;' + nl +
+           '  }' + nl +
+           '  if (ConfigStore_save() != HAL_OK) {' + nl +
+           '    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);' + nl +
+           '  }' + nl +
+           '  ModeStateMachine_endFlashOp();' + nl + '}')
+    assert old in s
+    new = ('volatile uint32_t t_store_req = 0, t_store_ok = 0, t_store_refused = 0, t_store_fail = 0, t_store_energized = 0;' + nl +
+           'void CANDispatch_onFlashStoreRequested(void) {' + nl +
+           '  t_store_req++;' + nl +
+           '  if (!ModeStateMachine_beginFlashOp()) {' + nl +
+           '    t_store_refused++;' + nl +
+           '    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);' + nl +
+           '    return;' + nl +
+           '  }' + nl +
+           '  if (ModeStateMachine_isEnergized()) { t_store_energized++; }' + nl +
+           '  if (ConfigStore_save() != HAL_OK) {' + nl +
+           '    t_store_fail++;' + nl +
+           '    ModeStateMachine_setErrorBits(ERROR_FLASH_FAULT);' + nl +
+           '  } else {' + nl +
+           '    t_store_ok++;' + nl +
+           '  }' + nl +
+           '  if (ModeStateMachine_isEnergized()) { t_store_energized++; }' + nl +
+           '  ModeStateMachine_endFlashOp();' + nl + '}')
+    open(p, 'w', newline='').write(s.replace(old, new, 1))

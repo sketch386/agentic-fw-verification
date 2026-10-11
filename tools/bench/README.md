@@ -31,6 +31,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_rxstats | secs | read-only: Rx counters and the burst host's sent/done counters after each burst (use -Elf with the burst host build) |
 | host_twonode | secs | target side of a two-controller burst test: termination on (RAM), counters cleared, printed after each burst (use -Elf of the shipped build) |
 | host_flashstall | secs | same without the termination write (a store would persist it); for the flash-stall host image |
+| host_race | trials per gap | target side of the HW-012 race test (D-FW-2026-10-10-09): board 1 runs the `CAN_RACE_HOST` image; reads store/mode counters per trial, prints CSV rows with a verdict, aborts on 3 A / 19.8 V / 25.4 V / dead board. Needs the hook build (`mkhook.sh` patches the counters in) |
 
 ## Hooks (`hookpatch.py`)
 `t_tx_*` frame injection; `t_enc_pause_req` (ms) skips encoder polls; `t_gap_*` sample-gap histogram; `t_ipk` peak phase

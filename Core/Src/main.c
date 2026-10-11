@@ -227,7 +227,7 @@ static uint8_t burstSendFrame(uint32_t id, const uint8_t *data, uint8_t len) {
   h.Identifier = id;
   h.IdType = FDCAN_STANDARD_ID;
   h.TxFrameType = FDCAN_DATA_FRAME;
-  h.DataLength = (len == 1U) ? FDCAN_DLC_BYTES_1 : FDCAN_DLC_BYTES_8;
+  h.DataLength = (len == 1U) ? FDCAN_DLC_BYTES_1 : ((len == 2U) ? FDCAN_DLC_BYTES_2 : FDCAN_DLC_BYTES_8);
   h.ErrorStateIndicator = FDCAN_ESI_PASSIVE;
   h.BitRateSwitch = FDCAN_BRS_OFF;
   h.FDFormat = FDCAN_CLASSIC_CAN;
@@ -278,6 +278,65 @@ static void serviceBurstHost(void) {
   }
   g_burst_bursts_done++;
 }
+
+#ifdef CAN_RACE_HOST
+/* CAN race host (D-FW-2026-10-10-09, HW-012 / SW-024 residual): instead of bursts, every CAN_RACE_PERIOD_MS this image
+ * runs one trial against the target: a PDO_4 marker frame (data = trial index, so the target's sequence-tracker shows
+ * which trial is current), a heartbeat (restarts the target's watchdog counter), a FUNC_FLASH store request, a wait of
+ * the trial's gap (queue-to-queue, DWT cycle counter), then an NMT request for MODE_VELOCITY, 150 ms later NMT IDLE.
+ * Gaps are swept in order, CAN_RACE_TRIALS_PER_GAP trials each. Sends nothing else; the target is observed over SWD.
+ * The Tx FIFO is in FIFO mode (not queue mode), so the frames leave in the order they are queued. */
+#ifndef CAN_RACE_TRIALS_PER_GAP
+#define CAN_RACE_TRIALS_PER_GAP 15U
+#endif
+#ifndef CAN_RACE_PERIOD_MS
+#define CAN_RACE_PERIOD_MS      700U
+#endif
+static const uint32_t k_race_gaps_us[] = { 0U, 10U, 25U, 50U, 100U, 200U, 300U, 500U, 1000U, 2000U, 5000U, 30000U };
+#define CAN_RACE_GAP_COUNT (sizeof(k_race_gaps_us) / sizeof(k_race_gaps_us[0]))
+volatile uint32_t g_race_trial = 0U;             /* next trial index */
+volatile uint32_t g_race_total = CAN_RACE_TRIALS_PER_GAP * CAN_RACE_GAP_COUNT;
+volatile uint32_t g_race_last_gap_us = 0U;
+
+static void serviceRaceHost(void) {
+  static uint32_t next_ms = CAN_BURST_START_MS;
+  if (!g_burst_enable || g_race_trial >= g_race_total || (int32_t)(HAL_GetTick() - next_ms) < 0) {
+    return;
+  }
+  next_ms = HAL_GetTick() + CAN_RACE_PERIOD_MS;
+  uint32_t idx = g_race_trial;
+  uint32_t gap_us = k_race_gaps_us[(idx / CAN_RACE_TRIALS_PER_GAP) % CAN_RACE_GAP_COUNT];
+  uint32_t target = g_burst_target_id & 0x7FU;
+  g_race_last_gap_us = gap_us;
+  {
+    uint8_t d[8];
+    uint32_t magic = CAN_RX_STATS_MAGIC;
+    memcpy(&d[0], &idx, 4);
+    memcpy(&d[4], &magic, 4);
+    (void)burstSendFrame((FUNC_RECEIVE_PDO_4 << CAN_DISPATCH_FUNC_SHIFT) | target, d, 8U);
+  }
+  HAL_Delay(5U);
+  {
+    uint8_t hb = 0U;
+    (void)burstSendFrame((FUNC_HEARTBEAT << CAN_DISPATCH_FUNC_SHIFT) | target, &hb, 1U);
+  }
+  HAL_Delay(5U);
+  uint8_t store = 1U;
+  uint8_t nmt_vel[2] = { 0x12U, (uint8_t)target };
+  uint8_t nmt_idle[2] = { 0x01U, (uint8_t)target };
+  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
+  if (gap_us != 0U) {
+    uint32_t c0 = DWT->CYCCNT;
+    uint32_t gap_cycles = gap_us * (SystemCoreClock / 1000000U);
+    while ((DWT->CYCCNT - c0) < gap_cycles) { }
+  }
+  (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);
+  HAL_Delay(150U);
+  (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_idle, 2U);
+  g_race_trial = idx + 1U;
+  g_burst_bursts_done++;
+}
+#endif /* CAN_RACE_HOST */
 #endif /* CAN_BURST_HOST */
 
 /* USER CODE END 0 */
@@ -554,7 +613,11 @@ int main(void)
       s_rx_stats_reset_param = 0U;
     }
 #ifdef CAN_BURST_HOST
+#ifdef CAN_RACE_HOST
+    serviceRaceHost();
+#else
     serviceBurstHost();
+#endif
 #endif
     FocController_refreshHostTelemetry();
     MotorHAL_getFeedback(&s_feedback);

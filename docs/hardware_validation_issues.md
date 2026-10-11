@@ -406,6 +406,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Status:** Not tested.
 - **Status 2026-10-09: Partly tested.** CAN FLASH store/load round trip and the refusal while energized pass (D-FW-2026-10-09-19) with synthetic frames; not under real FDCAN ISR load.
 - **Status 2026-10-10: stall measured on a real bus, race not run.** D-FW-2026-10-10-08: with a FUNC_FLASH store request ahead of each 500-frame burst, board 2 received 1,587 of 2,500 test frames; the 913 lost are the head of each burst (182, 182, 0, 366, 183 frames, about 20 ms at full rate, consistent with the 22 to 24.5 ms page erase), FIFO-lost 9. Board 2's record stayed valid. Not run: a mode-change request landing in the same instant with the controller energized.
+- **Status 2026-10-10 (later): race run, Partly tested.** D-FW-2026-10-10-09, board 1 race host to board 2 (fw 48c3706 + bench hooks, motor 5010 free, 22 V, 0.3 A): 180 trials (12 gaps 0 us to 30 ms, 15 each, store first then NMT MODE_VELOCITY). The controller was never energized during a store (hook counters 0); exactly one request was refused in all 165 overlapping trials (store FLASH_FAULT + mode entered 84, store ok + mode NOT_READY 81; per-gap table in the decision), both accepted only at the 30 ms control. One trial (176, control gap) peaked at 2.0 A against the 1.5 A criterion. CSV: docs/bench_data/hw012_race_board2_2026-10-10.csv.
 
 ---
 

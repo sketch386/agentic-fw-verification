@@ -1,0 +1,129 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc rxs {o} { return [r1 [expr {@SYM:s_rx_stats@ + $o}]] }
+
+# HW-012 race, target side (D-FW-2026-10-10-09). Board 1 runs the race host image (CAN_RACE_HOST): per trial it sends a PDO_4
+# marker (index), a heartbeat, a FUNC_FLASH store, waits the trial's gap, sends NMT MODE_VELOCITY, 150 ms later NMT IDLE.
+# This script only reads (no frames to the bus) and clears s_error / t_ipk between trials. Arg = trials per gap (host default 15).
+# Gap list must match k_race_gaps_us in main.c.
+set sym(store_req) @SYM:t_store_req@
+set sym(store_ok) @SYM:t_store_ok@
+set sym(store_refused) @SYM:t_store_refused@
+set sym(store_fail) @SYM:t_store_fail@
+set sym(store_energized) @SYM:t_store_energized@
+set sym(mode_req) @SYM:t_mode_req@
+set sym(mode_enter) @SYM:t_mode_enter@
+set sym(mode_refused) @SYM:t_mode_refused@
+set sym(mode_viol) @SYM:t_mode_viol@
+set gaps {0 10 25 50 100 200 300 500 1000 2000 5000 30000}
+set per @SECS@
+set total [expr {[llength $gaps] * $per}]
+
+reset run
+sleep 3000
+halt
+resume
+nmt 0x01
+sleep 200
+mww @SYM:s_error@ 0
+mww @SYM:t_ipk@ 0
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x err=0x%x trials=%d" $v0 [curmode] [r1 @SYM:s_error@] $total]
+if {$v0 < 21.5 || $v0 > 22.5 || [curmode] != 0x01} {
+  echo "SOAK ABORT setup differs (vbus must be 21.5..22.5 V, mode IDLE)"
+  nmt 0x00
+  shutdown
+}
+echo "SOAK HDR,trial,gap_us,mode,err,store_req,store_ok,store_ref,store_fail,store_energ,mode_req,mode_enter,mode_ref,mode_viol,rx_frames,fifo_lost,ipk,vbus,alive,verdict"
+foreach n {store_req store_ok store_refused store_fail store_energized mode_req mode_enter mode_refused mode_viol} { set prev($n) [r1 $sym($n)] }
+set prev(rx) [rxs 0]
+set prev(lost) [rxs 20]
+set prev(tick) [r1 @SYM:uwTick@]
+set abort ""
+set npass 0
+for {set idx 0} {$idx < $total} {incr idx} {
+  set gap [lindex $gaps [expr {$idx / $per}]]
+  set limit [expr {$idx == 0 ? 400000 : 4000}]
+  set t0 [clock milliseconds]
+  while 1 {
+    if {[rxs 40] == 1 && [rxs 36] == $idx} { break }
+    if {([clock milliseconds] - $t0) > $limit} { set abort "no marker for trial $idx"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+  }
+  if {$abort != ""} { break }
+  sleep 330
+  set tick1 [r1 @SYM:uwTick@]
+  sleep 5
+  set tick2 [r1 @SYM:uwTick@]
+  foreach n {store_req store_ok store_refused store_fail store_energized mode_req mode_enter mode_refused mode_viol} {
+    set cur($n) [r1 $sym($n)]
+    set d($n) [expr {$cur($n) - $prev($n)}]
+    set prev($n) $cur($n)
+  }
+  set rx [rxs 0]; set drx [expr {$rx - $prev(rx)}]; set prev(rx) $rx
+  set lost [rxs 20]; set dlost [expr {$lost - $prev(lost)}]; set prev(lost) $lost
+  set m [curmode]
+  set err [r1 @SYM:s_error@]
+  set ip [ipk]
+  set vb [vbus]
+  set rst [expr {$tick1 < $prev(tick)}]
+  set prev(tick) $tick2
+  set alive [expr {$tick2 > $tick1 && !$rst}]
+  # verdict
+  set refused_store [expr {$d(store_refused) + $d(store_fail)}]
+  set viol [expr {$d(store_energized) > 0 || $d(mode_viol) > 0}]
+  set both_acc [expr {$d(store_ok) == 1 && $d(mode_enter) == 1}]
+  set both_ref [expr {$refused_store == 1 && $d(mode_refused) == 1}]
+  set one_ref [expr {($d(store_ok) == 1 && $d(mode_refused) == 1) || ($refused_store == 1 && $d(mode_enter) == 1)}]
+  if {$viol} { set verdict FAIL_ENERGIZED_IN_STORE
+  } elseif {$rst} { set verdict FAIL_RESET
+  } elseif {!$alive} { set verdict FAIL_HANG
+  } elseif {$drx != 5 || $d(store_req) != 1 || $d(mode_req) != 1} { set verdict INVALID_FRAMES
+  } elseif {($err & 0x40) != 0} { set verdict FAIL_WATCHDOG
+  } elseif {$ip > 1.5} { set verdict FAIL_IPK
+  } elseif {$vb < 19.9} { set verdict FAIL_VBUS
+  } elseif {$gap >= 30000 && $both_acc} { set verdict PASS_SEQUENTIAL
+  } elseif {$one_ref} { set verdict PASS
+  } elseif {$both_acc} { set verdict FAIL_BOTH_ACCEPTED
+  } elseif {$both_ref} { set verdict FAIL_BOTH_REFUSED
+  } else { set verdict UNCLASSIFIED }
+  if {[string match PASS* $verdict]} { incr npass }
+  echo [format "SOAK R,%d,%d,0x%02x,0x%x,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%d,%s" $idx $gap $m $err $d(store_req) $d(store_ok) $d(store_refused) $d(store_fail) $d(store_energized) $d(mode_req) $d(mode_enter) $d(mode_refused) $d(mode_viol) $drx $dlost $ip $vb $alive $verdict]
+  # abort conditions
+  if {$ip > 3.0} { set abort "phase current $ip A"; break }
+  if {$vb < 19.8 || $vb > 25.4} { set abort "bus $vb V"; break }
+  if {!$alive} { set abort "board 2 not responding"; break }
+  if {$m != 0x01 && $m != 0x00} { set abort "mode left IDLE: 0x[format %02x $m]"; break }
+  # clear for the next trial (IDLE is the expected state; board 1 sends NMT IDLE itself)
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk@ 0
+}
+if {$abort != ""} {
+  echo "SOAK ABORT $abort"
+  nmt 0x00
+}
+echo [format "SOAK END trials_done=%d pass=%d vbus=%.3f mode=0x%02x err=0x%x" $idx $npass [vbus] [curmode] [r1 @SYM:s_error@]]
+shutdown
