@@ -28,6 +28,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_gear | 0 | host units (D-FW-2026-10-10-05): SDO 0x01C writes (invalid rejected), store, reset, then velocity/position/torque scaling at gear 15 and -15 |
 | host_gear_neg, host_gear_rej | 0 | rerun of the negative ratio velocity with a PDO kick before entry; RX-fault flag on a rejected gear write |
 | host_term | 0 | CAN termination flag (D-FW-2026-10-10-06): SDO 0x208 writes (invalid rejected), PC14 level, store, reset persistence |
+| host_rxstats | secs | read-only: Rx counters and the burst host's sent/done counters after each burst (use -Elf with the burst host build) |
 
 ## Hooks (`hookpatch.py`)
 `t_tx_*` frame injection; `t_enc_pause_req` (ms) skips encoder polls; `t_gap_*` sample-gap histogram; `t_ipk` peak phase

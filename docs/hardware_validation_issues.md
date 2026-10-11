@@ -368,6 +368,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Related software issue:** SW-022.
 - **Status:** Not tested.
 - **Status 2026-10-09: Not tested (needs real burst traffic).** The 105,600-frame fuzz called the dispatcher directly, not through the FDCAN RX FIFO; the only real bus traffic was the 4 frames/s two-board loop.
+- **Status 2026-10-10: Partly tested (loopback, one board).** D-FW-2026-10-10-07 added Rx counters (SDO 0x20C..0x22C) and a burst host build. Board 2 in FDCAN external loopback received 8,000 back-to-back test frames (4 bursts of 2,000, 10 kHz control interrupt running): one callback per frame (RF0N fired per message), most drained in one callback 1, highest FIFO fill on entry 1, no cap hit, no FIFO-lost event, no sequence gap. Still open: a real second node on the bus (burst host image on the second controller), and loss while the target is stalled by a flash erase (HW-012).
 
 ---
 

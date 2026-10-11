@@ -1,0 +1,21 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+# Receive counters after each burst of a CAN burst host image (D-FW-2026-10-10-07). Read-only SWD reads, no frames sent.
+# Arg = seconds to watch after the reset. Run with -Elf pointing at the burst host elf (symbols come from it).
+proc stats {tag} {
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK %s rx_frames=%d callbacks=%d cap_hits=%d max_drained=%d max_fill=%d fifo_lost=%d seq_rx=%d seq_gaps=%d bursts=%d | sent=%d bursts_done=%d tx_waits=%d tx_timeouts=%d" $tag \
+    [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+8}]] [r1 [expr {$b+12}]] [r1 [expr {$b+16}]] [r1 [expr {$b+20}]] [r1 [expr {$b+24}]] [r1 [expr {$b+28}]] [r1 [expr {$b+32}]] \
+    [r1 @SYM:g_burst_frames_sent@] [r1 @SYM:g_burst_bursts_done@] [r1 @SYM:g_burst_tx_waits@] [r1 @SYM:g_burst_tx_timeouts@]]
+}
+reset run
+sleep 500
+set t0 [clock milliseconds]
+set last -1
+while {([clock milliseconds] - $t0) < @SECS@000} {
+  set n [r1 @SYM:g_burst_bursts_done@]
+  if {$n != $last} { stats [format "after_burst_%d" $n]; set last $n }
+  after 50
+}
+stats "final"
+shutdown

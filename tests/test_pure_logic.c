@@ -24,6 +24,7 @@
 #include <string.h>
 #include "../Core/Inc/host_units.h"   /* the real header, not a mirror (D-FW-2026-10-10-05) */
 #include "../Core/Inc/config_ext.h"   /* the real header (D-FW-2026-10-10-06) */
+#include "../Core/Inc/can_rx_stats.h" /* the real header (D-FW-2026-10-10-07) */
 
 static int g_failures = 0;
 
@@ -1411,6 +1412,62 @@ static void test_config_ext_flags(void) {
   CHECK(ConfigExt_withMarker(zero_float_bits) == CONFIG_EXT_MARKER, "ext flags: gear write on an old record gives the clean marked word");
 }
 
+/* --- can_rx_stats.h: drain-cap, FIFO-lost and test-frame sequence counters (fw D-FW-2026-10-10-07). --- */
+static void rx_test_frame(CanRxStats *st, uint32_t seq) {
+  uint8_t d[8];
+  uint32_t m = CAN_RX_STATS_MAGIC;
+  memcpy(&d[0], &seq, 4);
+  memcpy(&d[4], &m, 4);
+  CanRxStats_onFrame(st, (0x0AUL << 7) | 1U, d, 8U);
+}
+
+static void test_can_rx_stats(void) {
+  CanRxStats st;
+  CanRxStats_reset(&st);
+  /* an uninterrupted burst of 100 frames: no gaps, one burst */
+  for (uint32_t i = 0U; i < 100U; i++) { rx_test_frame(&st, i); }
+  CHECK(st.rx_frames == 100U && st.seq_received == 100U && st.seq_gaps == 0U && st.seq_bursts == 1U, "rx stats: clean burst counted, no gaps");
+  /* a second burst restarts at 0: not a loss */
+  for (uint32_t i = 0U; i < 50U; i++) { rx_test_frame(&st, i); }
+  CHECK(st.seq_gaps == 0U && st.seq_bursts == 2U && st.seq_received == 150U, "rx stats: sequence restart is a new burst, not a gap");
+  /* frames 10..12 missing in the middle of a burst: 3 gaps */
+  CanRxStats_reset(&st);
+  for (uint32_t i = 0U; i < 10U; i++) { rx_test_frame(&st, i); }
+  for (uint32_t i = 13U; i < 20U; i++) { rx_test_frame(&st, i); }
+  CHECK(st.seq_gaps == 3U && st.seq_received == 17U, "rx stats: 3 missing frames show as 3 gaps");
+  /* frames lost at the very start of a burst (first seen seq = 4) count too */
+  CanRxStats_reset(&st);
+  rx_test_frame(&st, 4U);
+  rx_test_frame(&st, 5U);
+  CHECK(st.seq_gaps == 4U, "rx stats: frames lost before the first received one are counted");
+  /* a burst whose first frames are lost after a previous burst */
+  rx_test_frame(&st, 0U);
+  rx_test_frame(&st, 1U);
+  CHECK(st.seq_gaps == 4U && st.seq_bursts == 2U, "rx stats: clean restart after a burst adds no gaps");
+  rx_test_frame(&st, 3U);
+  CHECK(st.seq_gaps == 5U, "rx stats: one frame missing after the restart");
+  /* non-test traffic is counted as frames only: wrong function, wrong size, wrong magic */
+  { uint8_t d[8] = {0}; uint32_t f0 = st.rx_frames, q0 = st.seq_received;
+    CanRxStats_onFrame(&st, (0x06UL << 7) | 1U, d, 8U);
+    CanRxStats_onFrame(&st, (0x0AUL << 7) | 1U, d, 4U);
+    CanRxStats_onFrame(&st, (0x0AUL << 7) | 1U, d, 8U);   /* PDO_4, right size, magic missing */
+    CHECK(st.rx_frames == f0 + 3U && st.seq_received == q0, "rx stats: other frames are counted but never feed the sequence"); }
+  /* drain loop: the cap only counts when frames are still waiting after the 8th */
+  CanRxStats_reset(&st);
+  CanRxStats_onCallback(&st, 1U, 1U, 0U);
+  CanRxStats_onCallback(&st, 3U, 3U, 0U);
+  CHECK(st.drain_cap_hits == 0U && st.max_drained == 3U && st.max_fill_at_entry == 3U && st.callbacks == 2U, "rx stats: normal callbacks do not hit the cap");
+  CanRxStats_onCallback(&st, 8U, 8U, 0U);
+  CHECK(st.drain_cap_hits == 0U && st.max_drained == 8U, "rx stats: draining exactly 8 with nothing left is not a cap hit");
+  CanRxStats_onCallback(&st, 9U, 8U, 1U);
+  CHECK(st.drain_cap_hits == 1U && st.max_fill_at_entry == 9U, "rx stats: 8 drained with one left is a cap hit");
+  CanRxStats_onFifoLost(&st);
+  CanRxStats_onFifoLost(&st);
+  CHECK(st.fifo_lost_events == 2U, "rx stats: FIFO-lost events counted");
+  CanRxStats_reset(&st);
+  CHECK(st.rx_frames == 0U && st.drain_cap_hits == 0U && st.seq_have_last == 0U && st.fifo_lost_events == 0U, "rx stats: reset clears everything");
+}
+
 int main(void) {
   test_watchdog_clamp();
   test_current_limit_bound();
@@ -1443,6 +1500,7 @@ int main(void) {
   test_calibration_duty_write_guards_against_session_confusion();
   test_host_units();
   test_config_ext_flags();
+  test_can_rx_stats();
 
   printf("\n%s: %d failure(s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
   return g_failures == 0 ? 0 : 1;

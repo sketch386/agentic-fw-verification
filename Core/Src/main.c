@@ -25,6 +25,8 @@
 #include "mode_state_machine.h"
 #include "motor_hal.h"
 #include "config_store.h"
+#include "can_rx_stats.h"
+#include <string.h>
 #include "foc_controller.h"
 #include "status_led.h"
 /* USER CODE END Includes */
@@ -83,6 +85,8 @@ static float s_gear_param = 1.0f;          /* PARAM_POSITION_CONTROLLER_GEAR_RAT
 static float s_gear_applied = 1.0f;        /* D-FW-2026-10-10-05 */
 static uint32_t s_can_term_param = 0U;     /* PARAM_CAN_TERMINATION: WRITABLE (0/1), validated in the main loop */
 static uint32_t s_can_term_applied = 0U;   /* D-FW-2026-10-10-06 */
+static CanRxStats s_rx_stats;              /* D-FW-2026-10-10-07: updated in HAL_FDCAN_RxFifo0Callback() */
+static uint32_t s_rx_stats_reset_param = 0U;
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -119,6 +123,16 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_POWERSTAGE_BUS_POLICY_STATUS,    &s_bus_status_param,  0 },
   { PARAM_POSITION_CONTROLLER_GEAR_RATIO,  &s_gear_param,        1 },
   { PARAM_CAN_TERMINATION,                 &s_can_term_param,    1 },
+  { PARAM_CAN_RX_FRAMES,                   &s_rx_stats.rx_frames,         0 },
+  { PARAM_CAN_RX_CALLBACKS,                &s_rx_stats.callbacks,         0 },
+  { PARAM_CAN_RX_DRAIN_CAP_HITS,           &s_rx_stats.drain_cap_hits,    0 },
+  { PARAM_CAN_RX_MAX_DRAINED,              &s_rx_stats.max_drained,       0 },
+  { PARAM_CAN_RX_MAX_FILL_AT_ENTRY,        &s_rx_stats.max_fill_at_entry, 0 },
+  { PARAM_CAN_RX_FIFO_LOST,                &s_rx_stats.fifo_lost_events,  0 },
+  { PARAM_CAN_RX_SEQ_RECEIVED,             &s_rx_stats.seq_received,      0 },
+  { PARAM_CAN_RX_SEQ_GAPS,                 &s_rx_stats.seq_gaps,          0 },
+  { PARAM_CAN_RX_SEQ_BURSTS,               &s_rx_stats.seq_bursts,        0 },
+  { PARAM_CAN_RX_STATS_RESET,              &s_rx_stats_reset_param,       1 },
 };
 
 /* USER CODE END PV */
@@ -161,6 +175,95 @@ static void serviceCurrentOffsets(void) {
   next_try_ms = HAL_GetTick() + 1000U;
 }
 
+#ifdef CAN_BURST_HOST
+/* CAN burst host build (D-FW-2026-10-10-07, HW-011/HW-012): this image, flashed to the SECOND controller (motor
+ * disconnected, nothing commanded), sends bursts of FUNC_RECEIVE_PDO_4 test frames to a target controller. PDO_4 is
+ * ignored by the dispatcher (no reply, no watchdog kick), so the target only counts them: the receive counters
+ * (SDO 0x20C..0x22C) and the sequence-gap counter show whether every frame arrived. Frames carry a running
+ * sequence number (LE uint32, restarts at 0 every burst) and CAN_RX_STATS_MAGIC. Build options (CMake cache):
+ * CAN_BURST_TARGET_ID, CAN_BURST_COUNT, CAN_BURST_GAP_US, CAN_BURST_PERIOD_MS, CAN_BURST_FLASH_FIRST. The same
+ * variables are plain RAM so a debugger can change them. */
+#ifndef CAN_BURST_TARGET_ID
+#define CAN_BURST_TARGET_ID  1U
+#endif
+#ifndef CAN_BURST_COUNT
+#define CAN_BURST_COUNT      2000U
+#endif
+#ifndef CAN_BURST_GAP_US
+#define CAN_BURST_GAP_US     0U        /* 0 = as fast as the Tx FIFO and bus allow */
+#endif
+#ifndef CAN_BURST_PERIOD_MS
+#define CAN_BURST_PERIOD_MS  3000U
+#endif
+#ifndef CAN_BURST_FLASH_FIRST
+#define CAN_BURST_FLASH_FIRST 0U       /* 1 = send a FUNC_FLASH store request just before each burst (HW-012: the target's
+                                          flash page erase stalls its CPU for about 24 ms; wears the target's flash) */
+#endif
+volatile uint32_t g_burst_target_id = CAN_BURST_TARGET_ID;
+volatile uint32_t g_burst_count = CAN_BURST_COUNT;
+volatile uint32_t g_burst_gap_us = CAN_BURST_GAP_US;
+volatile uint32_t g_burst_period_ms = CAN_BURST_PERIOD_MS;
+volatile uint32_t g_burst_flash_first = CAN_BURST_FLASH_FIRST;
+volatile uint32_t g_burst_enable = 1U;
+volatile uint32_t g_burst_bursts_done = 0U;
+volatile uint32_t g_burst_frames_sent = 0U;     /* accepted into the Tx FIFO, all bursts */
+volatile uint32_t g_burst_tx_waits = 0U;        /* times the Tx FIFO was full when a frame was ready */
+volatile uint32_t g_burst_tx_timeouts = 0U;     /* frames abandoned because the Tx FIFO stayed full */
+
+static uint8_t burstSendFrame(uint32_t id, const uint8_t *data, uint8_t len) {
+  FDCAN_TxHeaderTypeDef h;
+  h.Identifier = id;
+  h.IdType = FDCAN_STANDARD_ID;
+  h.TxFrameType = FDCAN_DATA_FRAME;
+  h.DataLength = (len == 1U) ? FDCAN_DLC_BYTES_1 : FDCAN_DLC_BYTES_8;
+  h.ErrorStateIndicator = FDCAN_ESI_PASSIVE;
+  h.BitRateSwitch = FDCAN_BRS_OFF;
+  h.FDFormat = FDCAN_CLASSIC_CAN;
+  h.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
+  h.MessageMarker = 0U;
+  uint32_t t0 = HAL_GetTick();
+  while (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0U) {
+    g_burst_tx_waits++;
+    if ((HAL_GetTick() - t0) > 50U) {
+      g_burst_tx_timeouts++;
+      return 0U;
+    }
+  }
+  if (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &h, (uint8_t *)data) != HAL_OK) {
+    g_burst_tx_timeouts++;
+    return 0U;
+  }
+  g_burst_frames_sent++;
+  return 1U;
+}
+
+static void serviceBurstHost(void) {
+  static uint32_t next_ms = 3000U;     /* give the target time to boot */
+  if (!g_burst_enable || (int32_t)(HAL_GetTick() - next_ms) < 0) {
+    return;
+  }
+  next_ms = HAL_GetTick() + g_burst_period_ms;
+  uint32_t target = g_burst_target_id & 0x7FU;
+  if (g_burst_flash_first) {
+    uint8_t store = 1U;
+    (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
+  }
+  uint32_t gap_cycles = g_burst_gap_us * (SystemCoreClock / 1000000U);
+  uint32_t count = (g_burst_count > 5000U) ? 5000U : g_burst_count;   /* 5000 x 111 us = 0.56 s: stays inside the 1 s IWDG */
+  for (uint32_t seq = 0U; seq < count; seq++) {
+    uint8_t d[8];
+    uint32_t magic = CAN_RX_STATS_MAGIC;
+    memcpy(&d[0], &seq, 4);
+    memcpy(&d[4], &magic, 4);
+    (void)burstSendFrame((FUNC_RECEIVE_PDO_4 << CAN_DISPATCH_FUNC_SHIFT) | target, d, 8U);
+    if (gap_cycles != 0U) {
+      uint32_t c0 = DWT->CYCCNT;
+      while ((DWT->CYCCNT - c0) < gap_cycles) { }
+    }
+  }
+  g_burst_bursts_done++;
+}
+#endif /* CAN_BURST_HOST */
 
 /* USER CODE END 0 */
 
@@ -421,6 +524,20 @@ int main(void)
         CANDispatch_reportRxFormatFault();
       }
     }
+    /* Rx counters: a write of 1 clears them (anything else is rejected). */
+    if (s_rx_stats_reset_param != 0U) {
+      if (s_rx_stats_reset_param == 1U) {
+        __disable_irq();
+        CanRxStats_reset(&s_rx_stats);
+        __enable_irq();
+      } else {
+        CANDispatch_reportRxFormatFault();
+      }
+      s_rx_stats_reset_param = 0U;
+    }
+#ifdef CAN_BURST_HOST
+    serviceBurstHost();
+#endif
     FocController_refreshHostTelemetry();
     MotorHAL_getFeedback(&s_feedback);
 
@@ -696,6 +813,12 @@ static void MX_FDCAN1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN FDCAN1_Init 2 */
+#ifdef CAN_BURST_LOOPBACK
+  /* External loopback (CCCR.TEST + TEST.LBCK, as HAL_FDCAN does for FDCAN_MODE_EXTERNAL_LOOPBACK): the node receives
+   * its own frames, so a burst host image can exercise the receive counters with no second board. Test builds only. */
+  SET_BIT(hfdcan1.Instance->CCCR, FDCAN_CCCR_TEST);
+  SET_BIT(hfdcan1.Instance->TEST, FDCAN_TEST_LBCK);
+#endif
 
   /* USER CODE END FDCAN1_Init 2 */
 
@@ -1176,8 +1299,10 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
    * new-message event. Bounded both by the FIFO's own fixed physical depth (fill level strictly
    * decreases by one each successful HAL_FDCAN_GetRxMessage(), which pops the oldest entry) and by
    * an explicit iteration cap as defense-in-depth. */
-  for (uint32_t drained = 0U;
-       drained < 8U && HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U;
+  uint32_t fill_at_entry = HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0);
+  uint32_t drained = 0U;
+  for (;
+       drained < CAN_RX_STATS_DRAIN_CAP && HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U;
        drained++) {
     FDCAN_RxHeaderTypeDef rx_header;
     CANDispatch_Frame rx_frame;
@@ -1221,7 +1346,15 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
       default: rx_frame.size = 0; break;
     }
 
+    CanRxStats_onFrame(&s_rx_stats, rx_frame.id, rx_frame.data, rx_frame.size);
     CANDispatch_handleRxFrame(&rx_frame);
+  }
+  /* HW-011 counters (D-FW-2026-10-10-07): fill on entry, frames drained, anything left when the loop ended, and the
+   * peripheral's own message-lost flag (cleared here so each overrun is counted once). */
+  CanRxStats_onCallback(&s_rx_stats, fill_at_entry, drained, HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0));
+  if ((hfdcan->Instance->IR & FDCAN_IR_RF0L) != 0U) {
+    hfdcan->Instance->IR = FDCAN_IR_RF0L;
+    CanRxStats_onFifoLost(&s_rx_stats);
   }
 }
 

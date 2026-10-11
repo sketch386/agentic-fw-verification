@@ -14,7 +14,7 @@ Built 2026-09-26. All open until tested, except where Status says otherwise. Sta
 | HW-008 |  | Pass, board 2 (2026-10-09) | Bus-voltage/current-sense ADC interaction after the HAL_ADC_Stop fix (SW-016 residual) | hardware_validation_issues.md |
 | HW-009 |  | Pass, board 2 (2026-10-09) | Encoder max-sample-age budget tuning under real main-loop scheduling (SW-018 residual) | hardware_validation_issues.md |
 | HW-010 |  | Pass, board 2 (2026-10-05..09) | Current-offset calibration noise, repeatability, and practical acceptance window (SW-021 r | hardware_validation_issues.md |
-| HW-011 |  | Not tested (needs real burst traffic) (2026-10-09) | CAN Rx FIFO drain behavior and RF0N semantics under real burst traffic (SW-022 residual) | hardware_validation_issues.md |
+| HW-011 |  | Partly tested, board 2 loopback (2026-10-10): 8,000 frames back to back, one callback per frame, never more than 1 queued, no cap hit, no loss; real two-node bus and flash-stall loss pending | CAN Rx FIFO drain behavior and RF0N semantics under real burst traffic (SW-022 residual) | hardware_validation_issues.md |
 | HW-012 |  | Partly tested (2026-10-09) | Flash-op/mode-change race timing under real FDCAN ISR load (SW-024 residual) | hardware_validation_issues.md |
 | HW-013 |  | Pass with a finding, board 2 (2026-10-09) | Bus-voltage sample-freshness budget tuning under real TIM1 ISR scheduling (SW-033 residual | hardware_validation_issues.md |
 | HW-014 |  | Done, board 2 (2026-10-09) | Control-loop gain retuning after the voltage/duty scale-factor correction (SW-028 residual | hardware_validation_issues.md |

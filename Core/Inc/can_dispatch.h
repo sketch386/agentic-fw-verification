@@ -105,6 +105,17 @@ typedef enum {
    * policy status (read-only: bit0 OV regen cut, bit1 UV warning, bit2 UV fault latched). */
   PARAM_POWERSTAGE_BUS_VOLTAGE_GAIN           = 0x200U,
   PARAM_POWERSTAGE_BUS_POLICY_STATUS          = 0x204U,
+  /* Receive-side counters (D-FW-2026-10-10-07, read-only uint32 unless noted; see can_rx_stats.h) */
+  PARAM_CAN_RX_FRAMES                         = 0x20CU,   /* frames decoded from Rx FIFO 0 */
+  PARAM_CAN_RX_CALLBACKS                      = 0x210U,   /* FIFO callbacks run */
+  PARAM_CAN_RX_DRAIN_CAP_HITS                 = 0x214U,   /* callbacks that stopped at the cap of 8 with frames left */
+  PARAM_CAN_RX_MAX_DRAINED                    = 0x218U,   /* most frames drained in one callback */
+  PARAM_CAN_RX_MAX_FILL_AT_ENTRY              = 0x21CU,   /* highest FIFO fill level seen on callback entry */
+  PARAM_CAN_RX_FIFO_LOST                      = 0x220U,   /* FIFO message-lost (overrun) events */
+  PARAM_CAN_RX_SEQ_RECEIVED                   = 0x224U,   /* test frames (PDO_4 + magic) received */
+  PARAM_CAN_RX_SEQ_GAPS                       = 0x228U,   /* test frames missing in the received sequence */
+  PARAM_CAN_RX_SEQ_BURSTS                     = 0x22CU,   /* test-frame sequence restarts */
+  PARAM_CAN_RX_STATS_RESET                    = 0x230U,   /* writable: 1 clears all of the above, other values rejected */
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;

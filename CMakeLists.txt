@@ -68,6 +68,25 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
 
+# CAN burst host build (D-FW-2026-10-10-07, HW-011/HW-012): OFF in the shipped image. Flash only to the second
+# controller with the motor disconnected. See the CAN_BURST_HOST block in Core/Src/main.c for the variables.
+option(CAN_BURST_HOST "Send PDO_4 test-frame bursts to another controller" OFF)
+option(CAN_BURST_LOOPBACK "FDCAN external loopback so a burst host exercises its own receive counters" OFF)
+set(CAN_BURST_TARGET_ID 1 CACHE STRING "Device ID the burst is addressed to")
+set(CAN_BURST_COUNT 2000 CACHE STRING "Frames per burst (max 5000)")
+set(CAN_BURST_GAP_US 0 CACHE STRING "Gap between frames in us (0 = back to back)")
+set(CAN_BURST_PERIOD_MS 3000 CACHE STRING "Time between bursts")
+set(CAN_BURST_FLASH_FIRST 0 CACHE STRING "1 = flash-store request before each burst")
+if(CAN_BURST_HOST)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CAN_BURST_HOST
+        CAN_BURST_TARGET_ID=${CAN_BURST_TARGET_ID}U CAN_BURST_COUNT=${CAN_BURST_COUNT}U
+        CAN_BURST_GAP_US=${CAN_BURST_GAP_US}U CAN_BURST_PERIOD_MS=${CAN_BURST_PERIOD_MS}U
+        CAN_BURST_FLASH_FIRST=${CAN_BURST_FLASH_FIRST}U)
+endif()
+if(CAN_BURST_LOOPBACK)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CAN_BURST_LOOPBACK)
+endif()
+
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 
