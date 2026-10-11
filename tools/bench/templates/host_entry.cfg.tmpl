@@ -1,0 +1,98 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+
+# Entry transient study (HW-012 follow-up, 2.0 A peak at velocity-mode entry, D-FW-2026-10-10-09). Repeated IDLE -> velocity 0 rad/s
+# entries from an SWD-injected host; the 10 kHz capture ring (t_cap, 16 floats/tick, columns: ia ib ic iq id vq vd coasting theta_e
+# vel iq_target vel_valid mech_angle sample_us24 tick_us24 vbus) is armed before each entry and dumped when it freezes.
+# Phase 1: threshold 0.4 A, first 2 captures (typical entry). Phase 2: threshold 1.2 A until 2 captures or Arg entries.
+proc dump {tag} {
+  halt
+  set idx [r1 @SYM:t_cap_idx@]
+  for {set j 0} {$j < 128} {incr j} {
+    set e [expr {($idx + $j) & 127}]
+    set a [expr {@SYM:t_cap@ + $e*64}]
+    set v {}
+    for {set q 0} {$q < 16} {incr q} { lappend v [format %.3f [f32 [r1 [expr {$a + 4*$q}]]]] }
+    echo "SOAK cap $tag $j $v"
+  }
+  resume
+}
+proc entry {thr} {
+  nmt 0x01
+  sleep 60
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk@ 0
+  mww @SYM:t_cap_arm@ 0
+  mww @SYM:t_cap_frozen@ 0
+  mww @SYM:t_cap_post@ 0
+  mww @SYM:t_cap_idx@ 0
+  mww @SYM:t_cap_thr@ [f2bits $thr]
+  send 0x301 8 0 0
+  mww @SYM:t_cap_arm@ 1
+  send 0x301 8 0 0
+  nmt 0x12
+  for {set k 0} {$k < 6} {incr k} { send 0x301 8 0 0; sleep 25 }
+  mww @SYM:t_cap_arm@ 0
+  return [list [f32 [r1 @SYM:t_ipk@]] [r1 @SYM:t_cap_frozen@] [r1 @SYM:s_error@] [curmode] [vbus]]
+}
+reset run
+sleep 3000
+halt
+resume
+echo [format "SOAK START vbus=%.3f mode=0x%02x" [vbus] [curmode]]
+if {[vbus] < 21.5 || [vbus] > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+set maxn @SECS@
+set caps 0
+set abort ""
+for {set n 0} {$n < 30 && $caps < 2} {incr n} {
+  set r [entry 0.4]
+  echo [format "SOAK E,p1,%d,%.3f,%d,0x%x,0x%02x,%.3f" $n [lindex $r 0] [lindex $r 1] [lindex $r 2] [lindex $r 3] [lindex $r 4]]
+  if {[lindex $r 1]} { dump "typ$caps"; incr caps }
+  if {[lindex $r 0] > 3.0} { set abort "ipk [lindex $r 0]"; break }
+}
+set caps 0
+for {set n 0} {$abort == "" && $n < $maxn && $caps < 2} {incr n} {
+  set r [entry 1.2]
+  echo [format "SOAK E,p2,%d,%.3f,%d,0x%x,0x%02x,%.3f" $n [lindex $r 0] [lindex $r 1] [lindex $r 2] [lindex $r 3] [lindex $r 4]]
+  if {[lindex $r 1]} { dump "hi$caps"; incr caps }
+  if {[lindex $r 0] > 3.0} { set abort "ipk [lindex $r 0]"; break }
+  if {[lindex $r 4] < 19.8 || [lindex $r 4] > 25.4} { set abort "bus [lindex $r 4]"; break }
+  if {[file exists abort.flag]} { set abort "abort.flag"; break }
+}
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x00
+sleep 200
+echo [format "SOAK END entries_p2=%d captures_hi=%d mode=0x%02x" $n $caps [curmode]]
+shutdown
