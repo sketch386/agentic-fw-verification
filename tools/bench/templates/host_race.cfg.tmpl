@@ -22,6 +22,7 @@ proc send {id size lo hi} {
 proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
 proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
 proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
 proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
 proc rxs {o} { return [r1 [expr {@SYM:s_rx_stats@ + $o}]] }
 
@@ -50,6 +51,7 @@ nmt 0x01
 sleep 200
 mww @SYM:s_error@ 0
 mww @SYM:t_ipk@ 0
+mww @SYM:t_ipk3@ 0
 set v0 [vbus]
 echo [format "SOAK START vbus=%.3f mode=0x%02x err=0x%x trials=%d" $v0 [curmode] [r1 @SYM:s_error@] $total]
 if {$v0 < 21.5 || $v0 > 22.5 || [curmode] != 0x01} {
@@ -57,7 +59,7 @@ if {$v0 < 21.5 || $v0 > 22.5 || [curmode] != 0x01} {
   nmt 0x00
   shutdown
 }
-echo "SOAK HDR,trial,gap_us,mode,err,store_req,store_ok,store_ref,store_fail,store_energ,mode_req,mode_enter,mode_ref,mode_viol,rx_frames,fifo_lost,ipk,vbus,alive,verdict"
+echo "SOAK HDR,trial,gap_us,mode,err,store_req,store_ok,store_ref,store_fail,store_energ,mode_req,mode_enter,mode_ref,mode_viol,rx_frames,fifo_lost,ipk_raw,ipk_3tick,vbus,alive,verdict"
 foreach n {store_req store_ok store_refused store_fail store_energized mode_req mode_enter mode_refused mode_viol} { set prev($n) [r1 $sym($n)] }
 set prev(rx) [rxs 0]
 set prev(lost) [rxs 20]
@@ -88,6 +90,7 @@ for {set idx 0} {$idx < $total} {incr idx} {
   set m [curmode]
   set err [r1 @SYM:s_error@]
   set ip [ipk]
+  set ip3 [ipk3]
   set vb [vbus]
   set rst [expr {$tick1 < $prev(tick)}]
   set prev(tick) $tick2
@@ -103,7 +106,7 @@ for {set idx 0} {$idx < $total} {incr idx} {
   } elseif {!$alive} { set verdict FAIL_HANG
   } elseif {$drx != 5 || $d(store_req) != 1 || $d(mode_req) != 1} { set verdict INVALID_FRAMES
   } elseif {($err & 0x40) != 0} { set verdict FAIL_WATCHDOG
-  } elseif {$ip > 1.5} { set verdict FAIL_IPK
+  } elseif {$ip3 > 1.5} { set verdict FAIL_IPK
   } elseif {$vb < 19.9} { set verdict FAIL_VBUS
   } elseif {$gap >= 30000 && $both_acc} { set verdict PASS_SEQUENTIAL
   } elseif {$one_ref} { set verdict PASS
@@ -111,15 +114,16 @@ for {set idx 0} {$idx < $total} {incr idx} {
   } elseif {$both_ref} { set verdict FAIL_BOTH_REFUSED
   } else { set verdict UNCLASSIFIED }
   if {[string match PASS* $verdict]} { incr npass }
-  echo [format "SOAK R,%d,%d,0x%02x,0x%x,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%d,%s" $idx $gap $m $err $d(store_req) $d(store_ok) $d(store_refused) $d(store_fail) $d(store_energized) $d(mode_req) $d(mode_enter) $d(mode_refused) $d(mode_viol) $drx $dlost $ip $vb $alive $verdict]
+  echo [format "SOAK R,%d,%d,0x%02x,0x%x,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%d,%s" $idx $gap $m $err $d(store_req) $d(store_ok) $d(store_refused) $d(store_fail) $d(store_energized) $d(mode_req) $d(mode_enter) $d(mode_refused) $d(mode_viol) $drx $dlost $ip $ip3 $vb $alive $verdict]
   # abort conditions
-  if {$ip > 3.0} { set abort "phase current $ip A"; break }
+  if {$ip3 > 3.0} { set abort "phase current $ip3 A for 3 ticks (raw $ip A)"; break }
   if {$vb < 19.8 || $vb > 25.4} { set abort "bus $vb V"; break }
   if {!$alive} { set abort "board 2 not responding"; break }
   if {$m != 0x01 && $m != 0x00} { set abort "mode left IDLE: 0x[format %02x $m]"; break }
   # clear for the next trial (IDLE is the expected state; board 1 sends NMT IDLE itself)
   mww @SYM:s_error@ 0
   mww @SYM:t_ipk@ 0
+mww @SYM:t_ipk3@ 0
 }
 if {$abort != ""} {
   echo "SOAK ABORT $abort"

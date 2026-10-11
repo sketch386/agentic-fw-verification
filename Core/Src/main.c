@@ -289,6 +289,9 @@ static void serviceBurstHost(void) {
 #ifndef CAN_RACE_TRIALS_PER_GAP
 #define CAN_RACE_TRIALS_PER_GAP 15U
 #endif
+#ifndef CAN_RACE_MODE_FIRST
+#define CAN_RACE_MODE_FIRST     0U       /* 1 = NMT mode request first, then the store after the gap */
+#endif
 #ifndef CAN_RACE_PERIOD_MS
 #define CAN_RACE_PERIOD_MS      700U
 #endif
@@ -324,13 +327,21 @@ static void serviceRaceHost(void) {
   uint8_t store = 1U;
   uint8_t nmt_vel[2] = { 0x12U, (uint8_t)target };
   uint8_t nmt_idle[2] = { 0x01U, (uint8_t)target };
-  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
+#if CAN_RACE_MODE_FIRST
+  (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);   /* mode request first ... */
+#else
+  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);  /* ... or the store first */
+#endif
   if (gap_us != 0U) {
     uint32_t c0 = DWT->CYCCNT;
     uint32_t gap_cycles = gap_us * (SystemCoreClock / 1000000U);
     while ((DWT->CYCCNT - c0) < gap_cycles) { }
   }
+#if CAN_RACE_MODE_FIRST
+  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
+#else
   (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);
+#endif
   HAL_Delay(150U);
   (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_idle, 2U);
   g_race_trial = idx + 1U;

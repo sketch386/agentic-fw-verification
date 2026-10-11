@@ -5,7 +5,8 @@ usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<co
 main.c: CAN frame injection (t_tx_*: lets an SWD script act as the host), encoder poll pause (t_enc_pause_req, ms),
         encoder sample-gap histogram (t_gap_*).
 foc_controller.c: peak phase current (t_ipk, reset by writing 0) and a 128-entry x 16-float capture ring
-        (t_cap*, freezes 40 ticks after a phase current above t_cap_thr).
+        (t_cap*, freezes 40 ticks after a phase current above t_cap_thr). t_ipk3 = highest phase current held for 3 consecutive
+        ticks (write 0 to reset), the rule of the software overcurrent trip.
 mode_state_machine.c, config_store.c (optional, HW-012 race): counters of flash-store requests (t_store_req/ok/
         refused/fail, t_store_energized = energized seen inside a store) and of NMT MODE_VELOCITY requests
         (t_mode_req/enter/refused, t_mode_viol = energized entry while a flash op was in progress).
@@ -119,3 +120,17 @@ if len(sys.argv) >= 5:
            '  if (ModeStateMachine_isEnergized()) { t_store_energized++; }' + nl +
            '  ModeStateMachine_endFlashOp();' + nl + '}')
     open(p, 'w', newline='').write(s.replace(old, new, 1))
+
+# --- t_ipk3 (HW-012 follow-up): 3-tick peak = highest level kept for 3 consecutive 10 kHz ticks (the software trip's rule) ---
+p = sys.argv[2]
+s = open(p, newline='').read()
+nl = '\r\n' if '\r\n' in s else '\n'
+a = 'volatile float t_ipk = 0.0f;'
+assert s.count(a) == 1
+s = s.replace(a, 'volatile float t_ipk3 = 0.0f;' + nl + a, 1)
+b = 'if (m > t_ipk) t_ipk = m; }'
+assert s.count(b) == 1
+s = s.replace(b, 'if (m > t_ipk) t_ipk = m;' + nl +
+              '    { static float p1_ = 0.0f, p2_ = 0.0f; float m3_ = (m < p1_) ? m : p1_; if (p2_ < m3_) { m3_ = p2_; } '
+              'if (m3_ > t_ipk3) t_ipk3 = m3_; p2_ = p1_; p1_ = m; } }', 1)
+open(p, 'w', newline='').write(s)
