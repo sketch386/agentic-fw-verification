@@ -369,6 +369,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Status:** Not tested.
 - **Status 2026-10-09: Not tested (needs real burst traffic).** The 105,600-frame fuzz called the dispatcher directly, not through the FDCAN RX FIFO; the only real bus traffic was the 4 frames/s two-board loop.
 - **Status 2026-10-10: Partly tested (loopback, one board).** D-FW-2026-10-10-07 added Rx counters (SDO 0x20C..0x22C) and a burst host build. Board 2 in FDCAN external loopback received 8,000 back-to-back test frames (4 bursts of 2,000, 10 kHz control interrupt running): one callback per frame (RF0N fired per message), most drained in one callback 1, highest FIFO fill on entry 1, no cap hit, no FIFO-lost event, no sequence gap. Still open: a real second node on the bus (burst host image on the second controller), and loss while the target is stalled by a flash erase (HW-012).
+- **Status 2026-10-10 (later): Pass on a real two-node bus.** D-FW-2026-10-10-08: board 1 (burst host) to board 2 over the CAN bus, plain back-to-back bursts of 2,000 frames: 208,000 observed frames complete, no gaps, no FIFO-lost, one callback per frame, most drained 1, highest fill 1. The Rx FIFO is 3 elements deep, so the drain cap of 8 cannot be reached. Loss appears only during a flash store (see HW-012).
 
 ---
 
@@ -404,6 +405,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
 - **Related software issue:** SW-024.
 - **Status:** Not tested.
 - **Status 2026-10-09: Partly tested.** CAN FLASH store/load round trip and the refusal while energized pass (D-FW-2026-10-09-19) with synthetic frames; not under real FDCAN ISR load.
+- **Status 2026-10-10: stall measured on a real bus, race not run.** D-FW-2026-10-10-08: with a FUNC_FLASH store request ahead of each 500-frame burst, board 2 received 1,587 of 2,500 test frames; the 913 lost are the head of each burst (182, 182, 0, 366, 183 frames, about 20 ms at full rate, consistent with the 22 to 24.5 ms page erase), FIFO-lost 9. Board 2's record stayed valid. Not run: a mode-change request landing in the same instant with the controller energized.
 
 ---
 

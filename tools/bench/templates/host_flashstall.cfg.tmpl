@@ -1,0 +1,25 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+# Two-node flash-stall test, target side (D-FW-2026-10-10-07): board 2 normal image, second controller runs the flash-stall host image. No reset, no termination write (a store would persist it), counters cleared then printed after each burst. Arg = seconds.
+# burst host image. No reset: termination is switched on in RAM through the SDO 0x208 variable (not stored), the Rx
+# counters are cleared through the SDO 0x230 variable, then the counters are printed after each burst. Arg = seconds.
+proc stats {tag} {
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK %s rx_frames=%d callbacks=%d cap_hits=%d max_drained=%d max_fill=%d fifo_lost=%d seq_rx=%d seq_gaps=%d bursts=%d term=%d PC14=%d error_flags=0x%x" $tag \
+    [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+8}]] [r1 [expr {$b+12}]] [r1 [expr {$b+16}]] [r1 [expr {$b+20}]] [r1 [expr {$b+24}]] [r1 [expr {$b+28}]] [r1 [expr {$b+32}]] \
+    [r1 @SYM:s_can_term_applied@] [expr {([r1 0x48000814] >> 14) & 1}] [r1 @SYM:s_error_param@]]
+}
+stats "before"
+sleep 200
+mww @SYM:s_rx_stats_reset_param@ 1
+sleep 200
+stats "armed"
+set t0 [clock milliseconds]
+set last -1
+while {([clock milliseconds] - $t0) < @SECS@000} {
+  set n [r1 [expr {@SYM:s_rx_stats@ + 32}]]
+  if {$n != $last} { stats [format "burst_%d" $n]; set last $n }
+  after 50
+}
+stats "final"
+shutdown

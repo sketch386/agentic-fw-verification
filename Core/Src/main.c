@@ -195,6 +195,17 @@ static void serviceCurrentOffsets(void) {
 #ifndef CAN_BURST_PERIOD_MS
 #define CAN_BURST_PERIOD_MS  3000U
 #endif
+#ifndef CAN_BURST_START_MS
+#define CAN_BURST_START_MS   3000U     /* first burst this long after boot (raise it to have time to move the probe) */
+#endif
+#ifndef CAN_BURST_MAX_BURSTS
+#define CAN_BURST_MAX_BURSTS 0U        /* 0 = unlimited; otherwise stop after this many bursts (use a small number with
+                                          CAN_BURST_FLASH_FIRST: every burst erases the target's config page) */
+#endif
+#ifndef CAN_BURST_TERMINATE
+#define CAN_BURST_TERMINATE  0U        /* 1 = this image switches its own CAN termination on at boot (RAM only, the
+                                          stored flag is not changed) */
+#endif
 #ifndef CAN_BURST_FLASH_FIRST
 #define CAN_BURST_FLASH_FIRST 0U       /* 1 = send a FUNC_FLASH store request just before each burst (HW-012: the target's
                                           flash page erase stalls its CPU for about 24 ms; wears the target's flash) */
@@ -205,6 +216,7 @@ volatile uint32_t g_burst_gap_us = CAN_BURST_GAP_US;
 volatile uint32_t g_burst_period_ms = CAN_BURST_PERIOD_MS;
 volatile uint32_t g_burst_flash_first = CAN_BURST_FLASH_FIRST;
 volatile uint32_t g_burst_enable = 1U;
+volatile uint32_t g_burst_max_bursts = CAN_BURST_MAX_BURSTS;
 volatile uint32_t g_burst_bursts_done = 0U;
 volatile uint32_t g_burst_frames_sent = 0U;     /* accepted into the Tx FIFO, all bursts */
 volatile uint32_t g_burst_tx_waits = 0U;        /* times the Tx FIFO was full when a frame was ready */
@@ -238,8 +250,11 @@ static uint8_t burstSendFrame(uint32_t id, const uint8_t *data, uint8_t len) {
 }
 
 static void serviceBurstHost(void) {
-  static uint32_t next_ms = 3000U;     /* give the target time to boot */
+  static uint32_t next_ms = CAN_BURST_START_MS;     /* give the target time to boot */
   if (!g_burst_enable || (int32_t)(HAL_GetTick() - next_ms) < 0) {
+    return;
+  }
+  if (g_burst_max_bursts != 0U && g_burst_bursts_done >= g_burst_max_bursts) {
     return;
   }
   next_ms = HAL_GetTick() + g_burst_period_ms;
@@ -385,6 +400,9 @@ int main(void)
   FocController_setHostGearRatio(s_gear_applied);
   /* CAN termination (D-FW-2026-10-10-06): the pin was initialized low (off) in MX_GPIO_Init(); a stored "on" is applied
    * here. An old, unmarked or corrupt record reads as off. */
+#if defined(CAN_BURST_HOST) && (CAN_BURST_TERMINATE != 0U)
+  ConfigStore_setCanTermination(1U);   /* host build: terminate this end of the test bus (RAM only, not stored) */
+#endif
   s_can_term_applied = ConfigStore_getCanTermination() ? 1U : 0U;
   s_can_term_param = s_can_term_applied;
   HAL_GPIO_WritePin(CAN_TERM_GPIO_Port, CAN_TERM_Pin, s_can_term_applied ? GPIO_PIN_SET : GPIO_PIN_RESET);
