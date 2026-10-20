@@ -289,6 +289,9 @@ static void serviceBurstHost(void) {
 #ifndef CAN_RACE_TRIALS_PER_GAP
 #define CAN_RACE_TRIALS_PER_GAP 15U
 #endif
+#ifndef CAN_RACE_MODE_BYTE
+#define CAN_RACE_MODE_BYTE      0x12U    /* NMT mode the trial requests: 0x12 velocity (default), 0x13 position, 0x11 torque, 0x10 current */
+#endif
 #ifndef CAN_RACE_MODE_FIRST
 #define CAN_RACE_MODE_FIRST     0U       /* 1 = NMT mode request first, then the store after the gap */
 #endif
@@ -297,8 +300,18 @@ static void serviceBurstHost(void) {
 #endif
 static const uint32_t k_race_gaps_us[] = { 0U, 10U, 25U, 50U, 100U, 200U, 300U, 500U, 1000U, 2000U, 5000U, 30000U };
 #define CAN_RACE_GAP_COUNT (sizeof(k_race_gaps_us) / sizeof(k_race_gaps_us[0]))
+#ifdef CAN_RACE_SWEEP
+/* CAN_RACE_SWEEP: one image runs blocks of CAN_RACE_TRIALS_PER_GAP x CAN_RACE_GAP_COUNT trials for each mode in
+ * k_race_modes, store first then mode first, so a single flash covers every combination (HW-012, other modes). */
+static const uint8_t k_race_modes[] = { 0x13U, 0x11U };   /* position, torque */
+#define CAN_RACE_MODE_COUNT (sizeof(k_race_modes) / sizeof(k_race_modes[0]))
+#define CAN_RACE_BLOCKS (CAN_RACE_MODE_COUNT * 2U)
+#else
+#define CAN_RACE_BLOCKS 1U
+#endif
 volatile uint32_t g_race_trial = 0U;             /* next trial index */
-volatile uint32_t g_race_total = CAN_RACE_TRIALS_PER_GAP * CAN_RACE_GAP_COUNT;
+volatile uint32_t g_race_total = CAN_RACE_TRIALS_PER_GAP * CAN_RACE_GAP_COUNT * CAN_RACE_BLOCKS;
+volatile uint32_t g_race_block = 0U;             /* block of the last trial (sweep builds) */
 volatile uint32_t g_race_last_gap_us = 0U;
 
 static void serviceRaceHost(void) {
@@ -309,6 +322,15 @@ static void serviceRaceHost(void) {
   next_ms = HAL_GetTick() + CAN_RACE_PERIOD_MS;
   uint32_t idx = g_race_trial;
   uint32_t gap_us = k_race_gaps_us[(idx / CAN_RACE_TRIALS_PER_GAP) % CAN_RACE_GAP_COUNT];
+  uint32_t block = idx / (CAN_RACE_TRIALS_PER_GAP * CAN_RACE_GAP_COUNT);
+  g_race_block = block;
+#ifdef CAN_RACE_SWEEP
+  uint8_t race_mode = k_race_modes[(block / 2U) % CAN_RACE_MODE_COUNT];
+  uint32_t mode_first = block & 1U;            /* even blocks store first, odd blocks mode first */
+#else
+  uint8_t race_mode = (uint8_t)CAN_RACE_MODE_BYTE;
+  uint32_t mode_first = CAN_RACE_MODE_FIRST;
+#endif
   uint32_t target = g_burst_target_id & 0x7FU;
   g_race_last_gap_us = gap_us;
   {
@@ -325,23 +347,23 @@ static void serviceRaceHost(void) {
   }
   HAL_Delay(5U);
   uint8_t store = 1U;
-  uint8_t nmt_vel[2] = { 0x12U, (uint8_t)target };
+  uint8_t nmt_vel[2] = { race_mode, (uint8_t)target };
   uint8_t nmt_idle[2] = { 0x01U, (uint8_t)target };
-#if CAN_RACE_MODE_FIRST
-  (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);   /* mode request first ... */
-#else
-  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);  /* ... or the store first */
-#endif
+  if (mode_first) {
+    (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);   /* mode request first ... */
+  } else {
+    (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);  /* ... or the store first */
+  }
   if (gap_us != 0U) {
     uint32_t c0 = DWT->CYCCNT;
     uint32_t gap_cycles = gap_us * (SystemCoreClock / 1000000U);
     while ((DWT->CYCCNT - c0) < gap_cycles) { }
   }
-#if CAN_RACE_MODE_FIRST
-  (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
-#else
-  (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);
-#endif
+  if (mode_first) {
+    (void)burstSendFrame((FUNC_FLASH << CAN_DISPATCH_FUNC_SHIFT) | target, &store, 1U);
+  } else {
+    (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_vel, 2U);
+  }
   HAL_Delay(150U);
   (void)burstSendFrame((FUNC_NMT << CAN_DISPATCH_FUNC_SHIFT) | target, nmt_idle, 2U);
   g_race_trial = idx + 1U;

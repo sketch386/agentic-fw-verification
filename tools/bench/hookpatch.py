@@ -83,7 +83,7 @@ if len(sys.argv) >= 5:
     new = ('volatile uint32_t t_mode_req = 0, t_mode_enter = 0, t_mode_refused = 0, t_mode_viol = 0;' + nl +
            'void CANDispatch_onModeChangeRequested(uint8_t requested_mode) {' + nl +
            '  ModeStateMachine_setMode((MSM_Mode)requested_mode);' + nl +
-           '  if (requested_mode == MODE_VELOCITY) {' + nl +
+           '  if (requested_mode >= MODE_CURRENT && requested_mode <= MODE_POSITION) {' + nl +
            '    t_mode_req++;' + nl +
            '    if (ModeStateMachine_isEnergized()) { t_mode_enter++; if (s_flash_op_in_progress) { t_mode_viol++; } }' + nl +
            '    else { t_mode_refused++; }' + nl +
