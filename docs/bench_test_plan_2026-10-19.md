@@ -23,7 +23,7 @@ Numbering is the original one (library STATE.md, bench_session_2026-10-10.md, de
 Goal: the bus signal quality at 1 Mbps (the burst and race tests already cover frame loss).
 Where it stands: board 1 (race host image) and board 2 (plain image) both powered, ST-LINK on board 2. Board 2 reads FDCAN activity "synchronizing" (PSR 0), error counters 0, Rx frames 0 after several seconds, with its termination off and also with termination on in RAM (PC14 high, applied flag 1, not stored). So board 2 has not seen a bus it can synchronize to.
 Next steps, in order:
-1. Power off: resistance CANH to CANL (about 60 ohm with both ends terminated, 120 ohm with one).
+1. Termination check, one board at a time: board powered with its termination on (board 2: RAM flag or SDO 0x208; board 1: set by its image), the other board off. Expect about 120 ohm CANH to CANL per board (library: board 2 with PC14 high measured 120 ohm). With a board unpowered the termination is off and the DMM reads high, not 60 ohm; the 60 ohm of two terminated boards is inferred, not measured.
 2. Both powered: DC level of CANH and CANL (idle about 2.5 V each). Near 3.5 V / 1.5 V constantly means a node holds the bus dominant; near 0 V means a transceiver in standby or unpowered.
 3. Check board 1 is actually transmitting (it waits about 60 s after power-up; the race host writes board 2's flash and sends mode requests, so decide first whether that traffic is wanted).
 4. With traffic: dominant differential level, edge shape, ringing, bit time 1 us, sample point. Rx counters (SDO 0x20C..0x22C) before and after; `host_twonode` template prints them per burst (it switches termination on in RAM, clears the counters, nothing stored).
