@@ -8,7 +8,7 @@ Built 2026-09-26. All open until tested, except where Status says otherwise. Sta
 | HW-002 |  | Partly tested, board 2 (2026-10-10): OV 25.6/25.4 V, UV warning 21.0/21.2 V, UV latch 300 ms, 500 ms ramp, outputs off, entry refusal and release pass on a real supply (rotor at 20 rad/s), gain 0.9842; OV regen cut under real regen and board 1 pending | Bus over/undervoltage threshold + response action (D-2026-09-10-03) | hardware_validation_issues.md |
 | HW-003 |  | Partly tested: good vs degraded data, no threshold yet (2026-10-09) | Calibration circular-mean resultant-vector-magnitude threshold (SW-012 residual) | hardware_validation_issues.md |
 | HW-004 |  | Pass, board 2 (2026-10-09) | Phase order / encoder mechanical-direction sign convention | hardware_validation_issues.md |
-| HW-005 |  | Not tested (scope on the gate nodes outstanding) (2026-10-09) | STDRIVE101TR dead-time / BreakState review | hardware_validation_issues.md |
+| HW-005 |  | Pin side measured on board 2 (2026-10-19, D-FW-2026-10-19-01): U, V and W pairs 1 us dead time, no overlap, 20.0 kHz; gate nodes still not scoped, including the DAMPING release window | STDRIVE101TR dead-time / BreakState review | hardware_validation_issues.md |
 | HW-006 |  | Pass, board 2 (Owner captures 2026-10-08; all runs at 20 kHz) | PC13/14/15 pin-domain current/speed limit at real switching frequency | hardware_validation_issues.md |
 | HW-007 |  | Pass, board 2 (2026-10-09) | DWT cycle-counter behavior under the real debug probe (SW-005 residual) | hardware_validation_issues.md |
 | HW-008 |  | Pass, board 2 (2026-10-09) | Bus-voltage/current-sense ADC interaction after the HAL_ADC_Stop fix (SW-016 residual) | hardware_validation_issues.md |
