@@ -41,6 +41,7 @@ current (write 0 to reset); `t_cap*` capture ring (16 floats per tick: ia ib ic 
 vel_valid mech_angle sample_us24 tick_us24 vbus).
 
 ## Gotchas learned
+- `i2c_stuck_matrix.ps1 -Elf <hook elf> [-Mode resume|reset] [-Ks 0..7]`: emulates an AS5600 cut off mid-read (CPU halted, bit-banged START + 0x81 + ACK, k clocks, left holding SDA low), then lets the firmware find the stuck bus (resume) or boots into it (reset) and judges fault == 0 and bus traffic after 5 s. Old recovery: fails for k = 0, 2, 3, 5; fixed recovery: passes all stuck cases (D-FW-2026-10-21-06). The bus is also hung by hand-clock recovery scripts in the session notes; to free it by hand: halt, I2C1 off, PB7/PB8 open-drain, clock SCL until SDA is high, STOP, restore.
 - Never run `verify_image` on a RUNNING target: OpenOCD's CRC helper uploads code to the start of RAM (0x20000000, where the firmware's .data lives, for example `s_bus_gain_param` at 0x2000002c), fails with "not halted (start target algo)" and falls back to a byte compare, but the firmware reads the clobbered value in between and reports ERROR_CAN_RX_FAULT (0x400, a rejected bus-gain write). Use `halt`, `verify_image`, `resume` (or rely on `flash.sh`, which already verifies with STM32CubeProgrammer `-v`). D-FW-2026-10-21-03.
 - Never kill an OpenOCD that is mid-transfer: the ST-LINK can wedge until the USB cable is replugged.
 - A debugger halt in the middle of an I2C transaction creates spurious encoder faults; use no-halt reads.

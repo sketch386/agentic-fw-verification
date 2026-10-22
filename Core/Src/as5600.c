@@ -30,6 +30,7 @@
 #define AS5600_FAULT_FAIL_THRESHOLD       8U
 #define AS5600_RECOVERY_MIN_INTERVAL_MS   100U
 #define AS5600_RECOVERY_CLOCKS            9U
+#define AS5600_RECOVERY_PASSES            3U   /* clock-then-STOP passes before giving up */
 #define AS5600_SCL_PORT   GPIOB
 #define AS5600_SCL_PIN    GPIO_PIN_8
 #define AS5600_SDA_PORT   GPIOB
@@ -96,26 +97,34 @@ HAL_StatusTypeDef AS5600_recoverBus(volatile AS5600_HandleTypeDef *dev) {
   HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
   delayCycles(half_period);
 
-  /* Clock SCL until the slave releases SDA (a slave stuck mid-byte finishes it and lets go). */
-  for (uint32_t i = 0U; i < AS5600_RECOVERY_CLOCKS &&
-                        HAL_GPIO_ReadPin(AS5600_SDA_PORT, AS5600_SDA_PIN) == GPIO_PIN_RESET; i++) {
+  /* A slave that was cut off mid-read (the MCU was reset during a transfer) is still transmitting: it holds SDA low on every 0 bit and only lets go
+   * after the rest of the byte and the master's NACK. The previous loop stopped at the first SDA-high sample, which is just a 1 bit in the middle of the
+   * byte; the STOP below then lowered SCL, the slave put out its next bit, and when that bit was 0 it held SDA low through the whole STOP sequence, so no
+   * rising edge ever came and the bus stayed hung (D-FW-2026-10-21-06, found on board 2: 111 recoveries, all "not released", the encoder stuck faulted).
+   * Whatever SDA reads, clock a full byte plus the acknowledge slot (AS5600_RECOVERY_CLOCKS = 9) with SDA released: that is a NACK for the slave
+   * wherever in the byte it was, so it releases the line; then generate the STOP and check SDA. Retry the whole pass a few times. */
+  uint8_t released = 0U;
+  for (uint32_t pass = 0U; pass < AS5600_RECOVERY_PASSES && !released; pass++) {
+    HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
+    for (uint32_t i = 0U; i < AS5600_RECOVERY_CLOCKS; i++) {
+      HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_RESET);
+      delayCycles(half_period);
+      HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
+      delayCycles(half_period);
+    }
+
+    /* STOP condition: SDA low -> high while SCL high. */
     HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_RESET);
+    delayCycles(half_period);
+    HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_RESET);
     delayCycles(half_period);
     HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
     delayCycles(half_period);
+    HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
+    delayCycles(half_period);
+
+    released = (HAL_GPIO_ReadPin(AS5600_SDA_PORT, AS5600_SDA_PIN) == GPIO_PIN_SET) ? 1U : 0U;
   }
-
-  /* STOP condition: SDA low -> high while SCL high. */
-  HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_RESET);
-  delayCycles(half_period);
-  HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_RESET);
-  delayCycles(half_period);
-  HAL_GPIO_WritePin(AS5600_SCL_PORT, AS5600_SCL_PIN, GPIO_PIN_SET);
-  delayCycles(half_period);
-  HAL_GPIO_WritePin(AS5600_SDA_PORT, AS5600_SDA_PIN, GPIO_PIN_SET);
-  delayCycles(half_period);
-
-  uint8_t released = (HAL_GPIO_ReadPin(AS5600_SDA_PORT, AS5600_SDA_PIN) == GPIO_PIN_SET) ? 1U : 0U;
 
   /* Hand the pins back to the peripheral: HAL_I2C_Init() -> HAL_I2C_MspInit() reconfigures them as
    * I2C1 AF, and the filters are re-applied as MX_I2C1_Init() does (DeInit cleared them). */
