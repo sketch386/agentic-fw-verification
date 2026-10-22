@@ -90,6 +90,9 @@ static uint32_t s_rx_stats_reset_param = 0U;
 static float s_cal_resultant_param;        /* PARAM_CAL_LAST_RESULTANT (HW-003, 2026-10-21) */
 static float s_cal_excursion_param;        /* PARAM_CAL_LAST_EXCURSION */
 static uint32_t s_enc_status_param;        /* PARAM_ENCODER_STATUS */
+static uint32_t s_rxf_reason_param;       /* PARAM_CAN_RX_FAULT_REASON (D-FW-2026-10-21-03) */
+static uint32_t s_rxf_count_param;        /* PARAM_CAN_RX_FAULT_COUNT */
+static uint32_t s_rxf_frame_param;        /* PARAM_CAN_RX_FAULT_FRAME */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -139,6 +142,9 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_CAL_LAST_RESULTANT,              &s_cal_resultant_param,        0 },
   { PARAM_CAL_LAST_EXCURSION,              &s_cal_excursion_param,        0 },
   { PARAM_ENCODER_STATUS,                  &s_enc_status_param,           0 },
+  { PARAM_CAN_RX_FAULT_REASON,             &s_rxf_reason_param,           0 },
+  { PARAM_CAN_RX_FAULT_COUNT,              &s_rxf_count_param,            0 },
+  { PARAM_CAN_RX_FAULT_FRAME,              &s_rxf_frame_param,            0 },
 };
 
 /* USER CODE END PV */
@@ -569,6 +575,9 @@ int main(void)
     s_cal_resultant_param = FocController_getLastCalibrationResultantMagnitude();
     s_cal_excursion_param = FocController_getLastCalibrationExcursionRad();
     s_enc_status_param = MotorHAL_getEncoderStatus();
+    s_rxf_reason_param = CANDispatch_getRxFaultReason();
+    s_rxf_count_param = CANDispatch_getRxFaultCount();
+    s_rxf_frame_param = CANDispatch_getRxFaultFrame();
 
     /* Bus-voltage / phase-current / encoder feedback snapshot for SDO polling (current-sense
      * stays SDO-poll-only, no proactive broadcast, matching D-2026-09-07-19). The Motor Controls
@@ -601,7 +610,7 @@ int main(void)
         s_bus_gain_applied = g;
       } else {
         s_bus_gain_param = s_bus_gain_applied;
-        CANDispatch_reportRxFormatFault();
+        CANDispatch_reportRxFault(CAN_RXF_BUS_GAIN_REJECTED);
       }
     }
     /* Host gear ratio (D-FW-2026-10-10-05): same acceptance rule as the bus gain above. Only while not energized,
@@ -621,7 +630,7 @@ int main(void)
         s_gear_applied = g;
       } else {
         s_gear_param = s_gear_applied;
-        CANDispatch_reportRxFormatFault();
+        CANDispatch_reportRxFault(CAN_RXF_GEAR_REJECTED);
       }
     }
     /* CAN termination: an SDO write of 0 or 1 is applied at once (not tied to the energized state: the host is
@@ -640,7 +649,7 @@ int main(void)
         HAL_GPIO_WritePin(CAN_TERM_GPIO_Port, CAN_TERM_Pin, v ? GPIO_PIN_SET : GPIO_PIN_RESET);
       } else {
         s_can_term_param = s_can_term_applied;
-        CANDispatch_reportRxFormatFault();
+        CANDispatch_reportRxFault(CAN_RXF_TERM_REJECTED);
       }
     }
     /* Rx counters: a write of 1 clears them (anything else is rejected). */
@@ -649,8 +658,9 @@ int main(void)
         __disable_irq();
         CanRxStats_reset(&s_rx_stats);
         __enable_irq();
+        CANDispatch_clearRxFaultStats();
       } else {
-        CANDispatch_reportRxFormatFault();
+        CANDispatch_reportRxFault(CAN_RXF_STATS_RESET_REJECTED);
       }
       s_rx_stats_reset_param = 0U;
     }
@@ -1435,7 +1445,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
        * malformed-frame path already sets. Stops draining rather than looping: a GetRxMessage
        * failure may mean the FIFO's own state is inconsistent, so retrying immediately is not
        * assumed safe. */
-      CANDispatch_reportRxFormatFault();
+      CANDispatch_reportRxFault(CAN_RXF_RX_READ_FAIL);
       break;
     }
 
@@ -1447,11 +1457,11 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
      * whatever stale bytes were in that buffer), or a CAN-FD/BRS frame (up to 64 bytes, only the
      * first 8 of which HAL_FDCAN_GetRxMessage() would have copied into this 8-byte rx_frame.data)
      * could all reach the dispatcher and be decoded as if they were ordinary Standard/Classic
-     * frames -- reported, not silently dropped, via CANDispatch_reportRxFormatFault(). Continues
+     * frames -- reported, not silently dropped, via CANDispatch_reportRxFault(CAN_RXF_RX_FORMAT). Continues
      * draining rather than stopping: this is a fault in the specific frame, not the FIFO. */
     if (rx_header.IdType != FDCAN_STANDARD_ID || rx_header.RxFrameType != FDCAN_DATA_FRAME
         || rx_header.FDFormat != FDCAN_CLASSIC_CAN) {
-      CANDispatch_reportRxFormatFault();
+      CANDispatch_reportRxFault(CAN_RXF_RX_FORMAT);
       continue;
     }
 

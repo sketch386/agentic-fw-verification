@@ -125,6 +125,13 @@ typedef enum {
   PARAM_CAL_LAST_RESULTANT                    = 0x234U,
   PARAM_CAL_LAST_EXCURSION                    = 0x238U,
   PARAM_ENCODER_STATUS                        = 0x23CU,
+  /* RX-fault diagnostics (Owner decision 2026-10-21, D-FW-2026-10-21-03): read-only uint32, cleared by the Rx-stats reset (0x230 = 1).
+   * 0x240 = reason of the most recent CAN_ERROR_RX_FAULT (CANDispatch_RxFaultReason, 0 = none since the last clear), 0x244 = how many were
+   * reported since the last clear, 0x248 = the frame being handled when the last one was reported ((size << 16) | 11-bit ID, 0 when the
+   * fault did not come from a frame: a rejected parameter write, a frame the Rx callback refused, a failed FIFO read). */
+  PARAM_CAN_RX_FAULT_REASON                   = 0x240U,
+  PARAM_CAN_RX_FAULT_COUNT                    = 0x244U,
+  PARAM_CAN_RX_FAULT_FRAME                    = 0x248U,
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;
@@ -225,16 +232,39 @@ uint32_t CANDispatch_getErrorFlags(void);
  * successfully starts a new energized session, together with its own error word. */
 void CANDispatch_clearErrorFlags(void);
 
-/* *** NEW (2026-09-12, independent verification finding SW-013, see docs/decisions.md) ***: sets
- * CAN_ERROR_RX_FAULT (the same bit every internal malformed-frame path already sets) for a frame
- * this module never even saw the payload of -- call from main.c's HAL_FDCAN_RxFifo0Callback()
- * when the raw HAL RX header fails this project's fixed CAN protocol (Standard ID, Classic CAN,
- * per CLAUDE.md): non-Standard ID, a Remote frame, or CAN-FD/BRS format. Those header fields live
- * in FDCAN_RxHeaderTypeDef (HAL), not CANDispatch_Frame, so this module cannot check them itself
- * without changing CANDispatch_Frame's shape -- reporting via this dedicated setter avoids that
- * while still routing the fault through the same sticky counter CANDispatch_getErrorFlags()
- * already exposes. */
-void CANDispatch_reportRxFormatFault(void);
+/* Why CAN_ERROR_RX_FAULT was set (D-FW-2026-10-21-03). The bit itself is one sticky flag; the reason, count and frame below say which
+ * of these happened. Values are stable, they are read over SDO 0x240. */
+typedef enum {
+  CAN_RXF_NONE                 = 0,
+  CAN_RXF_NMT_SHORT            = 1,    /* NMT frame shorter than 2 bytes */
+  CAN_RXF_SDO_SHORT            = 2,    /* SDO frame shorter than 3 bytes */
+  CAN_RXF_SDO_UNKNOWN_PARAM    = 3,    /* SDO parameter ID not in the table */
+  CAN_RXF_SDO_READONLY_WRITE   = 4,    /* SDO write to a read-only parameter */
+  CAN_RXF_SDO_WRITE_SHORT      = 5,    /* SDO write shorter than 8 bytes */
+  CAN_RXF_SDO_BAD_COMMAND      = 6,    /* SDO command is neither a read nor a write */
+  CAN_RXF_PDO1_SIZE            = 7,    /* PDO_1 not 8 bytes */
+  CAN_RXF_PDO23_SIZE           = 8,    /* PDO_2/PDO_3 not 8 bytes */
+  CAN_RXF_PDO23_NONFINITE      = 9,    /* PDO_2/PDO_3 target is NaN or infinite */
+  CAN_RXF_FLASH_BAD_ARG        = 10,   /* FUNC_FLASH argument is neither 1 (store) nor 2 (load) */
+  CAN_RXF_FLASH_NO_DATA        = 11,   /* FUNC_FLASH frame without data */
+  CAN_RXF_UNKNOWN_FUNCTION     = 12,   /* FrameFunction not handled */
+  CAN_RXF_RX_FORMAT            = 13,   /* Rx callback: not a Standard-ID Classic-CAN data frame (reported by main.c) */
+  CAN_RXF_RX_READ_FAIL         = 14,   /* Rx callback: HAL_FDCAN_GetRxMessage() failed (reported by main.c) */
+  CAN_RXF_BUS_GAIN_REJECTED    = 15,   /* write to the bus-voltage gain refused (out of range or energized) (reported by main.c) */
+  CAN_RXF_GEAR_REJECTED        = 16,   /* write to the host gear ratio refused (reported by main.c) */
+  CAN_RXF_TERM_REJECTED        = 17,   /* write to the CAN termination refused (not 0 or 1) (reported by main.c) */
+  CAN_RXF_STATS_RESET_REJECTED = 18,   /* Rx-stats reset write other than 1 (reported by main.c) */
+} CANDispatch_RxFaultReason;
+
+/* Sets CAN_ERROR_RX_FAULT and records why (replaces the old CANDispatch_reportRxFormatFault(); SW-013, D-FW-2026-10-21-03). For faults this
+ * module does not see itself: the Rx callback's header checks and failed FIFO reads, and the main loop's rejected parameter writes. Safe from ISR
+ * and main loop. Frame field of the record is 0. */
+void CANDispatch_reportRxFault(CANDispatch_RxFaultReason reason);
+uint32_t CANDispatch_getRxFaultReason(void);
+uint32_t CANDispatch_getRxFaultCount(void);
+uint32_t CANDispatch_getRxFaultFrame(void);
+/* Clears reason, count and frame (not the sticky flag bit, which clearErrorFlags() owns). Called with the Rx-stats reset. */
+void CANDispatch_clearRxFaultStats(void);
 
 /* --- Hooks the rest of the firmware must implement (weak stubs provided in can_dispatch.c so
  * this module links standalone before those subsystems exist). Strong overrides now live in

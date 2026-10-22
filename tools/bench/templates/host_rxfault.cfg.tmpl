@@ -1,0 +1,86 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# RX-fault reason code and count (D-FW-2026-10-21-03): injects one frame (or one rejected parameter write) per fault reason, with the board in
+# DISABLED (no PWM, no motion), and checks the reason (SDO 0x240), the running count (0x244) and the frame word (0x248) after each.
+# Frames go in through the t_tx hook; the parameter writes go straight to the SDO-backed RAM variables (what an SDO write does).
+# Row: SOAK RXF,<case>,reason=<n>,count=<n>,frame=0x<hex>,<expect reason>,<expect frame>,PASS|FAIL
+reset run
+sleep 3000
+proc rxf {} { return [list [r1 @SYM:s_rxf_reason_param@] [r1 @SYM:s_rxf_count_param@] [r1 @SYM:s_rxf_frame_param@]] }
+echo [format "SOAK START mode=0x%02x count=%d reason=%d" [curmode] [r1 @SYM:s_rxf_count_param@] [r1 @SYM:s_rxf_reason_param@]]
+set npass 0; set nfail 0; set expected_count 0
+proc check {name er ef} {
+  global npass nfail expected_count
+  incr expected_count
+  sleep 150
+  set v [rxf]
+  set ok [expr {[lindex $v 0] == $er && [lindex $v 1] == $expected_count && [lindex $v 2] == $ef}]
+  if {$ok} { incr npass } else { incr nfail }
+  echo [format "SOAK RXF,%s,reason=%d,count=%d,frame=0x%08x,expect=%d/%d/0x%08x,%s" $name [lindex $v 0] [lindex $v 1] [lindex $v 2] $er $expected_count $ef [expr {$ok ? "PASS" : "FAIL"}]]
+}
+proc frame {name id size lo hi er} { send $id $size $lo $hi; check $name $er [expr {($size << 16) | $id}] }
+frame NMT_SHORT          0x001 1 0x12        0 1
+frame SDO_SHORT          0x601 2 0x0040      0 2
+frame SDO_UNKNOWN_PARAM  0x601 3 0x07FF40    0 3
+frame SDO_READONLY_WRITE 0x601 8 0x00001420  0x12345678 4
+frame SDO_WRITE_SHORT    0x601 5 0x00020020  0 5
+frame SDO_BAD_COMMAND    0x601 3 0x00001460  0 6
+frame PDO1_SIZE          0x201 4 0           0 7
+frame PDO23_SIZE         0x301 4 0           0 8
+frame PDO23_NONFINITE    0x301 8 0x7FC00000  0 9
+frame FLASH_BAD_ARG      0x681 1 9           0 10
+frame FLASH_NO_DATA      0x681 0 0           0 11
+frame UNKNOWN_FUNCTION   0x101 0 0           0 12
+# parameter writes the main loop rejects (no frame): value written straight into the SDO-backed variable
+mww @SYM:s_bus_gain_param@ 0x40A00000
+check BUS_GAIN_REJECTED 15 0
+mww @SYM:s_gear_param@ 0
+check GEAR_REJECTED 16 0
+mww @SYM:s_can_term_param@ 2
+check TERM_REJECTED 17 0
+mww @SYM:s_rx_stats_reset_param@ 7
+check STATS_RESET_REJECTED 18 0
+# a valid write must NOT count: termination 0 -> already 0; stats reset 1 clears reason, count, frame
+set before [rxf]
+mww @SYM:s_rx_stats_reset_param@ 1
+sleep 300
+set after [rxf]
+set cleared [expr {[lindex $after 0] == 0 && [lindex $after 1] == 0 && [lindex $after 2] == 0}]
+echo [format "SOAK RXF,CLEAR_BY_0x230,before=%d/%d/0x%08x,after=%d/%d/0x%08x,%s" [lindex $before 0] [lindex $before 1] [lindex $before 2] [lindex $after 0] [lindex $after 1] [lindex $after 2] [expr {$cleared ? "PASS" : "FAIL"}]]
+if {$cleared} { incr npass } else { incr nfail }
+echo [format "SOAK END pass=%d fail=%d mode=0x%02x err_param=0x%x" $npass $nfail [curmode] [r1 @SYM:s_error_param@]]
+shutdown

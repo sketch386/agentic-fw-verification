@@ -1,15 +1,12 @@
 """Bench hook patcher: adds scratch test hooks to a COPY of the firmware (never to the repo).
 
-usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<copy>/Core/Src/mode_state_machine.c <copy>/Core/Src/config_store.c [<copy>/Core/Src/as5600.c [<copy>/Core/Src/can_dispatch.c]]]
+usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<copy>/Core/Src/mode_state_machine.c <copy>/Core/Src/config_store.c [<copy>/Core/Src/as5600.c]]
 
 main.c: CAN frame injection (t_tx_*: lets an SWD script act as the host), encoder poll pause (t_enc_pause_req, ms),
         encoder sample-gap histogram (t_gap_*).
 foc_controller.c: peak phase current (t_ipk, reset by writing 0) and a 128-entry x 16-float capture ring
         (t_cap*, freezes 40 ticks after a phase current above t_cap_thr). t_ipk3 = highest phase current held for 3 consecutive
         ticks (write 0 to reset), the rule of the software overcurrent trip.
-can_dispatch.c (optional, RX-fault trace): every site that sets CAN_ERROR_RX_FAULT records its line number (t_rxf_site, 0x8xxxxxxx = the
-        caller's return address for CANDispatch_reportRxFormatFault), the frame being handled (t_rxf_id/size/lo/hi) and the first occurrence
-        (t_rxf_first_*), plus t_rxf_count and t_frames_seen.
 as5600.c (optional, HW-003): on t_agc_request = 1 the next angle poll also reads the AS5600 AGC and MAGNITUDE registers into
         t_agc and t_mag (t_agc_count++), the field-strength measure of the magnet gap.
 mode_state_machine.c, config_store.c (optional, HW-012 race): counters of flash-store requests (t_store_req/ok/
@@ -157,34 +154,4 @@ if len(sys.argv) >= 6:
     s = s.replace(k, hook + k, 1)
     decl = 'volatile uint32_t t_agc_request = 0, t_agc = 0, t_mag = 0, t_agc_count = 0;' + nl
     s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', decl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
-    open(p, 'w', newline='').write(s)
-
-# --- CAN RX-fault trace (optional 6th file, can_dispatch.c): which site set CAN_ERROR_RX_FAULT, and which frame was being handled ---
-if len(sys.argv) >= 7:
-    p = sys.argv[6]
-    s = open(p, newline='').read()
-    nl = '\r\n' if '\r\n' in s else '\n'
-    n_sites = s.count('s_error_flags |= CAN_ERROR_RX_FAULT;')
-    assert n_sites >= 10, n_sites
-    s = s.replace('s_error_flags |= CAN_ERROR_RX_FAULT;', 'RXF_SET(__LINE__);')
-    decl = ('volatile uint32_t t_rxf_count = 0, t_rxf_site = 0, t_rxf_id = 0, t_rxf_size = 0, t_rxf_lo = 0, t_rxf_hi = 0;' + nl +
-            'volatile uint32_t t_rxf_first_site = 0, t_rxf_first_id = 0, t_rxf_first_size = 0, t_rxf_first_lo = 0, t_rxf_first_hi = 0, t_rxf_first_tick = 0;' + nl +
-            'volatile uint32_t t_cur_id = 0, t_cur_size = 0, t_cur_lo = 0, t_cur_hi = 0, t_frames_seen = 0;' + nl +
-            '#define RXF_SET(site) do { s_error_flags |= CAN_ERROR_RX_FAULT; t_rxf_count++; t_rxf_site = (uint32_t)(site); '
-            't_rxf_id = t_cur_id; t_rxf_size = t_cur_size; t_rxf_lo = t_cur_lo; t_rxf_hi = t_cur_hi; '
-            'if (t_rxf_count == 1U) { t_rxf_first_site = (uint32_t)(site); t_rxf_first_id = t_cur_id; t_rxf_first_size = t_cur_size; '
-            't_rxf_first_lo = t_cur_lo; t_rxf_first_hi = t_cur_hi; t_rxf_first_tick = HAL_GetTick(); } } while (0)' + nl)
-    k = 'static volatile uint32_t s_error_flags = 0;'
-    assert k in s
-    s = s.replace(k, decl + k, 1)
-    # record the frame being handled
-    k2 = '  uint16_t device_id = (uint16_t)(rx_frame->id & CAN_DISPATCH_DEVICE_ID_MASK);'
-    assert k2 in s
-    rec = ('  t_frames_seen++; t_cur_id = rx_frame->id; t_cur_size = rx_frame->size; '
-           'memcpy((void*)&t_cur_lo, &rx_frame->data[0], 4); memcpy((void*)&t_cur_hi, &rx_frame->data[4], 4);' + nl)
-    s = s.replace(k2, rec + k2, 1)
-    # reportRxFormatFault is called from main.c: the site is the caller's return address (map with nm / addr2line)
-    k3 = 'void CANDispatch_reportRxFormatFault(void) {' + nl + '  RXF_SET(__LINE__);'
-    assert k3 in s, 'reportRxFormatFault shape'
-    s = s.replace(k3, 'void CANDispatch_reportRxFormatFault(void) {' + nl + '  RXF_SET(0x80000000UL | (uint32_t)__builtin_return_address(0));', 1)
     open(p, 'w', newline='').write(s)

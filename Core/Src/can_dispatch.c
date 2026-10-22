@@ -16,6 +16,25 @@ static FDCAN_HandleTypeDef *s_hfdcan = 0;
 static uint16_t s_device_id = 0;
 static volatile uint32_t s_error_flags = 0;
 
+/* RX-fault record (D-FW-2026-10-21-03): why CAN_ERROR_RX_FAULT was last set, how often, and the frame being handled. */
+static volatile uint32_t s_rx_fault_reason = 0U;
+static volatile uint32_t s_rx_fault_count = 0U;
+static volatile uint32_t s_rx_fault_frame = 0U;
+static uint32_t s_cur_frame_info = 0U;   /* (size << 16) | 11-bit ID of the frame CANDispatch_handleRxFrame() is handling */
+
+static void recordRxFault(uint32_t reason, uint32_t frame_info) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  s_error_flags |= CAN_ERROR_RX_FAULT;
+  s_rx_fault_reason = reason;
+  s_rx_fault_frame = frame_info;
+  if (s_rx_fault_count != 0xFFFFFFFFU) {
+    s_rx_fault_count++;
+  }
+  __set_PRIMASK(primask);
+}
+#define RXF(reason) recordRxFault((uint32_t)(reason), s_cur_frame_info)
+
 static const CANDispatch_ParamEntry *s_param_table = 0;
 static uint16_t s_param_table_count = 0;
 
@@ -118,8 +137,21 @@ uint32_t CANDispatch_getErrorFlags(void) {
  * (Standard ID, Classic CAN, per CLAUDE.md) doesn't accept -- see that callback's own comment. Kept
  * as a dedicated setter rather than exposing s_error_flags directly, matching this module's
  * existing encapsulation (CANDispatch_getErrorFlags() is read-only). */
-void CANDispatch_reportRxFormatFault(void) {
-  s_error_flags |= CAN_ERROR_RX_FAULT;
+void CANDispatch_reportRxFault(CANDispatch_RxFaultReason reason) {
+  recordRxFault((uint32_t)reason, 0U);
+}
+
+uint32_t CANDispatch_getRxFaultReason(void) { return s_rx_fault_reason; }
+uint32_t CANDispatch_getRxFaultCount(void) { return s_rx_fault_count; }
+uint32_t CANDispatch_getRxFaultFrame(void) { return s_rx_fault_frame; }
+
+void CANDispatch_clearRxFaultStats(void) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  s_rx_fault_reason = 0U;
+  s_rx_fault_count = 0U;
+  s_rx_fault_frame = 0U;
+  __set_PRIMASK(primask);
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -144,7 +176,7 @@ static const CANDispatch_ParamEntry *findParam(uint16_t id) {
 
 static void handleNMT(const CANDispatch_Frame *rx_frame) {
   if (rx_frame->size < 2) {
-    s_error_flags |= CAN_ERROR_RX_FAULT;
+    RXF(CAN_RXF_NMT_SHORT);
     return;
   }
   uint8_t requested_mode  = rx_frame->data[0];
@@ -168,7 +200,7 @@ static void handleSDO(const CANDispatch_Frame *rx_frame, CANDispatch_Frame *tx_f
    * despite that conversation, so this file goes slightly further than what was strictly logged
    * as decided; flagging this explicitly rather than silently sneaking it in). */
   if (rx_frame->size < 3) {
-    s_error_flags |= CAN_ERROR_RX_FAULT;
+    RXF(CAN_RXF_SDO_SHORT);
     return;
   }
 
@@ -178,18 +210,18 @@ static void handleSDO(const CANDispatch_Frame *rx_frame, CANDispatch_Frame *tx_f
 
   const CANDispatch_ParamEntry *entry = findParam(parameter_id);
   if (!entry) {
-    s_error_flags |= CAN_ERROR_RX_FAULT;
+    RXF(CAN_RXF_SDO_UNKNOWN_PARAM);
     return;
   }
 
   if (ccs == 1) {
     /* download (write) */
     if (!entry->writable) {
-      s_error_flags |= CAN_ERROR_RX_FAULT;
+      RXF(CAN_RXF_SDO_READONLY_WRITE);
       return;
     }
     if (rx_frame->size < 8) {
-      s_error_flags |= CAN_ERROR_RX_FAULT;
+      RXF(CAN_RXF_SDO_WRITE_SHORT);
       return;
     }
     uint32_t value;
@@ -203,7 +235,7 @@ static void handleSDO(const CANDispatch_Frame *rx_frame, CANDispatch_Frame *tx_f
     memcpy(tx_frame->data, entry->addr, sizeof(uint32_t));
   }
   else {
-    s_error_flags |= CAN_ERROR_RX_FAULT;
+    RXF(CAN_RXF_SDO_BAD_COMMAND);
   }
 }
 
@@ -212,6 +244,7 @@ static void handleSDO(const CANDispatch_Frame *rx_frame, CANDispatch_Frame *tx_f
  * ------------------------------------------------------------------------------------------- */
 
 void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
+  s_cur_frame_info = ((uint32_t)rx_frame->size << 16) | (rx_frame->id & 0x7FFU);
   uint16_t device_id = (uint16_t)(rx_frame->id & CAN_DISPATCH_DEVICE_ID_MASK);
   if (device_id != CAN_DISPATCH_BROADCAST_ID && device_id != s_device_id) {
     return;   /* not for us, not a broadcast -- not an error (D-2026-09-07-15) */
@@ -248,7 +281,7 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
         /* D-2026-09-10-01: BHL kicks the watchdog timer here too, not just on FUNC_HEARTBEAT. */
         CANDispatch_onHostTrafficReceived();
       } else {
-        s_error_flags |= CAN_ERROR_RX_FAULT;
+        RXF(CAN_RXF_PDO1_SIZE);
       }
       break;
 
@@ -262,14 +295,14 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
        * could change mode but not command any target. Non-finite floats are rejected (a NaN would
        * pass the controllers' clamps) and reported as an RX fault; the targets are not touched. */
       if (rx_frame->size != 8) {
-        s_error_flags |= CAN_ERROR_RX_FAULT;
+        RXF(CAN_RXF_PDO23_SIZE);
         break;
       }
       float first, second;
       memcpy(&first, &rx_frame->data[0], sizeof(float));
       memcpy(&second, &rx_frame->data[4], sizeof(float));
       if (!isfinite(first) || !isfinite(second)) {
-        s_error_flags |= CAN_ERROR_RX_FAULT;
+        RXF(CAN_RXF_PDO23_NONFINITE);
         break;
       }
       float pos_meas = 0.f, second_meas = 0.f;
@@ -296,10 +329,10 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
         } else if (rx_frame->data[0] == 2) {
           s_flash_load_pending = 1;
         } else {
-          s_error_flags |= CAN_ERROR_RX_FAULT;
+          RXF(CAN_RXF_FLASH_BAD_ARG);
         }
       } else {
-        s_error_flags |= CAN_ERROR_RX_FAULT;
+        RXF(CAN_RXF_FLASH_NO_DATA);
       }
       break;
 
@@ -320,7 +353,7 @@ void CANDispatch_handleRxFrame(const CANDispatch_Frame *rx_frame) {
       /* D-2026-09-07-17: unrecognized FrameFunction now sets the error flag -- BHL's own code
        * leaves this case completely silent (no matching switch case, no default:, tx_frame.size
        * stays 0). This is a deliberate, logged improvement over BHL, not parity. */
-      s_error_flags |= CAN_ERROR_RX_FAULT;
+      RXF(CAN_RXF_UNKNOWN_FUNCTION);
       break;
   }
 
