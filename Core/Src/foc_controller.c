@@ -82,6 +82,18 @@ static volatile uint8_t s_calibration_requested = 0U;
 static float s_last_calibration_resultant_magnitude = 0.f;
 static float s_last_calibration_excursion_rad = 0.f;
 
+/* Calibration quality checks (Owner decision 2026-10-21, HW-003, D-FW-2026-10-21-01). A calibration whose resultant
+ * magnitude is below this is rejected (nothing stored, ERROR_CALIBRATION_ERROR | ERROR_CALIBRATION_QUALITY). Bench data
+ * on board 2 (22 V, no load, 15:1 gearbox): good mounting 0.78 to 0.81; intermediate gap 0.77 to 0.78; weak field
+ * (AS5600 ML set) 0.72 to 0.77; a magnet that was not following the rotor 0.004 to 0.26. 0.5 sits between the last two
+ * groups. Overridable for bench builds. */
+#ifndef FOC_CAL_MIN_RESULTANT_MAGNITUDE
+#define FOC_CAL_MIN_RESULTANT_MAGNITUDE  0.5f
+#endif
+/* Set by pollEncoderAndCheckFresh() when the AS5600 STATUS byte shows ML ("magnet too weak") during a calibration; a
+ * calibration that saw it is rejected (ERROR_CALIBRATION_ERROR | ERROR_ENCODER_MAGNET_WEAK). */
+static volatile uint8_t s_cal_magnet_weak_seen = 0U;
+
 /* *** FIX (2026-09-11, code-review finding #3/5, see docs/decisions.md) *** -- real-elapsed-time
  * tracking for the decimated position/velocity loop below, replacing a fixed nominal dt. Raw DWT
  * cycle count, not a pre-divided time unit -- see motor_hal.h's MotorHAL_getCycleCount() doc
@@ -277,6 +289,10 @@ static uint8_t pollEncoderAndCheckFresh(void) {
   uint32_t tick_after;
   MotorHAL_getEncoderSnapshot(&unused_angle, &healthy_after, &tick_after);
 
+  if (MotorHAL_getEncoderStatus() & (1U << 4)) {   /* AS5600_STATUS_ML_BIT: magnet too weak */
+    s_cal_magnet_weak_seen = 1U;
+  }
+
   return healthy_after && (tick_after != tick_before);
 }
 
@@ -351,6 +367,8 @@ static uint8_t calibrationServiceWait(uint32_t total_ms, uint32_t my_generation,
 
 static void runCalibrationSequence(uint32_t my_generation) {
   uint32_t pole_pairs = MotorHAL_getPolePairs();
+  s_cal_magnet_weak_seen = 0U;
+  uint32_t cal_fail_reason = 0U;   /* ERROR_CALIBRATION_QUALITY / ERROR_ENCODER_MAGNET_WEAK bits for a rejection */
   float prior_flux_offset = MotorHAL_getFluxOffsetRad();
   uint8_t cal_aborted = 0U;
 
@@ -784,6 +802,17 @@ static void runCalibrationSequence(uint32_t my_generation) {
            * under-report true total rotation -- acceptable for a diagnostic metric, not used as a
            * gate. */
           s_last_calibration_excursion_rad = sweep_theta_max - sweep_theta_min;
+          /* Quality rejections (Owner decision 2026-10-21): both checks run, so the host sees every reason. The metrics
+           * above stay readable (SDO 0x234/0x238) after a rejection. */
+          if (s_last_calibration_resultant_magnitude < FOC_CAL_MIN_RESULTANT_MAGNITUDE) {
+            cal_fail_reason |= ERROR_CALIBRATION_QUALITY;
+          }
+          if (s_cal_magnet_weak_seen) {
+            cal_fail_reason |= ERROR_ENCODER_MAGNET_WEAK;
+          }
+          if (cal_fail_reason != 0U) {
+            cal_failed = 1U;
+          }
         }
       }
     }
@@ -851,7 +880,7 @@ static void runCalibrationSequence(uint32_t my_generation) {
      * that new attempt's session. ModeStateMachine_failCalibrationIfCurrent() re-verifies ownership
      * FRESH and applies the failure transition atomically -- see its own doc comment
      * (mode_state_machine.h) for the full race this closes. */
-    (void)ModeStateMachine_failCalibrationIfCurrent(my_generation);
+    (void)ModeStateMachine_failCalibrationWithReasonIfCurrent(my_generation, cal_fail_reason);
     return;
   }
 

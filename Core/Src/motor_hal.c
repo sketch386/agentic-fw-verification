@@ -283,6 +283,10 @@ uint8_t MotorHAL_isEncoderHealthy(void) {
   return s_encoder.fault ? 0U : 1U;
 }
 
+uint8_t MotorHAL_getEncoderStatus(void) {
+  return s_encoder.status;
+}
+
 void MotorHAL_getEncoderSnapshot(float *mech_angle_rad, uint8_t *healthy, uint32_t *tick_cycles) {
   /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
    * all three fields from `s_encoder` together, inside one short PRIMASK critical section, so a

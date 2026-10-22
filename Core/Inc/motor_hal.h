@@ -127,6 +127,9 @@ float MotorHAL_getMechanicalAngleRad(void);
  * trustworthy" and "is the last read recent enough" stay two explicit, independently testable
  * questions. See MotorHAL_isSampleFresh() below for the age half of readiness. */
 uint8_t MotorHAL_isEncoderHealthy(void);
+/* Raw AS5600 STATUS byte of the last committed sample (MD bit 5, ML bit 4 "magnet too weak", MH bit 3 "too strong").
+ * Refreshed every AS5600_STATUS_EVERY_N_POLLS polls. Diagnostic; used by the calibration quality check and SDO 0x23C. */
+uint8_t MotorHAL_getEncoderStatus(void);
 
 /* *** NEW (2026-09-12, independent verification finding SW-004, see docs/decisions.md) ***: reads
  * mechanical angle, health, and sample timestamp together, from one snapshot of the underlying

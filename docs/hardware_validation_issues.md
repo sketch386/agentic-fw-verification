@@ -105,6 +105,7 @@ SW-001 through SW-030 for everything that WAS resolvable statically across all t
   (exactly-degenerate or fully-stuck) cases.
 - **Status:** Not tested.
 - **Status 2026-10-09: Partly tested: good vs degraded data, no threshold yet.** Good calibration: resultant 0.787 to 0.794 and excursion 357.5 deg (about 9 runs). Degraded by shoot-through (200 ns dead time): resultant 0.08 to 0.09. A threshold between the two would separate them; the loose-magnet / marginal air-gap case was not tried, so no pass/fail gate was added (D-FW-2026-10-09-01, -19).
+- **Status 2026-10-21: threshold decided, implemented and bench-tested on board 2 (D-FW-2026-10-21-01).** Owner decision: reject a calibration with a resultant below 0.5 and one during which the AS5600 reports ML (magnet too weak); error flags 0x80000 / 0x100000, nothing stored, SDO 0x234/0x238/0x23C. Data: good 0.78 to 0.81, intermediate gap 0.77 to 0.78, weak field 0.72 to 0.77 (ML set), a magnet that did not follow the rotor 0.004 to 0.26 (cause not proven, one uncontrolled group). Verified: good accepted, forced rejection (threshold 0.95) 0x80008, weak-field rejection 0x100008, config unchanged. Not tested: intermediate gap with the checks, board 1, a second independent failure case. Data: docs/bench_data/hw003_calibration_quality_board2_2026-10-21.csv.
 
 > **UPDATED (second pass, finding G, see docs/software_issues.md):** re-examined; confirmed no
 > further no-threshold-invented structural improvement exists beyond what SW-012 already added.

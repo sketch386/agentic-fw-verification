@@ -425,7 +425,7 @@ uint8_t ModeStateMachine_setCalibrationDutyIfCurrent(uint32_t expected_generatio
  * failure exits (both BEFORE the temporary pole_pairs/flux_offset override is ever applied, so
  * this function does not need to touch those) had the identical unprotected
  * setErrorBits()-then-setMode() shape. */
-uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation) {
+uint8_t ModeStateMachine_failCalibrationWithReasonIfCurrent(uint32_t expected_generation, uint32_t reason_bits) {
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
   uint8_t ok = (s_mode == MODE_CALIBRATION && s_calibration_generation == expected_generation);
@@ -435,10 +435,14 @@ uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation) 
       ModeStateMachine_setErrorBits(ERROR_POWERSTAGE_ERROR);
     }
     s_mode = MODE_IDLE;
-    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR);
+    ModeStateMachine_setErrorBits(ERROR_CALIBRATION_ERROR | reason_bits);
   }
   __set_PRIMASK(primask);
   return ok;
+}
+
+uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation) {
+  return ModeStateMachine_failCalibrationWithReasonIfCurrent(expected_generation, 0U);
 }
 
 /* *** NEW (2026-09-12, independent verification finding "calibration's flash save does not

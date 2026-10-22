@@ -100,6 +100,12 @@ typedef enum {
    * regen cut engages above 25.6 V. */
   ERROR_UNDER_VOLTAGE_WARN       = 0x20000U,
   ERROR_UNDER_VOLTAGE_FAULT      = 0x40000U,
+  /* Calibration rejections (Owner decision 2026-10-21, HW-003, D-FW-2026-10-21-01). Both are reported together with
+   * ERROR_CALIBRATION_ERROR when a calibration is rejected and nothing is stored: the resultant-vector magnitude was
+   * below FOC_CAL_MIN_RESULTANT_MAGNITUDE (the encoder angle did not follow the commanded sweep), and/or the AS5600
+   * STATUS "magnet too weak" (ML) bit was set during the sweep. */
+  ERROR_CALIBRATION_QUALITY      = 0x80000U,
+  ERROR_ENCODER_MAGNET_WEAK      = 0x100000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */
@@ -324,6 +330,10 @@ uint8_t ModeStateMachine_setCalibrationDutyIfCurrent(uint32_t expected_generatio
  * if a different attempt now owns MODE_CALIBRATION (nothing touched at all). The caller does not
  * need to branch on the return value -- either way, the correct action is simply to return. */
 uint8_t ModeStateMachine_failCalibrationIfCurrent(uint32_t expected_generation);
+/* Same as ModeStateMachine_failCalibrationIfCurrent(), and also reports `reason_bits` (for example
+ * ERROR_CALIBRATION_QUALITY / ERROR_ENCODER_MAGNET_WEAK) inside the same critical section, so the host can tell which
+ * check rejected the calibration. ModeStateMachine_failCalibrationIfCurrent() is this with reason_bits = 0. */
+uint8_t ModeStateMachine_failCalibrationWithReasonIfCurrent(uint32_t expected_generation, uint32_t reason_bits);
 
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);

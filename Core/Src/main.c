@@ -87,6 +87,9 @@ static uint32_t s_can_term_param = 0U;     /* PARAM_CAN_TERMINATION: WRITABLE (0
 static uint32_t s_can_term_applied = 0U;   /* D-FW-2026-10-10-06 */
 static CanRxStats s_rx_stats;              /* D-FW-2026-10-10-07: updated in HAL_FDCAN_RxFifo0Callback() */
 static uint32_t s_rx_stats_reset_param = 0U;
+static float s_cal_resultant_param;        /* PARAM_CAL_LAST_RESULTANT (HW-003, 2026-10-21) */
+static float s_cal_excursion_param;        /* PARAM_CAL_LAST_EXCURSION */
+static uint32_t s_enc_status_param;        /* PARAM_ENCODER_STATUS */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -133,6 +136,9 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_CAN_RX_SEQ_GAPS,                 &s_rx_stats.seq_gaps,          0 },
   { PARAM_CAN_RX_SEQ_BURSTS,               &s_rx_stats.seq_bursts,        0 },
   { PARAM_CAN_RX_STATS_RESET,              &s_rx_stats_reset_param,       1 },
+  { PARAM_CAL_LAST_RESULTANT,              &s_cal_resultant_param,        0 },
+  { PARAM_CAL_LAST_EXCURSION,              &s_cal_excursion_param,        0 },
+  { PARAM_ENCODER_STATUS,                  &s_enc_status_param,           0 },
 };
 
 /* USER CODE END PV */
@@ -560,6 +566,9 @@ int main(void)
     s_mode_param = (uint32_t)ModeStateMachine_getMode();
     s_pole_pairs_param = MotorHAL_getPolePairs();
     s_flux_offset_param = MotorHAL_getFluxOffsetRad();
+    s_cal_resultant_param = FocController_getLastCalibrationResultantMagnitude();
+    s_cal_excursion_param = FocController_getLastCalibrationExcursionRad();
+    s_enc_status_param = MotorHAL_getEncoderStatus();
 
     /* Bus-voltage / phase-current / encoder feedback snapshot for SDO polling (current-sense
      * stays SDO-poll-only, no proactive broadcast, matching D-2026-09-07-19). The Motor Controls

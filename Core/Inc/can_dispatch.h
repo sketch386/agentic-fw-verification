@@ -116,6 +116,15 @@ typedef enum {
   PARAM_CAN_RX_SEQ_GAPS                       = 0x228U,   /* test frames missing in the received sequence */
   PARAM_CAN_RX_SEQ_BURSTS                     = 0x22CU,   /* test-frame sequence restarts */
   PARAM_CAN_RX_STATS_RESET                    = 0x230U,   /* writable: 1 clears all of the above, other values rejected */
+  /* Calibration diagnostics (Owner decision 2026-10-21, HW-003): read-only. 0x234 = resultant-vector magnitude of the
+   * last calibration that reached its quality check (float, 0 to 1; about 0.8 when the encoder follows the sweep),
+   * 0x238 = its encoder excursion in rad (float, about 6.2 for one revolution), 0x23C = the AS5600 STATUS byte (MD
+   * bit 5, ML bit 4 magnet too weak, MH bit 3 magnet too strong). A rejected calibration also sets
+   * ERROR_CALIBRATION_ERROR plus ERROR_CALIBRATION_QUALITY (0x80000) and/or ERROR_ENCODER_MAGNET_WEAK (0x100000) in
+   * PARAM_ERROR. */
+  PARAM_CAL_LAST_RESULTANT                    = 0x234U,
+  PARAM_CAL_LAST_EXCURSION                    = 0x238U,
+  PARAM_ENCODER_STATUS                        = 0x23CU,
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;

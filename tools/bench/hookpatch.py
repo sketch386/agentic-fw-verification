@@ -1,12 +1,14 @@
 """Bench hook patcher: adds scratch test hooks to a COPY of the firmware (never to the repo).
 
-usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<copy>/Core/Src/mode_state_machine.c <copy>/Core/Src/config_store.c]
+usage: hookpatch.py <copy>/Core/Src/main.c <copy>/Core/Src/foc_controller.c [<copy>/Core/Src/mode_state_machine.c <copy>/Core/Src/config_store.c [<copy>/Core/Src/as5600.c]]
 
 main.c: CAN frame injection (t_tx_*: lets an SWD script act as the host), encoder poll pause (t_enc_pause_req, ms),
         encoder sample-gap histogram (t_gap_*).
 foc_controller.c: peak phase current (t_ipk, reset by writing 0) and a 128-entry x 16-float capture ring
         (t_cap*, freezes 40 ticks after a phase current above t_cap_thr). t_ipk3 = highest phase current held for 3 consecutive
         ticks (write 0 to reset), the rule of the software overcurrent trip.
+as5600.c (optional, HW-003): on t_agc_request = 1 the next angle poll also reads the AS5600 AGC and MAGNITUDE registers into
+        t_agc and t_mag (t_agc_count++), the field-strength measure of the magnet gap.
 mode_state_machine.c, config_store.c (optional, HW-012 race): counters of flash-store requests (t_store_req/ok/
         refused/fail, t_store_energized = energized seen inside a store) and of NMT MODE_VELOCITY requests
         (t_mode_req/enter/refused, t_mode_viol = energized entry while a flash op was in progress).
@@ -134,3 +136,22 @@ s = s.replace(b, 'if (m > t_ipk) t_ipk = m;' + nl +
               '    { static float p1_ = 0.0f, p2_ = 0.0f; float m3_ = (m < p1_) ? m : p1_; if (p2_ < m3_) { m3_ = p2_; } '
               'if (m3_ > t_ipk3) t_ipk3 = m3_; p2_ = p1_; p1_ = m; } }', 1)
 open(p, 'w', newline='').write(s)
+
+# --- AS5600 AGC / MAGNITUDE read on request (optional 5th file, HW-003) ---
+if len(sys.argv) >= 6:
+    p = sys.argv[5]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    k = '  /* Commit the whole sample together inside one short PRIMASK critical section (SW-004). */'
+    assert k in s
+    hook = ('  if (t_agc_request) {' + nl +
+            '    uint8_t agcb[3];' + nl +
+            '    if (HAL_I2C_Mem_Read(dev->hi2c, AS5600_I2C_ADDR, AS5600_REG_AGC, I2C_MEMADD_SIZE_8BIT, agcb, 3, AS5600_I2C_TIMEOUT_MS) == HAL_OK) {' + nl +
+            '      t_agc = agcb[0]; t_mag = ((uint32_t)(agcb[1] & 0x0FU) << 8) | agcb[2]; t_agc_count++;' + nl +
+            '    }' + nl +
+            '    t_agc_request = 0U;' + nl +
+            '  }' + nl)
+    s = s.replace(k, hook + k, 1)
+    decl = 'volatile uint32_t t_agc_request = 0, t_agc = 0, t_mag = 0, t_agc_count = 0;' + nl
+    s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', decl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
+    open(p, 'w', newline='').write(s)

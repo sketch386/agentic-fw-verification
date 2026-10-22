@@ -1,0 +1,84 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# HW-003 calibration quality (D-FW-2026-10-21-01): Arg = number of calibration runs. Each run: NMT IDLE, AGC/MAGNITUDE read (hook, as5600.c),
+# NMT MODE_CALIBRATION (0x05), wait until the mode returns to IDLE (60 s limit), then print the quality metrics.
+# EVERY successful run stores the new flux offset in the config page. Rotor free, supply limit 1.0 A. Aborts: 3-tick phase current over 3 A,
+# bus outside 21.5..25.0 V, abort.flag, mode not back to IDLE in 60 s. Row: SOAK C,n,resultant,excursion_deg,flux_stored_deg,err,ipk_raw,ipk_3tick,vbus,agc,mag,secs
+set pi 3.14159265358979
+proc deg {r} { global pi; return [expr {$r * 180.0 / $pi}] }
+reset run
+sleep 3000
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x flux_stored_deg=%.2f runs=@SECS@" $v0 [curmode] [deg [f32 [r1 0x0801F81C]]]]
+if {$v0 < 21.5 || $v0 > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+set abort ""
+for {set n 0} {$n < @SECS@ && $abort == ""} {incr n} {
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk@ 0
+  mww @SYM:t_ipk3@ 0
+  mww @SYM:t_agc_request@ 1
+  sleep 300
+  set agc [r1 @SYM:t_agc@]
+  set mag [r1 @SYM:t_mag@]
+  set t0 [clock milliseconds]
+  nmt 0x05
+  set seen 0
+  while 1 {
+    sleep 100
+    set m [curmode]
+    if {$m == 0x05} { set seen 1 }
+    if {$seen && $m != 0x05} { break }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    set vb [vbus]
+    if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+    if {([clock milliseconds] - $t0) > 60000} { set abort "calibration did not finish in 60 s"; break }
+  }
+  set secs [expr {([clock milliseconds] - $t0) / 1000.0}]
+  sleep 600
+  set res [f32 [r1 @SYM:s_last_calibration_resultant_magnitude@]]
+  set exc [deg [f32 [r1 @SYM:s_last_calibration_excursion_rad@]]]
+  set fl [deg [f32 [r1 0x0801F81C]]]
+  echo [format "SOAK C,%d,%.4f,%.1f,%.2f,0x%x,%.3f,%.3f,%.3f,%d,%d,%.1f" $n $res $exc $fl [r1 @SYM:s_error@] [ipk] [ipk3] [vbus] $agc $mag $secs]
+}
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x01
+sleep 300
+echo [format "SOAK END mode=0x%02x flux_stored_deg=%.2f" [curmode] [deg [f32 [r1 0x0801F81C]]]]
+shutdown
