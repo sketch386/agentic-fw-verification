@@ -155,3 +155,26 @@ if len(sys.argv) >= 6:
     decl = 'volatile uint32_t t_agc_request = 0, t_agc = 0, t_mag = 0, t_agc_count = 0;' + nl
     s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', decl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
     open(p, 'w', newline='').write(s)
+
+# --- AS5600 bus-recovery counters (same 5th file, as5600.c): calls, result, failed polls (I2C recovery bug, D-FW-2026-10-21-06) ---
+if len(sys.argv) >= 6:
+    p = sys.argv[5]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    decl = 'volatile uint32_t t_rec_calls = 0, t_rec_released = 99, t_rec_fail_polls = 0, t_upd_rec_taken = 0;' + nl
+    k = 'static uint8_t s_dwt_started = 0U;'
+    assert k in s
+    s = s.replace(k, decl + k, 1)
+    k = '  HAL_I2C_DeInit(hi2c);' + nl + nl + '  __HAL_RCC_GPIOB_CLK_ENABLE();'
+    assert k in s, 'recoverBus entry'
+    s = s.replace(k, '  t_rec_calls++;' + nl + k, 1)
+    k = '  /* Hand the pins back to the peripheral:'
+    assert k in s, 'hand back'
+    s = s.replace(k, '  t_rec_released = released;' + nl + k, 1)
+    k = '    if (dev->fail_count >= AS5600_RECOVERY_FAIL_THRESHOLD &&'
+    assert k in s
+    s = s.replace(k, '    t_rec_fail_polls++;' + nl + k, 1)
+    k = '      (void)AS5600_recoverBus(dev);'
+    assert s.count(k) == 1
+    s = s.replace(k, '      t_upd_rec_taken++;' + nl + k, 1)
+    open(p, 'w', newline='').write(s)
