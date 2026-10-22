@@ -46,3 +46,9 @@ vel_valid mech_angle sample_us24 tick_us24 vbus).
 - A debugger halt in the middle of an I2C transaction creates spurious encoder faults; use no-halt reads.
 - The OpenOCD Tcl has no sqrt/pow/fmod; floats are decoded with the `f32`/`f2bits` procs in the templates.
 - Velocity readings from SWD-timed windows are not reliable overshoot figures.
+
+## Saleae Logic 2 (Logic Pro 16) from Claude Code
+- Logic 2 has an experimental MCP server (Settings, MCP Server toggle, `http://127.0.0.1:10530/mcp`). It has no authentication and answers with `Access-Control-Allow-Origin: *`, and its tools start captures and export files to a directory named in the request: keep it OFF and switch it on only for a capture session. It is not registered as an MCP server in Claude Code; Claude Code calls it over HTTP (JSON-RPC `tools/call`: `get_devices`, `start_capture`, `wait_capture`, `export_raw_data_csv` / `export_raw_data_binary`) while it is on.
+- CAN lines idle at about 1.83 V (3.3 V transceiver), at the default 3.3 V digital threshold: capture analog channels (differential = CANH - CANL) or lower the threshold, a digital capture of the bus chatters (D-FW-2026-10-20-01). Single-ended probes show about 1.6 V common-mode noise; use short grounds.
+- Keep raw exports out of the repo (an analog capture at 12.5 MS/s is about 400 MB); commit summaries only. Binary analog export: 48-byte header, then float32 samples.
+
