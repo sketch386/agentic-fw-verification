@@ -55,7 +55,7 @@ Orin Nano Super over SocketCAN (`can0`).
   scripts for register/RAM reads; its Tcl has no pow/sqrt, use loops. Used for all bring-up evidence in
   `docs/decisions/2026-10.md` (D-FW-2026-10-01-01).
 - After a flash or reset the AS5600 can hold I2C SDA low; the firmware now recovers the bus itself
-  (`AS5600_recoverBus()`), no power cycle needed.
+  (`AS5600_recoverBus()`), no power cycle needed. NOT always: it failed once on 2026-10-21 and every closed-loop request was refused NOT_READY until the bus was clocked free by hand (D-FW-2026-10-21-06, open bug).
 
 ## Constraints
 - Do not assume any Recoil/reference-firmware constant (gain, timing, thresholds) is correct for
