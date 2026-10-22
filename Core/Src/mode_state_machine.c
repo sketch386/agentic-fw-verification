@@ -779,6 +779,15 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
          * them after boot. */
         s_error = ERROR_NO_ERROR;
         CANDispatch_clearErrorFlags();
+        /* Watchdog phase at session start (D-FW-2026-10-21-05): TIM2 is only reset by PDO_1/2/3 and heartbeat
+         * frames and free-runs while idle, so its phase at this moment was arbitrary and the first host-traffic window of a session could be
+         * anywhere from just above 0 to the full timeout; a host that paused after the mode request could be dropped to DAMPING (0x40) well
+         * before a full timeout had passed. Restart it here, so the first window is the full configured timeout. The update flag and any
+         * pending TIM2 interrupt are cleared too: an expiry that happened before this point (we are inside a PRIMASK section) must not trip
+         * the new session. The timeout itself and what happens at expiry are unchanged. */
+        __HAL_TIM_SET_COUNTER(&htim2, 0);
+        __HAL_TIM_CLEAR_FLAG(&htim2, TIM_FLAG_UPDATE);
+        HAL_NVIC_ClearPendingIRQ(TIM2_IRQn);
         MotorHAL_setPhaseDuty(0.5f, 0.5f, 0.5f);
         /* *** FIX (2026-09-11, code-review finding, see docs/decisions.md) ***: s_mode is set HERE,
          * before MotorHAL_enablePWM(), instead of only at this function's common end-of-function
