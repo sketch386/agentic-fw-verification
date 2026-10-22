@@ -41,6 +41,7 @@ current (write 0 to reset); `t_cap*` capture ring (16 floats per tick: ia ib ic 
 vel_valid mech_angle sample_us24 tick_us24 vbus).
 
 ## Gotchas learned
+- Never run `verify_image` on a RUNNING target: OpenOCD's CRC helper uploads code to the start of RAM (0x20000000, where the firmware's .data lives, for example `s_bus_gain_param` at 0x2000002c), fails with "not halted (start target algo)" and falls back to a byte compare, but the firmware reads the clobbered value in between and reports ERROR_CAN_RX_FAULT (0x400, a rejected bus-gain write). Use `halt`, `verify_image`, `resume` (or rely on `flash.sh`, which already verifies with STM32CubeProgrammer `-v`). D-FW-2026-10-21-03.
 - Never kill an OpenOCD that is mid-transfer: the ST-LINK can wedge until the USB cable is replugged.
 - A debugger halt in the middle of an I2C transaction creates spurious encoder faults; use no-halt reads.
 - The OpenOCD Tcl has no sqrt/pow/fmod; floats are decoded with the `f32`/`f2bits` procs in the templates.
