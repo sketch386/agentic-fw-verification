@@ -402,6 +402,9 @@ static void serviceRaceHost(void) {
 #ifndef CAN_SDO_GAP_MS
 #define CAN_SDO_GAP_MS 100U
 #endif
+#ifndef CAN_SDO_HB_MS
+#define CAN_SDO_HB_MS  0U      /* >0: also send a FUNC_HEARTBEAT to the target every this many ms (from CAN_BURST_START_MS on), independent of the SDO polling (D-FW-2026-10-24-15) */
+#endif
 #define CAN_SDO_REPLY_TIMEOUT_MS 50U
 static const uint16_t k_sdo_params[] = { 0x100U, 0x240U, 0x244U, 0x248U, 0x01CU, 0x208U };
 #define CAN_SDO_PARAM_COUNT (sizeof(k_sdo_params) / sizeof(k_sdo_params[0]))
@@ -418,6 +421,8 @@ typedef struct {
 volatile SdoHostEntry g_sdo_tbl[CAN_SDO_PARAM_COUNT];
 volatile uint32_t g_sdo_param_ids[CAN_SDO_PARAM_COUNT];
 volatile uint32_t g_sdo_poll_enable = CAN_SDO_POLL;
+volatile uint32_t g_sdo_hb_period_ms = CAN_SDO_HB_MS;
+volatile uint32_t g_sdo_hb_sent = 0U;
 volatile uint32_t g_sdo_max_rounds = CAN_SDO_ROUNDS;
 volatile uint32_t g_sdo_rounds_done = 0U;
 volatile uint32_t g_sdo_cmd = 0U;
@@ -496,6 +501,15 @@ static void serviceSdoHost(void) {
   if (!init_done) {
     for (uint32_t i = 0U; i < CAN_SDO_PARAM_COUNT; i++) { g_sdo_param_ids[i] = k_sdo_params[i]; }
     init_done = 1U;
+  }
+  if (g_sdo_hb_period_ms != 0U && g_burst_enable) {
+    static uint32_t hb_next_ms = CAN_BURST_START_MS;
+    if ((int32_t)(HAL_GetTick() - hb_next_ms) >= 0) {
+      uint8_t hb = 0U;
+      hb_next_ms = HAL_GetTick() + g_sdo_hb_period_ms;
+      if (sdoHostSendRaw((FUNC_HEARTBEAT << CAN_DISPATCH_FUNC_SHIFT) | (g_burst_target_id & 0x7FU), FDCAN_STANDARD_ID,
+                         FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_1, &hb)) { g_sdo_hb_sent++; }
+    }
   }
   if (s_sdo_pending != 0U) {
     if ((HAL_GetTick() - s_sdo_t0_ms) > CAN_SDO_REPLY_TIMEOUT_MS) {
