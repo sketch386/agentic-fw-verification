@@ -43,6 +43,9 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-11 CAN bus-off recovery with a direct CANH-CANL short (board 2, board 1 polling after) | Pass: bus-off reached, firmware cleared INIT and flagged TX fault, link back without reset (60/60 replies); energized case and long short Not tested | D-FW-2026-10-24-11 |
 | T-2026-10-24-12 Rx FIFO fix: forced read failure, Rx interrupt off, 10000-frame burst regression | Pass, merged into master a6a7ebf: no wedge, link continues, 60/60 replies, 0 gaps; energized case and ISR timing Not tested | D-FW-2026-10-24-12 |
 | T-2026-10-24-13 Rx FIFO fix energized (velocity 0) with bursts, forced read failure and interrupt off; control-interrupt timing | Pass, merged into master a6a7ebf: mode kept, interrupt 33.6/43.5 us unchanged; tick start jitter and real CAN heartbeats during a flush Not tested | D-FW-2026-10-24-13 |
+| T-2026-10-24-14 control tick start jitter with the Rx FIFO fix (quiet, traffic, read fail, interrupt off) | Pass: tick period 94.1 us, within 0.4 us in every window of the 1-frame-drain run | D-FW-2026-10-24-14 |
+| T-2026-10-24-15 real CAN heartbeats across a flush (0.5 s, interrupt off 3 s, 1.6 s) | Pass: session kept below 1 s and with the interrupt off, DAMPING at 950 ms above 1 s (designed) | D-FW-2026-10-24-15 |
+| T-2026-10-24-16 Rx FIFO fix in position, velocity 20 rad/s, torque, current under bursts with read fail and interrupt off | Pass with finding: modes and tracking kept; tick start +-12 us only in the interrupt-off case; torque and current did not spin | D-FW-2026-10-24-16 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items

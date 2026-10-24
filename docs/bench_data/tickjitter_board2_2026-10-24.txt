@@ -1,0 +1,11 @@
+
+SOAK START vbus=22.003 mode=0x01
+SOAK J,quiet_baseline,ticks=29991 iv_avg_us=94.119 iv_min_us=94.03 iv_max_us=94.19 gt2=0 gt5=0 gt10=0 gt20=0 gt50=0,isr_calls=30059 isr_avg_us=34.75 isr_max_us=44.15,mode=0x12,s_error=0x0,error_param=0x0,rxf_reason=20,rxf_count=633,rx_frames=146513,callbacks=146571,fifo_lost=0,fill=0,ipk3=0.38
+SOAK J,traffic_normal,ticks=30113 iv_avg_us=94.107 iv_min_us=94.01 iv_max_us=94.19 gt2=0 gt5=0 gt10=0 gt20=0 gt50=0,isr_calls=30176 isr_avg_us=34.77 isr_max_us=44.78,mode=0x12,s_error=0x0,error_param=0x0,rxf_reason=20,rxf_count=633,rx_frames=149753,callbacks=149811,fifo_lost=0,fill=0,ipk3=0.41
+SOAK J,read_fail,ticks=30093 iv_avg_us=94.107 iv_min_us=93.95 iv_max_us=94.20 gt2=0 gt5=0 gt10=0 gt20=0 gt50=0,isr_calls=30172 isr_avg_us=34.75 isr_max_us=44.77,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=19,rxf_count=749,rx_frames=149763,callbacks=149879,fifo_lost=0,fill=0,ipk3=0.41
+SOAK J,irq_off,ticks=30130 iv_avg_us=94.107 iv_min_us=94.03 iv_max_us=94.19 gt2=0 gt5=0 gt10=0 gt20=0 gt50=0,isr_calls=30256 isr_avg_us=34.74 isr_max_us=44.76,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=1267,rx_frames=150304,callbacks=150421,fifo_lost=0,fill=0,ipk3=0.41
+SOAK J,traffic_normal2,ticks=30024 iv_avg_us=94.063 iv_min_us=93.81 iv_max_us=94.41 gt2=0 gt5=0 gt10=0 gt20=0 gt50=0,isr_calls=30120 isr_avg_us=34.74 isr_max_us=44.77,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=1267,rx_frames=153320,callbacks=153437,fifo_lost=0,fill=0,ipk3=0.41
+SOAK J,end_idle,ticks=33245 iv_avg_us=94.066 iv_min_us=87.75 iv_max_us=100.85 gt2=2 gt5=2 gt10=0 gt20=0 gt50=0,isr_calls=33341 isr_avg_us=33.28 isr_max_us=44.77,mode=0x01,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=1267,rx_frames=153641,callbacks=153758,fifo_lost=0,fill=0,ipk3=0.41
+SOAK END
+
+

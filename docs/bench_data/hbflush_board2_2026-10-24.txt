@@ -1,0 +1,13 @@
+
+SOAK START vbus=22.003 mode=0x01
+SOAK ENERGIZED mode=0x12
+SOAK H,P1_normal,mode_left_0x12_after_ms=NONE,mode=0x12,s_error=0x0,error_param=0x0,rxf_reason=20,rxf_count=1267,rx_frames=232829,callbacks=232945,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,P2_read_fail_0.5s,mode_left_0x12_after_ms=NONE,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=19,rxf_count=1277,rx_frames=232854,callbacks=232975,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,P3_irq_off_3s,mode_left_0x12_after_ms=NONE,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=1307,rx_frames=232884,callbacks=233006,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,P4_read_fail_1.6s,mode_left_0x12_after_ms=950,mode=0x02,s_error=0x40,error_param=0x440,rxf_reason=19,rxf_count=1339,rx_frames=232884,callbacks=233022,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,P4b_after_restore_1.5s_later,mode_left_0x12_after_ms=0,mode=0x02,s_error=0x40,error_param=0x440,rxf_reason=19,rxf_count=1339,rx_frames=232899,callbacks=233037,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,P5_reentry_normal,mode_left_0x12_after_ms=NONE,mode=0x12,s_error=0x0,error_param=0x0,rxf_reason=19,rxf_count=1339,rx_frames=232934,callbacks=233072,fifo_lost=0,fill=0,ipk3=0.38
+SOAK H,end_idle,mode_left_0x12_after_ms=NONE,mode=0x01,s_error=0x0,error_param=0x0,rxf_reason=19,rxf_count=1339,rx_frames=232938,callbacks=233076,fifo_lost=0,fill=0,ipk3=0.38
+SOAK END
+
+
