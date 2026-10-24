@@ -178,3 +178,17 @@ if len(sys.argv) >= 6:
     assert s.count(k) == 1
     s = s.replace(k, '      t_upd_rec_taken++;' + nl + k, 1)
     open(p, 'w', newline='').write(s)
+
+# --- encoder-fault policy input (D-FW-2026-10-24-09, 6th file, motor_hal.c): t_enc_force_policy = N makes the next N polls report an encoder fault to the idle-clear
+# policy ONLY (s_encoder.fault, the control path and MotorHAL_isEncoderHealthy() are untouched, so no trip). ---
+if len(sys.argv) >= 7:
+    p = sys.argv[6]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    k = 'static EncFaultPolicy s_enc_fault_policy;'
+    assert k in s, 'policy decl'
+    s = s.replace(k, 'volatile uint32_t t_enc_force_policy = 0;' + nl + k, 1)
+    k = 'EncFaultPolicy_onPoll(&s_enc_fault_policy, s_encoder.fault,'
+    assert s.count(k) == 1, 'policy call'
+    s = s.replace(k, 'EncFaultPolicy_onPoll(&s_enc_fault_policy, (uint8_t)(s_encoder.fault || (t_enc_force_policy ? (t_enc_force_policy--, 1U) : 0U)),', 1)
+    open(p, 'w', newline='').write(s)
