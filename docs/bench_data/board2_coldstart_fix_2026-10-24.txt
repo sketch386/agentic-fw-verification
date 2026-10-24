@@ -1,0 +1,52 @@
+START 2026-10-24T11:48:13.0022288-05:00 cycles=5
+initial: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=0,rx_frames=0,term=0
+OFF detected 11:48:31.311
+ON detected 11:48:52.694 cycle=1 first: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=1 +3s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=1 +10s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+OFF detected 11:49:11.654
+ON detected 11:49:17.390 cycle=2 first: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=2 +3s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=2 +10s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+OFF detected 11:49:32.238
+ON detected 11:49:37.160 cycle=3 first: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=3 +3s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=3 +10s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+OFF detected 11:49:53.226
+ON detected 11:49:59.402 cycle=4 first: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=4 +3s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=4 +10s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+OFF detected 11:50:28.971
+ON detected 11:50:33.164 cycle=5 first: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=5 +3s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+cycle=5 +10s: STATE,mode=0x00,s_error=0x0,error_param=0x0,dispatch_flags=0x0,enc_raw=0x05f5,enc_status=0x67,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1,rx_frames=0,term=0
+END 2026-10-24T11:50:44.7053565-05:00 cycles_logged=5
+
+# clear outside boot: bit written by SWD while DISABLED (fields: tag,ms,mode,s_error,enc_fault,healthy_polls,latched,auto_clears)
+ST,before,1792860744226,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=1
+ST,poll,1792860744230,mode=0x00,s_error=0x2000,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744256,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744287,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744318,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744348,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744380,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744411,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744441,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744473,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744503,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744535,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744566,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744598,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744629,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744660,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744691,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744722,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744752,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744783,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744814,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744844,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744875,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744905,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744937,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,poll,1792860744969,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
+ST,later,1792860745510,mode=0x00,s_error=0x0,enc_fault=0,healthy_polls=100,latched=0,auto_clears=2
