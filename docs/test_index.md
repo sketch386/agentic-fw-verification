@@ -12,7 +12,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | 3 | Rails, idle | Pass. Part B (3V3 energized) Omitted | D-FW-2026-10-19-02; -10-21-02 |
 | 4 A | CAN differential scope, two boards | Pass | D-FW-2026-10-20-01 |
 | 4 B | HW-012 flash-store race: velocity, position, torque, both orders | Pass (180 + 180 + 720 trials). Current, damping, FUNC_FLASH load Not tested | D-FW-2026-10-10-09, -11; -10-20-02 |
-| 5 | HW-003 calibration quality checks | Pass on board 2. Owner closed HW-003 testing 2026-10-23 (chat; fw entry pending) | D-FW-2026-10-21-01 |
+| 5 | HW-003 calibration quality checks | Pass on board 2. Owner closed HW-003 testing 2026-10-23 (chat) | D-FW-2026-10-21-01; closure D-FW-2026-10-24-03 |
 
 ## Firmware and host-path tests
 | Area | Status | Entry |
@@ -30,7 +30,9 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | Gear ratio units; CAN_TERM flag | Pass | D-FW-2026-10-10-05, -06 |
 | CAN burst, two-node bus, Rx drain (HW-011) | Pass | D-FW-2026-10-10-07, -08 |
 | RX-fault reason SDOs, 17 injected cases | Pass. Reasons 13 and 14 code-read only | D-FW-2026-10-21-04 |
-| Watchdog phase at closed-loop entry, 16 + 16 trials | Pass on branch `wdt-phase-at-entry`. Energized run on merged master Not tested | D-FW-2026-10-21-05 |
+| Watchdog phase at closed-loop entry, 16 + 16 trials | Pass on branch `wdt-phase-at-entry` | D-FW-2026-10-21-05 |
+| T-2026-10-24-01 baseline smoke, plain master 72168 B (20/22/25 V vs DMM, error, RX-fault, encoder) | Pass (Owner accepted one 25 V read at +0.16%); SDO smoke from a host Not tested (board 1 off) | D-FW-2026-10-24-01 |
+| T-2026-10-24-02 energized watchdog phase on merged master, 16 trials | Partly: 15 of 16 in 998 to 1004 ms, trial 0 at 1008 ms (finding, not rerun) | D-FW-2026-10-24-02 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
@@ -38,7 +40,8 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 
 ## Not tested (as of 2026-10-23)
 - CAN bus-off recovery (D-FW-2026-10-09-29 recovery never exercised).
-- Energized watchdog phase on merged master.
+- Watchdog phase first-window 1008 ms outlier (trial 0): repeat with more trials and a discarded first trial (D-FW-2026-10-24-02).
+- SDO smoke from a host (SDO 0x100, 0x240/0x244/0x248) on the plain build.
 - Watchdog trip in torque and current modes; DAMPING release window per mode.
 - HW-012 in current and damping modes and under FUNC_FLASH load.
 - RX-fault reasons 13 (Extended-ID or Remote frame) and 14 on hardware; see library `reviews/code_review_T-2026-10-24-03.md`.
