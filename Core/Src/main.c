@@ -382,6 +382,159 @@ static void serviceRaceHost(void) {
   g_burst_bursts_done++;
 }
 #endif /* CAN_RACE_HOST */
+#ifdef CAN_SDO_HOST
+/* CAN SDO host (D-FW-2026-10-24-05 / -06): bench image for the FIRST controller (motor disconnected, nothing commanded),
+ * built with CAN_BURST_HOST and CAN_SDO_HOST. It sends SDO read requests to a target controller, one outstanding at a
+ * time, and records the replies in g_sdo_tbl (the SDO reply carries only the 4 value bytes and does not echo the
+ * parameter ID, so replies are matched by order). Build options (CMake cache): CAN_SDO_POLL (1 = poll the list
+ * automatically after CAN_BURST_START_MS, 0 = only on command), CAN_SDO_ROUNDS (rounds then stop, 0 = unlimited),
+ * CAN_SDO_GAP_MS. Commands, written into g_sdo_cmd by a debugger (the main loop clears it): 1 = send one Extended-ID
+ * data frame (ID 0x18F00000 | target), 2 = send one Remote frame with the Standard ID of an SDO request to the target,
+ * 3 = send one SDO read of list entry g_sdo_cmd_arg. It sends no FUNC_FLASH, no write and no mode request. */
+#ifndef CAN_SDO_POLL
+#define CAN_SDO_POLL   1U
+#endif
+#ifndef CAN_SDO_ROUNDS
+#define CAN_SDO_ROUNDS 10U
+#endif
+#ifndef CAN_SDO_GAP_MS
+#define CAN_SDO_GAP_MS 100U
+#endif
+#define CAN_SDO_REPLY_TIMEOUT_MS 50U
+static const uint16_t k_sdo_params[] = { 0x100U, 0x240U, 0x244U, 0x248U, 0x01CU, 0x208U };
+#define CAN_SDO_PARAM_COUNT (sizeof(k_sdo_params) / sizeof(k_sdo_params[0]))
+typedef struct {
+  uint32_t tx;           /* requests sent */
+  uint32_t rx;           /* replies matched */
+  uint32_t timeouts;     /* no reply within CAN_SDO_REPLY_TIMEOUT_MS */
+  uint32_t last_id;      /* ID of the last reply */
+  uint32_t last_size;    /* DLC of the last reply */
+  uint32_t last_value;   /* the 4 reply bytes, little endian */
+  uint32_t lat_min_us;   /* request queued -> reply seen in the Rx callback */
+  uint32_t lat_max_us;
+} SdoHostEntry;
+volatile SdoHostEntry g_sdo_tbl[CAN_SDO_PARAM_COUNT];
+volatile uint32_t g_sdo_param_ids[CAN_SDO_PARAM_COUNT];
+volatile uint32_t g_sdo_poll_enable = CAN_SDO_POLL;
+volatile uint32_t g_sdo_max_rounds = CAN_SDO_ROUNDS;
+volatile uint32_t g_sdo_rounds_done = 0U;
+volatile uint32_t g_sdo_cmd = 0U;
+volatile uint32_t g_sdo_cmd_arg = 0U;
+volatile uint32_t g_sdo_ext_sent = 0U;
+volatile uint32_t g_sdo_rtr_sent = 0U;
+volatile uint32_t g_sdo_tx_fail = 0U;
+volatile uint32_t g_sdo_unexpected = 0U;       /* frames received that were not the awaited reply */
+volatile uint32_t g_sdo_unexpected_last_id = 0U;
+static volatile uint32_t s_sdo_pending = 0U;   /* list index + 1 of the request awaiting a reply, 0 = none */
+static volatile uint32_t s_sdo_t0_cyc = 0U;
+static uint32_t s_sdo_t0_ms = 0U;
+
+/* Called from the Rx callback (ISR), before the dispatcher. */
+static void sdoHostOnFrame(const CANDispatch_Frame *f) {
+  uint32_t pend = s_sdo_pending;
+  if (pend != 0U && f->id == ((FUNC_TRANSMIT_SDO << CAN_DISPATCH_FUNC_SHIFT) | (g_burst_target_id & 0x7FU)) && f->size == 4U) {
+    volatile SdoHostEntry *e = &g_sdo_tbl[pend - 1U];
+    uint32_t us = (DWT->CYCCNT - s_sdo_t0_cyc) / (SystemCoreClock / 1000000U);
+    uint32_t v;
+    memcpy(&v, f->data, 4);
+    e->last_id = f->id;
+    e->last_size = f->size;
+    e->last_value = v;
+    if (e->rx == 0U || us < e->lat_min_us) { e->lat_min_us = us; }
+    if (us > e->lat_max_us) { e->lat_max_us = us; }
+    e->rx++;
+    s_sdo_pending = 0U;
+  } else {
+    g_sdo_unexpected++;
+    g_sdo_unexpected_last_id = f->id;
+  }
+}
+
+static uint8_t sdoHostSendRaw(uint32_t id, uint32_t id_type, uint32_t frame_type, uint32_t dlc, const uint8_t *data) {
+  FDCAN_TxHeaderTypeDef h;
+  h.Identifier = id;
+  h.IdType = id_type;
+  h.TxFrameType = frame_type;
+  h.DataLength = dlc;
+  h.ErrorStateIndicator = FDCAN_ESI_PASSIVE;
+  h.BitRateSwitch = FDCAN_BRS_OFF;
+  h.FDFormat = FDCAN_CLASSIC_CAN;
+  h.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
+  h.MessageMarker = 0U;
+  uint32_t t0 = HAL_GetTick();
+  while (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0U) {
+    if ((HAL_GetTick() - t0) > 50U) {
+      g_sdo_tx_fail++;
+      return 0U;
+    }
+  }
+  if (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &h, (uint8_t *)data) != HAL_OK) {
+    g_sdo_tx_fail++;
+    return 0U;
+  }
+  return 1U;
+}
+
+static void sdoHostRead(uint32_t idx) {
+  uint8_t d[8] = { 0x40U, (uint8_t)(k_sdo_params[idx] & 0xFFU), (uint8_t)(k_sdo_params[idx] >> 8), 0U, 0U, 0U, 0U, 0U };
+  g_sdo_tbl[idx].tx++;
+  s_sdo_t0_ms = HAL_GetTick();
+  s_sdo_t0_cyc = DWT->CYCCNT;
+  s_sdo_pending = idx + 1U;
+  if (!sdoHostSendRaw((FUNC_RECEIVE_SDO << CAN_DISPATCH_FUNC_SHIFT) | (g_burst_target_id & 0x7FU), FDCAN_STANDARD_ID,
+                      FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, d)) {
+    s_sdo_pending = 0U;
+  }
+}
+
+static void serviceSdoHost(void) {
+  static uint32_t next_ms = CAN_BURST_START_MS;
+  static uint32_t cursor = 0U;
+  static uint32_t init_done = 0U;
+  if (!init_done) {
+    for (uint32_t i = 0U; i < CAN_SDO_PARAM_COUNT; i++) { g_sdo_param_ids[i] = k_sdo_params[i]; }
+    init_done = 1U;
+  }
+  if (s_sdo_pending != 0U) {
+    if ((HAL_GetTick() - s_sdo_t0_ms) > CAN_SDO_REPLY_TIMEOUT_MS) {
+      g_sdo_tbl[s_sdo_pending - 1U].timeouts++;
+      s_sdo_pending = 0U;
+    }
+    return;
+  }
+  if (!g_burst_enable) {
+    return;
+  }
+  uint32_t cmd = g_sdo_cmd;
+  if (cmd != 0U) {
+    uint32_t target = g_burst_target_id & 0x7FU;
+    g_sdo_cmd = 0U;
+    if (cmd == 1U) {
+      uint8_t d[8] = { 0xE1U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U };
+      if (sdoHostSendRaw(0x18F00000U | target, FDCAN_EXTENDED_ID, FDCAN_DATA_FRAME, FDCAN_DLC_BYTES_8, d)) { g_sdo_ext_sent++; }
+    } else if (cmd == 2U) {
+      if (sdoHostSendRaw((FUNC_RECEIVE_SDO << CAN_DISPATCH_FUNC_SHIFT) | target, FDCAN_STANDARD_ID, FDCAN_REMOTE_FRAME,
+                         FDCAN_DLC_BYTES_0, NULL)) { g_sdo_rtr_sent++; }
+    } else if (cmd == 3U) {
+      sdoHostRead(g_sdo_cmd_arg % CAN_SDO_PARAM_COUNT);
+    }
+    return;
+  }
+  if (!g_sdo_poll_enable || (int32_t)(HAL_GetTick() - next_ms) < 0) {
+    return;
+  }
+  if (g_sdo_max_rounds != 0U && g_sdo_rounds_done >= g_sdo_max_rounds) {
+    return;
+  }
+  next_ms = HAL_GetTick() + CAN_SDO_GAP_MS;
+  sdoHostRead(cursor);
+  cursor++;
+  if (cursor >= CAN_SDO_PARAM_COUNT) {
+    cursor = 0U;
+    g_sdo_rounds_done++;
+  }
+}
+#endif /* CAN_SDO_HOST */
 #endif /* CAN_BURST_HOST */
 
 /* USER CODE END 0 */
@@ -665,7 +818,9 @@ int main(void)
       s_rx_stats_reset_param = 0U;
     }
 #ifdef CAN_BURST_HOST
-#ifdef CAN_RACE_HOST
+#ifdef CAN_SDO_HOST
+    serviceSdoHost();
+#elif defined(CAN_RACE_HOST)
     serviceRaceHost();
 #else
     serviceBurstHost();
@@ -1479,6 +1634,9 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
       default: rx_frame.size = 0; break;
     }
 
+#ifdef CAN_SDO_HOST
+    sdoHostOnFrame(&rx_frame);
+#endif
     CanRxStats_onFrame(&s_rx_stats, rx_frame.id, rx_frame.data, rx_frame.size);
     CANDispatch_handleRxFrame(&rx_frame);
   }
