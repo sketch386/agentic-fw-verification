@@ -9,6 +9,7 @@
 #include "bus_voltage.h"
 #include "as5600.h"
 #include "mode_state_machine.h"
+#include "encoder_fault_policy.h"
 #include <math.h>
 
 #define MOTOR_HAL_TWO_PI   6.28318530717958647692f
@@ -33,6 +34,7 @@ static CurrentSense s_current_sense;
  * as5600.h/.c) -- passing this object's address to a function expecting a plain pointer would
  * otherwise silently discard the qualifier and defeat the point of marking it volatile at all. */
 static volatile AS5600_HandleTypeDef s_encoder;
+static EncFaultPolicy s_enc_fault_policy;   /* D-FW-2026-10-24-08, bench: s_enc_fault_policy.auto_clears counts the idle clears */
 
 /* 14 = MOTOR_POLE_PAIRS for MOTORPROFILE_MAD_M6C12_150KV, reference/BHL_Recoil/motor_profiles.h --
  * sourced-but-UNCONFIRMED default, see motor_hal.h's doc comment and docs/decisions.md.
@@ -270,9 +272,28 @@ void MotorHAL_pollEncoder(void) {
    * -- it does NOT force a mode change or disable PWM; what response (if any) an encoder fault
    * should trigger is a fault-philosophy decision, same category as the still-open bus
    * over/undervoltage response question, not invented here. */
-  if (s_encoder.fault) {
-    ModeStateMachine_setErrorBits(ERROR_ENCODER_FAULT);
+  /* D-FW-2026-10-24-08 (Owner decision after D-FW-2026-10-24-07): the bit is raised as before, but a fault raised while
+   * DISABLED/IDLE (a cold power-up) is cleared again after ENC_FAULT_CLEAR_POLLS clean polls; a fault raised in any
+   * other mode, or by the energized trip, stays latched (encoder_fault_policy.h). The state is read and written with
+   * interrupts masked so the 10 kHz trip cannot interleave. */
+  {
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    MSM_Mode mode = ModeStateMachine_getMode();
+    uint8_t safe_mode = (mode == MODE_DISABLED || mode == MODE_IDLE) ? 1U : 0U;
+    uint8_t bit_set = (ModeStateMachine_getError() & ERROR_ENCODER_FAULT) ? 1U : 0U;
+    EncFaultAction act = EncFaultPolicy_onPoll(&s_enc_fault_policy, s_encoder.fault, bit_set, safe_mode);
+    if (act == ENC_FAULT_SET) {
+      ModeStateMachine_setErrorBits(ERROR_ENCODER_FAULT);
+    } else if (act == ENC_FAULT_CLEAR) {
+      ModeStateMachine_clearErrorBits(ERROR_ENCODER_FAULT);
+    }
+    __set_PRIMASK(primask);
   }
+}
+
+void MotorHAL_latchEncoderFaultTrip(void) {
+  EncFaultPolicy_latchTrip(&s_enc_fault_policy);
 }
 
 float MotorHAL_getMechanicalAngleRad(void) {

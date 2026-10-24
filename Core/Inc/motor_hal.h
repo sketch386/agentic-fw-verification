@@ -101,6 +101,9 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out);
  * driver would remove this constraint entirely and is flagged as a good follow-up for that role,
  * not attempted here (out of this role's mandate -- driver/peripheral layer). */
 void MotorHAL_pollEncoder(void);
+/* Marks ERROR_ENCODER_FAULT as evidence (energized trip to IDLE for a lost encoder): call BEFORE setting the bit; the
+ * idle auto-clear in MotorHAL_pollEncoder() then leaves it until the next closed-loop session (D-FW-2026-10-24-08). */
+void MotorHAL_latchEncoderFaultTrip(void);
 
 /* *** NEW (2026-09-10, Motor Controls Engineer) ***: raw mechanical angle, [0, 2*pi), from the
  * last MotorHAL_pollEncoder() sample -- NOT pole-pair-scaled or flux-offset-adjusted. Needed by
