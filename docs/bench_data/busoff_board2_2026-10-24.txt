@@ -1,0 +1,128 @@
+# CAN bus-off, board 2 (hook image), CANH-CANL direct short by the Owner. Rows are state changes only (full sampling 46 ms / 16 ms). PSR/ECR fields: BO bus-off, EP error passive, TEC, INIT, busoff_cnt = bench counter of firmware service passes, flags 0x800 = CAN_ERROR_TX_FAULT
+## run 1: one SDO request injected into the shorted bus (TEC 136 and stuck: automatic retransmission is disabled)
+SOAK BOSTART vbus=22.003 mode=0x00
+SOAK BO,baseline,734,PSR=0x0000070f,BO=0,EP=0,LEC=7,TEC=0,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,741,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=136,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BOSUM samples=1777 max_tec=136 busoff_cnt=0
+## run 2: 40 requests 10 ms apart (short still on)
+SOAK BOSTART vbus=22.003 mode=0x00
+SOAK BO,baseline,716,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=136,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,722,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=144,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,738,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=152,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,754,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=160,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,770,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=168,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,788,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=176,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,805,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=184,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,817,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=192,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,834,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=200,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,850,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=208,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,866,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=216,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,882,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=224,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,898,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=232,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,914,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=240,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,930,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=248,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=0,flags=0x0,mode=0x00,rx_frames=0
+SOAK BO,run,946,PSR=0x00000785,BO=1,EP=0,LEC=5,TEC=0,REC=115,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,950,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=136,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,961,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=144,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,977,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=152,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,993,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=160,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1010,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=168,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1023,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=176,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1039,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=184,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1052,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=192,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1068,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=200,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1085,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=208,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1102,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=216,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1118,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=224,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1133,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=232,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1150,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=240,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1166,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=248,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=3,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1181,PSR=0x00000785,BO=1,EP=0,LEC=5,TEC=0,REC=56,INIT=0,TXBRP=0x1,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1186,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=136,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1198,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=144,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1216,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=152,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1232,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=160,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1248,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=168,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1265,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=176,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1280,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=184,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1296,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=192,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1312,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=200,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1328,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=208,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,1346,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=216,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BOSUM samples=1762 max_tec=248 busoff_cnt=6 injected=40
+## watch after the short was removed, board 1 polling started by the Owner's power cycle (60 requests)
+SOAK BO,baseline,205,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=216,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=0
+SOAK BO,run,34947,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=215,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=1
+SOAK BO,run,35042,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=214,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=2
+SOAK BO,run,35134,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=213,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=3
+SOAK BO,run,35227,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=212,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=4
+SOAK BO,run,35322,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=211,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=5
+SOAK BO,run,35415,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=210,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=6
+SOAK BO,run,35508,PSR=0x00000768,BO=0,EP=1,LEC=0,TEC=209,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=7
+SOAK BO,run,35626,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=208,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=8
+SOAK BO,run,35737,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=207,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=9
+SOAK BO,run,35844,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=206,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=10
+SOAK BO,run,35946,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=205,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=11
+SOAK BO,run,36047,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=204,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=12
+SOAK BO,run,36142,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=203,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=13
+SOAK BO,run,36239,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=202,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=14
+SOAK BO,run,36342,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=201,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=15
+SOAK BO,run,36439,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=200,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=16
+SOAK BO,run,36539,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=199,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=17
+SOAK BO,run,36634,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=198,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=18
+SOAK BO,run,36738,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=197,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=19
+SOAK BO,run,36832,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=196,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=20
+SOAK BO,run,36941,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=195,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=21
+SOAK BO,run,37040,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=194,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=22
+SOAK BO,run,37146,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=193,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=23
+SOAK BO,run,37241,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=192,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=24
+SOAK BO,run,37304,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=192,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=25
+SOAK BO,run,37364,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=191,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=25
+SOAK BO,run,37410,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=190,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=26
+SOAK BO,run,37520,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=189,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=27
+SOAK BO,run,37626,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=188,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=28
+SOAK BO,run,37736,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=187,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=29
+SOAK BO,run,37827,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=186,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=30
+SOAK BO,run,37917,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=185,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=31
+SOAK BO,run,38011,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=184,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=32
+SOAK BO,run,38152,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=183,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=33
+SOAK BO,run,38212,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=182,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=34
+SOAK BO,run,38305,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=182,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=35
+SOAK BO,run,38351,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=181,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=35
+SOAK BO,run,38445,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=180,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=36
+SOAK BO,run,38536,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=179,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=37
+SOAK BO,run,38629,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=178,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=38
+SOAK BO,run,38722,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=177,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=39
+SOAK BO,run,38816,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=176,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=40
+SOAK BO,run,38909,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=175,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=41
+SOAK BO,run,39048,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=174,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=42
+SOAK BO,run,39140,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=173,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=43
+SOAK BO,run,39231,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=172,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=44
+SOAK BO,run,39323,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=171,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=45
+SOAK BO,run,39418,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=170,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=46
+SOAK BO,run,39511,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=169,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=47
+SOAK BO,run,39604,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=169,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=48
+SOAK BO,run,39651,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=168,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=48
+SOAK BO,run,39744,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=167,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=49
+SOAK BO,run,39838,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=166,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=50
+SOAK BO,run,39945,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=165,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=51
+SOAK BO,run,40037,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=164,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=52
+SOAK BO,run,40129,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=163,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=53
+SOAK BO,run,40222,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=162,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=54
+SOAK BO,run,40315,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=161,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=55
+SOAK BO,run,40407,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=160,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=56
+SOAK BO,run,40545,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=159,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=57
+SOAK BO,run,40638,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=158,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=58
+SOAK BO,run,40746,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=157,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=59
+SOAK BO,run,40839,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=156,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00,rx_frames=60
+SOAK BOSUM samples=942 busoff_cnt=6
+SOAK BO,term_off,45655,PSR=0x0000076f,BO=0,EP=1,LEC=7,TEC=156,REC=0,INIT=0,TXBRP=0x0,busoff_cnt=6,flags=0x800,mode=0x00
+## board 1 reply table after the watch
+IDENT_OK board 1 host image
+TBL,0,id=0x100,tx=10,rx=10,timeouts=0,last_value=0x41b005fb
+TBL,1,id=0x240,tx=10,rx=10,timeouts=0,last_value=0x00000000
+TBL,2,id=0x244,tx=10,rx=10,timeouts=0,last_value=0x00000000
+TBL,3,id=0x248,tx=10,rx=10,timeouts=0,last_value=0x00000000
+TBL,4,id=0x1c,tx=10,rx=10,timeouts=0,last_value=0x41700000
+TBL,5,id=0x208,tx=10,rx=10,timeouts=0,last_value=0x00000001
+B1,rounds_done=10,unexpected=0,tx_fail=0

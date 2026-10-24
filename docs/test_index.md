@@ -40,13 +40,13 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-08 fix: healthy encoder clears 0x2000 (5 cold power cycles, SWD-set bit, energized trip evidence x3) | Pass, merged into master 446cfc8; fault raised while energized or in IDLE only unit-tested | D-FW-2026-10-24-08 |
 | T-2026-10-24-09 encoder-fault policy in DISABLED, IDLE and energized (forced policy input, 3 repeats) | Pass: set+cleared 6/6 (DISABLED, IDLE), latched and kept 3/3 (energized); a real dropout not produced | D-FW-2026-10-24-09 |
 | T-2026-10-24-10 RX-fault reason 14 forced (HAL state override) with board 1 polling | Pass with finding: reason 14 recorded; the Rx FIFO then stays full and reception is dead until a reset | D-FW-2026-10-24-10 |
+| T-2026-10-24-11 CAN bus-off recovery with a direct CANH-CANL short (board 2, board 1 polling after) | Pass: bus-off reached, firmware cleared INIT and flagged TX fault, link back without reset (60/60 replies); energized case and long short Not tested | D-FW-2026-10-24-11 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
 HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-002 Partly; HW-012 Partly (above).
 
 ## Not tested (as of 2026-10-23)
-- CAN bus-off recovery (D-FW-2026-10-09-29 recovery never exercised).
 - Watchdog trip in torque and current modes; DAMPING release window per mode.
 - HW-012 in current and damping modes and under FUNC_FLASH load.
 - RX-fault reason 14 with a real HAL error (forced by a state override: D-FW-2026-10-24-10); reason 13 done (D-FW-2026-10-24-06).
