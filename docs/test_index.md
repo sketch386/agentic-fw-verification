@@ -1,0 +1,45 @@
+# Test index
+
+Created 2026-10-23 by the library CKE at the Owner's instruction (library D-KB-2026-10-23-03, -05). Owner of this file: Claude Code. Rule: `HumanoidSkillLibrary/02_standards/test_planning.md`. Planners check this file, `hardware_validation_issues_index.md` and `decisions_index.md` before proposing a test, and cite an ID per item. Add or update one line in the same commit as the decision entry that records the result. Where this file and a decision entry disagree, the entry wins.
+
+Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Reported (no data filed). Board 2 unless stated.
+
+## Bench series (original numbering; new tests use T-YYYY-MM-DD-NN)
+| Test | What | Status | Entry |
+|---|---|---|---|
+| 1 A/B/C | Bus gain calibration, OV/UV sweep, UV run at 20 rad/s | Pass, gain 0.9842. Board 1 Omitted (Owner 10-21) | D-FW-2026-10-10-01, -02, -04; -10-21-02 |
+| 2 | TIM1 pin scope (dead time, frequency) | Pass with finding: DAMPING entry release window 12.7 us. Gate nodes (HW-005) Not tested | D-FW-2026-10-19-01 |
+| 3 | Rails, idle | Pass. Part B (3V3 energized) Omitted | D-FW-2026-10-19-02; -10-21-02 |
+| 4 A | CAN differential scope, two boards | Pass | D-FW-2026-10-20-01 |
+| 4 B | HW-012 flash-store race: velocity, position, torque, both orders | Pass (180 + 180 + 720 trials). Current, damping, FUNC_FLASH load Not tested | D-FW-2026-10-10-09, -11; -10-20-02 |
+| 5 | HW-003 calibration quality checks | Pass on board 2. Owner closed HW-003 testing 2026-10-23 (chat; fw entry pending) | D-FW-2026-10-21-01 |
+
+## Firmware and host-path tests
+| Area | Status | Entry |
+|---|---|---|
+| Soak 305 s, regression, CAN fuzz 105,600 frames, ISR timing, flash round trip | Pass | D-FW-2026-10-09-19 |
+| Host-path soak 480 s, 146k frames, 10 reset-while-spinning | Pass | D-FW-2026-10-09-23 |
+| Control ISR max 46 us under ~1,750 frames/s | Pass | D-FW-2026-10-09-24 |
+| Position mode 120 s; watchdog trip 999 ms in position mode | Pass | D-FW-2026-10-09-25 |
+| Fault handlers clear MOE; independent watchdog reset | Pass | D-FW-2026-10-09-26 |
+| 6,900 random mode requests + 118 flash stores | Pass | D-FW-2026-10-09-27 |
+| 28 min host soak, 511k frames | Pass | D-FW-2026-10-09-28 |
+| Torn, blank, zeroed, CRC-bad config boot to defaults | Pass | D-FW-2026-10-09-30 |
+| Max speed and current; live +-100 rad/s | Pass | D-FW-2026-10-09-32, -33 |
+| Encoder sample gaps 2 to 9 ms; 25 min soak at 95 rad/s with pauses | Pass | D-FW-2026-10-09-36, -37 |
+| Gear ratio units; CAN_TERM flag | Pass | D-FW-2026-10-10-05, -06 |
+| CAN burst, two-node bus, Rx drain (HW-011) | Pass | D-FW-2026-10-10-07, -08 |
+| RX-fault reason SDOs, 17 injected cases | Pass. Reasons 13 and 14 code-read only | D-FW-2026-10-21-04 |
+| Watchdog phase at closed-loop entry, 16 + 16 trials | Pass on branch `wdt-phase-at-entry`. Energized run on merged master Not tested | D-FW-2026-10-21-05 |
+| AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
+
+## Other HW items
+HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-002 Partly; HW-012 Partly (above).
+
+## Not tested (as of 2026-10-23)
+- CAN bus-off recovery (D-FW-2026-10-09-29 recovery never exercised).
+- Energized watchdog phase on merged master.
+- Watchdog trip in torque and current modes; DAMPING release window per mode.
+- HW-012 in current and damping modes and under FUNC_FLASH load.
+- RX-fault reasons 13 (Extended-ID or Remote frame) and 14 on hardware; see library `reviews/code_review_T-2026-10-24-03.md`.
+- HW-001 (KGR-20260830-01), HW-005 gate nodes, OV regen cut under real regen, board 1 HW-002 and HW-003, any loaded run, thermal.
