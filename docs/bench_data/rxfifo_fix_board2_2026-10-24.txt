@@ -1,0 +1,83 @@
+# Rx FIFO fix, board 2 (image 72940 B, branch fix-rx-fifo-wedge 915f6d9). Test A: hfdcan1.State forced READY, board 1 polling; rows are state changes.
+RXF,baseline,0,state=2,reason=0,count=0,frame=0x0,rx_frames=0,callbacks=0,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x0,mode=0x00,term=0
+RXF,forced_ready,420,state=1,reason=0,count=0,frame=0x0,rx_frames=0,callbacks=0,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x0,mode=0x00,term=1
+RXF,run,36365,state=1,reason=19,count=2,frame=0x1,rx_frames=0,callbacks=1,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,36531,state=1,reason=19,count=6,frame=0x1,rx_frames=0,callbacks=3,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,36684,state=1,reason=19,count=8,frame=0x1,rx_frames=0,callbacks=4,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,restored_after_count,36688,state=2,reason=19,count=8,frame=0x1,rx_frames=0,callbacks=4,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,36849,state=2,reason=19,count=8,frame=0x1,rx_frames=2,callbacks=6,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37015,state=2,reason=19,count=8,frame=0x1,rx_frames=4,callbacks=8,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37170,state=2,reason=19,count=8,frame=0x1,rx_frames=5,callbacks=9,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37333,state=2,reason=19,count=8,frame=0x1,rx_frames=7,callbacks=11,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37499,state=2,reason=19,count=8,frame=0x1,rx_frames=9,callbacks=13,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37665,state=2,reason=19,count=8,frame=0x1,rx_frames=10,callbacks=14,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37831,state=2,reason=19,count=8,frame=0x1,rx_frames=12,callbacks=16,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,37997,state=2,reason=19,count=8,frame=0x1,rx_frames=13,callbacks=18,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38165,state=2,reason=19,count=8,frame=0x1,rx_frames=15,callbacks=19,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38333,state=2,reason=19,count=8,frame=0x1,rx_frames=17,callbacks=21,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38496,state=2,reason=19,count=8,frame=0x1,rx_frames=18,callbacks=22,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38662,state=2,reason=19,count=8,frame=0x1,rx_frames=20,callbacks=24,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38815,state=2,reason=19,count=8,frame=0x1,rx_frames=22,callbacks=26,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,38980,state=2,reason=19,count=8,frame=0x1,rx_frames=23,callbacks=27,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39146,state=2,reason=19,count=8,frame=0x1,rx_frames=25,callbacks=29,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39309,state=2,reason=19,count=8,frame=0x1,rx_frames=27,callbacks=31,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39479,state=2,reason=19,count=8,frame=0x1,rx_frames=28,callbacks=32,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39642,state=2,reason=19,count=8,frame=0x1,rx_frames=30,callbacks=34,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39811,state=2,reason=19,count=8,frame=0x1,rx_frames=32,callbacks=36,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,39980,state=2,reason=19,count=8,frame=0x1,rx_frames=33,callbacks=37,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40145,state=2,reason=19,count=8,frame=0x1,rx_frames=35,callbacks=39,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40312,state=2,reason=19,count=8,frame=0x1,rx_frames=37,callbacks=41,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40478,state=2,reason=19,count=8,frame=0x1,rx_frames=38,callbacks=42,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40646,state=2,reason=19,count=8,frame=0x1,rx_frames=40,callbacks=44,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40811,state=2,reason=19,count=8,frame=0x1,rx_frames=42,callbacks=46,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,40979,state=2,reason=19,count=8,frame=0x1,rx_frames=43,callbacks=47,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41145,state=2,reason=19,count=8,frame=0x1,rx_frames=45,callbacks=49,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41312,state=2,reason=19,count=8,frame=0x1,rx_frames=47,callbacks=51,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41466,state=2,reason=19,count=8,frame=0x1,rx_frames=48,callbacks=52,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41632,state=2,reason=19,count=8,frame=0x1,rx_frames=50,callbacks=54,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41784,state=2,reason=19,count=8,frame=0x1,rx_frames=51,callbacks=55,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,41949,state=2,reason=19,count=8,frame=0x1,rx_frames=53,callbacks=57,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,42115,state=2,reason=19,count=8,frame=0x1,rx_frames=55,callbacks=59,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,run,42282,state=2,reason=19,count=8,frame=0x1,rx_frames=56,callbacks=60,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+# Test B: Rx FIFO 0 new-message interrupt off (FDCAN_IE = 0) by SWD, board 1 polling; the main-loop watch drains the FIFO (reason 20)
+RXF,baseline,0,state=2,reason=19,count=8,frame=0x1,rx_frames=56,callbacks=60,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=0
+RXF,ie_off,419,state=2,reason=19,count=8,frame=0x1,rx_frames=56,callbacks=60,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39132,state=2,reason=20,count=10,frame=0x1,rx_frames=58,callbacks=62,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39299,state=2,reason=20,count=11,frame=0x1,rx_frames=59,callbacks=63,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39469,state=2,reason=20,count=13,frame=0x1,rx_frames=61,callbacks=65,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39636,state=2,reason=20,count=15,frame=0x1,rx_frames=63,callbacks=67,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39802,state=2,reason=20,count=16,frame=0x1,rx_frames=64,callbacks=68,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,39968,state=2,reason=20,count=18,frame=0x1,rx_frames=66,callbacks=70,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40118,state=2,reason=20,count=19,frame=0x1,rx_frames=68,callbacks=72,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40284,state=2,reason=20,count=21,frame=0x1,rx_frames=69,callbacks=73,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40451,state=2,reason=20,count=23,frame=0x1,rx_frames=71,callbacks=75,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40617,state=2,reason=20,count=24,frame=0x1,rx_frames=72,callbacks=76,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40786,state=2,reason=20,count=26,frame=0x1,rx_frames=74,callbacks=78,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,40948,state=2,reason=20,count=28,frame=0x1,rx_frames=76,callbacks=80,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41115,state=2,reason=20,count=29,frame=0x1,rx_frames=77,callbacks=81,fifo_lost=0,rxf0_fill=1,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41282,state=2,reason=20,count=31,frame=0x1,rx_frames=79,callbacks=83,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41446,state=2,reason=20,count=33,frame=0x1,rx_frames=81,callbacks=85,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41613,state=2,reason=20,count=34,frame=0x1,rx_frames=82,callbacks=86,fifo_lost=0,rxf0_fill=1,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41781,state=2,reason=20,count=36,frame=0x1,rx_frames=84,callbacks=88,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,run,41946,state=2,reason=20,count=38,frame=0x1,rx_frames=86,callbacks=90,fifo_lost=0,rxf0_fill=0,IE=0x0,error_param=0x400,mode=0x00,term=1
+RXF,final_ie_on,42264,state=2,reason=20,count=38,frame=0x1,rx_frames=89,callbacks=94,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=1
+RXF,term_off,42681,state=2,reason=20,count=38,frame=0x1,rx_frames=93,callbacks=98,fifo_lost=0,rxf0_fill=0,IE=0x1,error_param=0x400,mode=0x00,term=0
+# board 1 reply table after test B
+IDENT_OK board 1 host image
+TBL,0,id=0x100,tx=10,rx=10,timeouts=0,last_value=0x41b016da
+TBL,1,id=0x240,tx=10,rx=10,timeouts=0,last_value=0x00000014
+TBL,2,id=0x244,tx=10,rx=10,timeouts=0,last_value=0x00000026
+TBL,3,id=0x248,tx=10,rx=10,timeouts=0,last_value=0x00000001
+TBL,4,id=0x1c,tx=10,rx=10,timeouts=0,last_value=0x41700000
+TBL,5,id=0x208,tx=10,rx=10,timeouts=0,last_value=0x00000000
+B1,rounds_done=10,unexpected=0,tx_fail=0
+# regression: five 2000-frame bursts (board 1 burst host built from the new source), host_twonode on board 2
+SOAK before rx_frames=0 callbacks=0 cap_hits=0 max_drained=0 max_fill=0 fifo_lost=0 seq_rx=0 seq_gaps=0 bursts=0  term=0 PC14=0 error_flags=0x0
+SOAK armed rx_frames=0 callbacks=0 cap_hits=0 max_drained=0 max_fill=0 fifo_lost=0 seq_rx=0 seq_gaps=0 bursts=0 term=1  PC14=1 error_flags=0x0
+SOAK burst_0 rx_frames=0 callbacks=0 cap_hits=0 max_drained=0 max_fill=0 fifo_lost=0 seq_rx=0 seq_gaps=0 bursts=0  term=1 PC14=1 error_flags=0x0
+SOAK burst_1 rx_frames=198 callbacks=203 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=223 seq_gaps=0 
+SOAK burst_2 rx_frames=2295 callbacks=2300 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=2327 seq_gaps=0 
+SOAK burst_3 rx_frames=4310 callbacks=4314 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=4336 seq_gaps=0 
+SOAK burst_4 rx_frames=6058 callbacks=6063 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=6081 seq_gaps=0 
+SOAK burst_5 rx_frames=8159 callbacks=8162 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=8179 seq_gaps=0 
+SOAK final rx_frames=10000 callbacks=10000 cap_hits=0 max_drained=1 max_fill=1 fifo_lost=0 seq_rx=10000 seq_gaps=0 
