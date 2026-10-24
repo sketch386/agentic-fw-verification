@@ -254,12 +254,16 @@ typedef enum {
   CAN_RXF_GEAR_REJECTED        = 16,   /* write to the host gear ratio refused (reported by main.c) */
   CAN_RXF_TERM_REJECTED        = 17,   /* write to the CAN termination refused (not 0 or 1) (reported by main.c) */
   CAN_RXF_STATS_RESET_REJECTED = 18,   /* Rx-stats reset write other than 1 (reported by main.c) */
+  CAN_RXF_RX_FIFO_FLUSHED      = 19,   /* a failed Rx FIFO read was followed by discarding the queued frames; frame word = how many (reported by main.c, D-FW-2026-10-24-12) */
+  CAN_RXF_RX_FIFO_STUCK        = 20,   /* the main loop found the Rx FIFO non-empty with no Rx callback for 5 ms and drained it; frame word = FIFO fill level (reported by main.c, D-FW-2026-10-24-12) */
 } CANDispatch_RxFaultReason;
 
 /* Sets CAN_ERROR_RX_FAULT and records why (replaces the old CANDispatch_reportRxFormatFault(); SW-013, D-FW-2026-10-21-03). For faults this
  * module does not see itself: the Rx callback's header checks and failed FIFO reads, and the main loop's rejected parameter writes. Safe from ISR
  * and main loop. Frame field of the record is 0. */
 void CANDispatch_reportRxFault(CANDispatch_RxFaultReason reason);
+/* Same with an explicit value in the frame field of the record (reasons 19 and 20 put a count there, not a frame). */
+void CANDispatch_reportRxFaultWithInfo(CANDispatch_RxFaultReason reason, uint32_t info);
 uint32_t CANDispatch_getRxFaultReason(void);
 uint32_t CANDispatch_getRxFaultCount(void);
 uint32_t CANDispatch_getRxFaultFrame(void);

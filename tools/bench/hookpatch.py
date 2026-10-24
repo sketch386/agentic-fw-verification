@@ -205,3 +205,22 @@ if len(sys.argv) >= 8:
     assert s.count(k) == 1, 'busoff body'
     s = s.replace(k, '    t_busoff_cnt++;' + nl + k, 1)
     open(p, 'w', newline='').write(s)
+
+# --- control interrupt timing (D-FW-2026-10-24-13, mode_state_machine.c = 3rd file): t_isr_max_cyc, t_isr_n, t_isr_sum_cyc_lo/hi around FocController_tick() in the TIM1 update callback.
+# Cycles of the 170 MHz core clock (DWT->CYCCNT), includes any higher-priority interrupt that preempts. Write 0 to each to reset. ---
+if len(sys.argv) >= 5:
+    p = sys.argv[3]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    k = '  else if (htim->Instance == TIM1) {' + nl + '    FocController_tick();' + nl + '  }'
+    assert s.count(k) == 1, 'tick call'
+    new = ('  else if (htim->Instance == TIM1) {' + nl +
+           '    uint32_t c0_ = DWT->CYCCNT;' + nl +
+           '    FocController_tick();' + nl +
+           '    { uint32_t d_ = DWT->CYCCNT - c0_; uint32_t o_ = t_isr_sum_cyc_lo; if (d_ > t_isr_max_cyc) t_isr_max_cyc = d_; t_isr_n++; t_isr_sum_cyc_lo += d_; if (t_isr_sum_cyc_lo < o_) t_isr_sum_cyc_hi++; }' + nl +
+           '  }')
+    s = s.replace(k, new, 1)
+    a = 'void HAL_TIM_PeriodElapsedCallback('
+    assert s.count(a) == 1, 'callback decl'
+    s = s.replace(a, 'volatile uint32_t t_isr_max_cyc = 0, t_isr_n = 0, t_isr_sum_cyc_lo = 0, t_isr_sum_cyc_hi = 0;' + nl + a, 1)
+    open(p, 'w', newline='').write(s)
