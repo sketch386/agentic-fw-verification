@@ -141,6 +141,10 @@ void CANDispatch_reportRxFault(CANDispatch_RxFaultReason reason) {
   recordRxFault((uint32_t)reason, 0U);
 }
 
+void CANDispatch_reportRxFaultWithInfo(CANDispatch_RxFaultReason reason, uint32_t info) {
+  recordRxFault((uint32_t)reason, info);
+}
+
 uint32_t CANDispatch_getRxFaultReason(void) { return s_rx_fault_reason; }
 uint32_t CANDispatch_getRxFaultCount(void) { return s_rx_fault_count; }
 uint32_t CANDispatch_getRxFaultFrame(void) { return s_rx_fault_frame; }

@@ -26,6 +26,7 @@
 #include "motor_hal.h"
 #include "config_store.h"
 #include "can_rx_stats.h"
+#include "rx_fifo_watch.h"
 #include <string.h>
 #include "foc_controller.h"
 #include "status_led.h"
@@ -163,6 +164,7 @@ static void MX_USART3_UART_Init(void);
 static void MX_SPI2_Init(void);
 static void MX_ADC2_Init(void);
 /* USER CODE BEGIN PFP */
+static void serviceRxFifoStuck(void);
 
 /* USER CODE END PFP */
 
@@ -715,6 +717,7 @@ int main(void)
      * the FDCAN ISR (see can_dispatch.h / config_store.h for why). */
     CANDispatch_serviceFlashRequest();
     CANDispatch_serviceBusOff();
+    serviceRxFifoStuck();   /* D-FW-2026-10-24-12 */
 
     FocController_kickWatchdog();
 
@@ -1567,10 +1570,29 @@ static void MX_GPIO_Init(void)
  * already present in can.c" -- done here). Runs in FDCAN1_IT0_IRQHandler's ISR context, for every
  * FrameFunction except FUNC_FLASH (deferred to the main loop by CANDispatch_handleRxFrame itself,
  * see can_dispatch.h). */
+/* Discards the frames still queued in Rx FIFO 0 by acknowledging the get index (what HAL_FDCAN_GetRxMessage() does after a read). Used after a failed
+   * read, which would otherwise leave them behind and let the FIFO fill up (D-FW-2026-10-24-10, -12). Returns how many were discarded. */
+static uint32_t rxFifoFlush(FDCAN_HandleTypeDef *hfdcan) {
+  uint32_t n = 0U;
+  while (n < 8U && HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0U) {
+    uint32_t gi = (hfdcan->Instance->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;
+    hfdcan->Instance->RXF0A = gi;
+    n++;
+  }
+  return n;
+}
+
+static void rxFifoDrain(FDCAN_HandleTypeDef *hfdcan);
+
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs) {
   if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0U) {
     return;
   }
+  rxFifoDrain(hfdcan);
+}
+
+/* The drain loop proper: called from the Rx interrupt and, under masked interrupts, from serviceRxFifoStuck(). */
+static void rxFifoDrain(FDCAN_HandleTypeDef *hfdcan) {
 
   /* *** FIX (2026-09-12, independent verification finding H/SW-022, see docs/decisions.md) ***:
    * verified via direct read of Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_fdcan.c that
@@ -1601,6 +1623,9 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
        * failure may mean the FIFO's own state is inconsistent, so retrying immediately is not
        * assumed safe. */
       CANDispatch_reportRxFault(CAN_RXF_RX_READ_FAIL);
+      /* D-FW-2026-10-24-12: the frames left in the FIFO could never be read and, once 3 had piled up, no further interrupt came and reception
+       * was dead until a reset (D-FW-2026-10-24-10). Discard them and say how many. */
+      CANDispatch_reportRxFaultWithInfo(CAN_RXF_RX_FIFO_FLUSHED, rxFifoFlush(hfdcan));
       break;
     }
 
@@ -1647,6 +1672,24 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
     hfdcan->Instance->IR = FDCAN_IR_RF0L;
     CanRxStats_onFifoLost(&s_rx_stats);
   }
+}
+
+/* Main-loop check for an Rx FIFO that is non-empty with no Rx callback for RX_FIFO_WATCH_STUCK_MS (a missed interrupt, or leftovers of a failed read):
+   * drains it the same way the interrupt would, with interrupts masked, and records reason CAN_RXF_RX_FIFO_STUCK (D-FW-2026-10-24-12). */
+static void serviceRxFifoStuck(void) {
+  static RxFifoWatch watch;
+  uint32_t fill = HAL_FDCAN_GetRxFifoFillLevel(&hfdcan1, FDCAN_RX_FIFO0);
+  if (!RxFifoWatch_onPass(&watch, fill, s_rx_stats.callbacks, HAL_GetTick())) {
+    return;
+  }
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  fill = HAL_FDCAN_GetRxFifoFillLevel(&hfdcan1, FDCAN_RX_FIFO0);
+  if (fill > 0U) {
+    CANDispatch_reportRxFaultWithInfo(CAN_RXF_RX_FIFO_STUCK, fill);
+    rxFifoDrain(&hfdcan1);
+  }
+  __set_PRIMASK(primask);
 }
 
 /* USER CODE END 4 */

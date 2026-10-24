@@ -26,6 +26,7 @@
 #include "../Core/Inc/config_ext.h"   /* the real header (D-FW-2026-10-10-06) */
 #include "../Core/Inc/can_rx_stats.h" /* the real header (D-FW-2026-10-10-07) */
 #include "../Core/Inc/encoder_fault_policy.h" /* the real header (D-FW-2026-10-24-08) */
+#include "../Core/Inc/rx_fifo_watch.h" /* the real header (D-FW-2026-10-24-12) */
 
 static int g_failures = 0;
 
@@ -1522,7 +1523,33 @@ static void test_encoder_fault_policy(void) {
   CHECK(a == ENC_FAULT_NONE, "enc fault: no clear while energized");
 }
 
+
+/* Rx FIFO stuck watch (D-FW-2026-10-24-12): fires once after RX_FIFO_WATCH_STUCK_MS of a non-empty FIFO with no Rx callback in between. */
+static void test_rx_fifo_watch(void) {
+  RxFifoWatch w; RxFifoWatch_reset(&w);
+  CHECK(RxFifoWatch_onPass(&w, 0U, 10U, 1000U) == 0U, "rx fifo watch: empty FIFO is never stuck");
+  CHECK(RxFifoWatch_onPass(&w, 1U, 10U, 1000U) == 0U, "rx fifo watch: a non-empty FIFO only starts the timing");
+  CHECK(RxFifoWatch_onPass(&w, 1U, 10U, 1000U + RX_FIFO_WATCH_STUCK_MS - 1U) == 0U, "rx fifo watch: not stuck before the time-out");
+  CHECK(RxFifoWatch_onPass(&w, 1U, 10U, 1000U + RX_FIFO_WATCH_STUCK_MS) == 1U && w.events == 1U, "rx fifo watch: stuck at the time-out, counted once");
+  CHECK(RxFifoWatch_onPass(&w, 1U, 10U, 1000U + RX_FIFO_WATCH_STUCK_MS + 1U) == 0U, "rx fifo watch: after a report the timing restarts");
+  /* a callback in between means the interrupt is working: restart the timing */
+  RxFifoWatch_reset(&w);
+  (void)RxFifoWatch_onPass(&w, 2U, 5U, 2000U);
+  CHECK(RxFifoWatch_onPass(&w, 2U, 6U, 2000U + RX_FIFO_WATCH_STUCK_MS + 10U) == 0U, "rx fifo watch: callback progress is not stuck");
+  CHECK(RxFifoWatch_onPass(&w, 2U, 6U, 2000U + 2U * RX_FIFO_WATCH_STUCK_MS + 10U) == 1U, "rx fifo watch: stuck once the callbacks stop");
+  /* the FIFO draining in between disarms it */
+  RxFifoWatch_reset(&w);
+  (void)RxFifoWatch_onPass(&w, 3U, 1U, 3000U);
+  (void)RxFifoWatch_onPass(&w, 0U, 1U, 3002U);
+  CHECK(RxFifoWatch_onPass(&w, 3U, 1U, 3000U + RX_FIFO_WATCH_STUCK_MS + 1U) == 0U, "rx fifo watch: emptying the FIFO restarts the timing");
+  /* the millisecond tick wraps */
+  RxFifoWatch_reset(&w);
+  (void)RxFifoWatch_onPass(&w, 1U, 1U, 0xFFFFFFFEU);
+  CHECK(RxFifoWatch_onPass(&w, 1U, 1U, 0xFFFFFFFEU + RX_FIFO_WATCH_STUCK_MS) == 1U, "rx fifo watch: works across the tick wrap");
+}
+
 int main(void) {
+  test_rx_fifo_watch();
   test_encoder_fault_policy();
   test_watchdog_clamp();
   test_current_limit_bound();
