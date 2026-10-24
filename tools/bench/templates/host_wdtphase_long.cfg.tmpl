@@ -1,0 +1,76 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# LONG VARIANT (T-2026-10-24-04): adds polls= (mode-byte polls per trial; trip ms / polls = poll period). Otherwise identical to host_wdtphase.
+# Watchdog phase at closed-loop entry (D-FW-2026-10-21-05): Arg = number of trials. Each trial: NMT IDLE, a different idle wait (so the free-running TIM2 watchdog
+# phase differs), NMT MODE_VELOCITY (0x12, target 0, shaft free, NO PDO/heartbeat after it), then the time until the controller drops to MODE_DAMPING (0x02,
+# ERROR_WATCHDOG_TIMEOUT 0x40) is measured from the end of the mode request (resolution about 5 ms). Energized for at most about 1.3 s per trial.
+# Old behavior: the first window is uniform between 0 and the 1000 ms timeout. Wanted: always about the full 1000 ms. Aborts: 3-tick phase current over 3 A,
+# bus outside 21.5..25.0 V, abort.flag. Row: SOAK W,<n>,<idle wait ms>,<trip ms or NONE>,<err>
+# No reset: a reset mid-I2C-transfer can leave the AS5600 holding SDA low (D-FW-2026-10-21-05 side finding); the board must already be running, DISABLED or IDLE, encoder healthy.
+sleep 500
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x trials=@SECS@" $v0 [curmode]]
+if {$v0 < 21.5 || $v0 > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+set abort ""
+set waits {0 137 263 389 511 641 757 883 59 331 599 811 211 463 701 953}
+for {set n 0} {$n < @SECS@ && $abort == ""} {incr n} {
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  set w [lindex $waits [expr {$n % [llength $waits]}]]
+  sleep $w
+  nmt 0x12
+  set t0 [clock milliseconds]
+  set trip NONE
+  set polls 0
+  while {([clock milliseconds] - $t0) < 1600} {
+    set m [curmode]
+    incr polls
+    if {$m == 0x02} { set trip [expr {[clock milliseconds] - $t0}]; break }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+  }
+  echo [format "SOAK W,%d,%d,%s,0x%x,ipk3=%.2f,mode=0x%02x,polls=%d" $n $w $trip [r1 @SYM:s_error@] [ipk3] [curmode] $polls]
+  nmt 0x01
+  sleep 200
+}
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x01
+sleep 300
+echo "SOAK END"
+shutdown

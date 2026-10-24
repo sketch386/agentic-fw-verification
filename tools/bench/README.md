@@ -32,6 +32,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_twonode | secs | target side of a two-controller burst test: termination on (RAM), counters cleared, printed after each burst (use -Elf of the shipped build) |
 | host_flashstall | secs | same without the termination write (a store would persist it); for the flash-stall host image |
 | host_race | trials per gap | target side of the HW-012 race test (D-FW-2026-10-10-09/-11): board 1 runs the `CAN_RACE_HOST` image (`-DCAN_RACE_MODE_FIRST=1` sends the mode request before the store); reads store/mode counters per trial, prints CSV rows with a verdict on the 3-tick peak (`t_ipk3`), aborts on 3 A (3 ticks) / 19.8 V / 25.4 V / dead board. Start it first, then power board 1 (first trial 60 s later). Needs the hook build (`mkhook.sh` patches the counters in) |
+| host_wdtphase, host_wdtphase_long | trials | energized watchdog phase at closed-loop entry (D-FW-2026-10-21-05, -10-24-02, -10-24-04): first window after a mode request with no host traffic, should be 998..1004 ms; `_long` adds polls per trial (poll period about 1 ms measured, not 5 ms). Board DISABLED or IDLE and running, 22 V, no reset (hook build) |
 | host_entry | max entries | repeated IDLE to velocity-0 entries from an SWD-injected host with the 10 kHz capture ring armed; dumps 128 ticks for 2 normal and up to 2 entries over 1.2 A (hook build) |
 | host_noise | repeats | alternates 5 s IDLE and 5 s energized (velocity 0) and prints the raw peak phase current of each window (hook build) |
 
