@@ -36,6 +36,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-04 repeat of the energized watchdog phase, 33 after a flash reset + 17 without | Pass: 50 of 50 in 998 to 1001 ms, the 1008 ms outlier did not recur (cause of it not determined) | D-FW-2026-10-24-04 |
 | T-2026-10-24-05 SDO smoke from a real host (board 1 to board 2, 6 parameters x 10) | Pass: 60/60 replies; 0x100 vs DMM +0.105% (Owner accepted 2026-10-24) | D-FW-2026-10-24-05 |
 | T-2026-10-24-06 RX-fault reason 13 with an Extended-ID and a Remote frame from board 1 | Pass: reason 13, count 2, mode unchanged; RXGFC filter fields 0 (register 0x00010000); error flag 0x400 stays latched after the 0x230 reset (observation); after a power cycle the mode-state-machine error reads 0x2000 with a healthy encoder (observation, one sample) | D-FW-2026-10-24-06 |
+| T-2026-10-24-07 cold-start error word, 5 power cycles of board 2 | Pass with finding: 0x2000 (encoder fault) latched at every cold start with a healthy encoder, cause not determined, no change made | D-FW-2026-10-24-07 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
