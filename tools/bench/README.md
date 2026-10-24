@@ -36,6 +36,9 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_entry | max entries | repeated IDLE to velocity-0 entries from an SWD-injected host with the 10 kHz capture ring armed; dumps 128 ticks for 2 normal and up to 2 entries over 1.2 A (hook build) |
 | host_noise | repeats | alternates 5 s IDLE and 5 s energized (velocity 0) and prints the raw peak phase current of each window (hook build) |
 
+## Host images for the FIRST controller (CMake options, motor disconnected, flash only to board 1)
+`-DCAN_BURST_HOST=ON` (PDO_4 bursts, D-FW-2026-10-10-07), `-DCAN_RACE_HOST=ON` (flash-store/mode race, -10-10-09), `-DCAN_SDO_HOST=ON` (D-FW-2026-10-24-05/-06): sends SDO reads of 0x100, 0x240, 0x244, 0x248, 0x01C, 0x208 one at a time and records the replies in `g_sdo_tbl` (count, last value, latency), one outstanding request, no writes, no FUNC_FLASH. `CAN_SDO_POLL=0` sends nothing by itself: write `g_sdo_cmd` over SWD (1 = one Extended-ID data frame 0x18F00000|target, 2 = one Remote frame with the SDO request ID, 3 = one SDO read of list entry `g_sdo_cmd_arg`). `-DCAN_BURST_TERMINATE=1` switches the host's own termination on (RAM only); the target's goes on by writing 1 to `s_can_term_param` over SWD (not stored). One ST-LINK: halt the host after flashing so it stays silent while the probe is on the target; its `CAN_BURST_START_MS` counts from boot, so a power cycle starts it. Board 1 goes back to the plain image afterwards (config page stays blank).
+
 ## Hooks (`hookpatch.py`)
 `t_tx_*` frame injection; `t_enc_pause_req` (ms) skips encoder polls; `t_gap_*` sample-gap histogram; `t_ipk` peak phase
 current (write 0 to reset); `t_cap*` capture ring (16 floats per tick: ia ib ic iq id vq vd coasting theta_e vel iq_target
