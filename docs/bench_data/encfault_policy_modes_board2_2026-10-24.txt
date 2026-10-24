@@ -1,0 +1,15 @@
+# policy forced for 2 polls (hook), 3 repeats; cases A=DISABLED, B=IDLE, C=energized velocity 0
+
+SOAK START vbus=22.003 mode=0x00 repeats=3
+SOAK F,0,A,mode=0x00,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=0->1
+SOAK F,0,B,mode=0x01,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=1->2
+SOAK F,0,C,run_mode=0x12,mode_after_force=0x12,err_forced=0x2000,latched=1,err_idle_3s=0x2000,latched=1,auto_clears=2->2,err_reentry=0x0,ipk3=0.32
+SOAK F,1,A,mode=0x00,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=2->3
+SOAK F,1,B,mode=0x01,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=3->4
+SOAK F,1,C,run_mode=0x12,mode_after_force=0x12,err_forced=0x2000,latched=1,err_idle_3s=0x2000,latched=1,auto_clears=4->4,err_reentry=0x0,ipk3=0.35
+SOAK F,2,A,mode=0x00,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=4->5
+SOAK F,2,B,mode=0x01,err_forced=0x2000,latched=0,err_600ms=0x0,latched=0,auto_clears=5->6
+SOAK F,2,C,run_mode=0x12,mode_after_force=0x12,err_forced=0x2000,latched=1,err_idle_3s=0x2000,latched=1,auto_clears=6->6,err_reentry=0x0,ipk3=0.38
+SOAK END
+
+

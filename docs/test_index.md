@@ -38,6 +38,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-06 RX-fault reason 13 with an Extended-ID and a Remote frame from board 1 | Pass: reason 13, count 2, mode unchanged; RXGFC filter fields 0 (register 0x00010000); error flag 0x400 stays latched after the 0x230 reset (observation); after a power cycle the mode-state-machine error reads 0x2000 with a healthy encoder (observation, one sample) | D-FW-2026-10-24-06 |
 | T-2026-10-24-07 cold-start error word, 5 power cycles of board 2 | Pass with finding: 0x2000 (encoder fault) latched at every cold start with a healthy encoder, cause not determined, no change made | D-FW-2026-10-24-07 |
 | T-2026-10-24-08 fix: healthy encoder clears 0x2000 (5 cold power cycles, SWD-set bit, energized trip evidence x3) | Pass, merged into master 446cfc8; fault raised while energized or in IDLE only unit-tested | D-FW-2026-10-24-08 |
+| T-2026-10-24-09 encoder-fault policy in DISABLED, IDLE and energized (forced policy input, 3 repeats) | Pass: set+cleared 6/6 (DISABLED, IDLE), latched and kept 3/3 (energized); a real dropout not produced | D-FW-2026-10-24-09 |
+| T-2026-10-24-10 RX-fault reason 14 forced (HAL state override) with board 1 polling | Pass with finding: reason 14 recorded; the Rx FIFO then stays full and reception is dead until a reset | D-FW-2026-10-24-10 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
@@ -47,5 +49,5 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 - CAN bus-off recovery (D-FW-2026-10-09-29 recovery never exercised).
 - Watchdog trip in torque and current modes; DAMPING release window per mode.
 - HW-012 in current and damping modes and under FUNC_FLASH load.
-- RX-fault reason 14 on hardware (effectively unreachable, library `reviews/code_review_T-2026-10-24-03.md`); reason 13 done (D-FW-2026-10-24-06).
+- RX-fault reason 14 with a real HAL error (forced by a state override: D-FW-2026-10-24-10); reason 13 done (D-FW-2026-10-24-06).
 - HW-001 (KGR-20260830-01), HW-005 gate nodes, OV regen cut under real regen, board 1 HW-002 and HW-003, any loaded run, thermal.

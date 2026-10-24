@@ -1,0 +1,25 @@
+# reason 14: hfdcan1.State forced to READY by SWD, board 1 polling; board 2 states (R14 rows)
+R14,baseline,0,state=2,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=0
+R14,term_on,416,state=2,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,forced_ready,418,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,583,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,750,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,917,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,9727,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,19609,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,29331,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,39084,state=1,reason=0,count=0,frame=0x0,rx_frames=60,callbacks=60,fifo_lost=0,rxf0_fill=0,error_param=0x0,mode=0x00,term=1
+R14,run,48947,state=1,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=1
+R14,restored_by_timeout,54672,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=1
+R14,run,58584,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=1
+R14,run,68329,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=1
+R14,final,69326,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=1
+R14,term_off,69746,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=0
+# control read after restore (board 1) and board 2 after it
+IDENT_OK board 1 host image
+B1,before,rounds_done=10,tbl2_tx=10,tbl2_rx=0,tbl2_timeouts=10,tbl2_last_value=0x00000000,unexpected=0,unexpected_last_id=0x0,tx_fail=0,cmd=0
+B1,after_control_read,rounds_done=10,tbl2_tx=11,tbl2_rx=0,tbl2_timeouts=11,tbl2_last_value=0x00000000,unexpected=0,unexpected_last_id=0x0,tx_fail=0,cmd=0
+R14,now,0,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=0
+R14,now2,309,state=2,reason=14,count=3,frame=0x0,rx_frames=60,callbacks=63,fifo_lost=0,rxf0_fill=3,error_param=0x400,mode=0x00,term=0
+# FDCAN registers on board 2 after the control read, before the reset
+FDCAN,IR=0x00000206,IE=0x00000001,RXF0S=0x03000003 (fill=3 F0F=1 RF0L=1),PSR=0x0000070f,ECR=0x00000000
