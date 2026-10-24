@@ -41,8 +41,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-09 encoder-fault policy in DISABLED, IDLE and energized (forced policy input, 3 repeats) | Pass: set+cleared 6/6 (DISABLED, IDLE), latched and kept 3/3 (energized); a real dropout not produced | D-FW-2026-10-24-09 |
 | T-2026-10-24-10 RX-fault reason 14 forced (HAL state override) with board 1 polling | Pass with finding: reason 14 recorded; the Rx FIFO then stays full and reception is dead until a reset | D-FW-2026-10-24-10 |
 | T-2026-10-24-11 CAN bus-off recovery with a direct CANH-CANL short (board 2, board 1 polling after) | Pass: bus-off reached, firmware cleared INIT and flagged TX fault, link back without reset (60/60 replies); energized case and long short Not tested | D-FW-2026-10-24-11 |
-| T-2026-10-24-12 Rx FIFO fix: forced read failure, Rx interrupt off, 10000-frame burst regression | Pass on branch `fix-rx-fifo-wedge` (not merged): no wedge, link continues, 60/60 replies, 0 gaps; energized case and ISR timing Not tested | D-FW-2026-10-24-12 |
-| T-2026-10-24-13 Rx FIFO fix energized (velocity 0) with bursts, forced read failure and interrupt off; control-interrupt timing | Pass on branch `fix-rx-fifo-wedge` (not merged): mode kept, interrupt 33.6/43.5 us unchanged; tick start jitter and real CAN heartbeats during a flush Not tested | D-FW-2026-10-24-13 |
+| T-2026-10-24-12 Rx FIFO fix: forced read failure, Rx interrupt off, 10000-frame burst regression | Pass, merged into master a6a7ebf: no wedge, link continues, 60/60 replies, 0 gaps; energized case and ISR timing Not tested | D-FW-2026-10-24-12 |
+| T-2026-10-24-13 Rx FIFO fix energized (velocity 0) with bursts, forced read failure and interrupt off; control-interrupt timing | Pass, merged into master a6a7ebf: mode kept, interrupt 33.6/43.5 us unchanged; tick start jitter and real CAN heartbeats during a flush Not tested | D-FW-2026-10-24-13 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
