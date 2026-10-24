@@ -1591,6 +1591,7 @@ void FocController_tick(void) {
     if (!encoder_ready) {
       if (++s_encoder_stale_ticks >= FOC_ENCODER_TRIP_TICKS) {
         s_encoder_stale_ticks = 0U;
+        MotorHAL_latchEncoderFaultTrip();   /* trip evidence: not auto-cleared while idle (D-FW-2026-10-24-08) */
         tripToIdle(ERROR_ENCODER_FAULT);
         return;
       }

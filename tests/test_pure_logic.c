@@ -25,6 +25,7 @@
 #include "../Core/Inc/host_units.h"   /* the real header, not a mirror (D-FW-2026-10-10-05) */
 #include "../Core/Inc/config_ext.h"   /* the real header (D-FW-2026-10-10-06) */
 #include "../Core/Inc/can_rx_stats.h" /* the real header (D-FW-2026-10-10-07) */
+#include "../Core/Inc/encoder_fault_policy.h" /* the real header (D-FW-2026-10-24-08) */
 
 static int g_failures = 0;
 
@@ -1468,7 +1469,61 @@ static void test_can_rx_stats(void) {
   CHECK(st.rx_frames == 0U && st.drain_cap_hits == 0U && st.seq_have_last == 0U && st.fifo_lost_events == 0U, "rx stats: reset clears everything");
 }
 
+
+/* Encoder-fault policy (D-FW-2026-10-24-08): the passive bit raised at a cold start (DISABLED) clears after
+ * ENC_FAULT_CLEAR_POLLS clean polls; one raised while energized, or by the trip, stays until the error word is cleared. */
+static void test_encoder_fault_policy(void) {
+  EncFaultPolicy p; EncFaultPolicy_reset(&p);
+  uint8_t bit = 0U; EncFaultAction a;
+  /* cold start: fault in DISABLED sets the bit, then the encoder is healthy */
+  a = EncFaultPolicy_onPoll(&p, 1U, bit, 1U);
+  CHECK(a == ENC_FAULT_SET, "enc fault: a fault with the bit clear asks for the set");
+  bit = 1U;
+  a = EncFaultPolicy_onPoll(&p, 1U, bit, 1U);
+  CHECK(a == ENC_FAULT_NONE, "enc fault: a persisting fault with the bit set does nothing");
+  { uint32_t early = 0U;
+    for (uint32_t i = 0U; i < ENC_FAULT_CLEAR_POLLS - 1U; i++) {
+      if (EncFaultPolicy_onPoll(&p, 0U, bit, 1U) != ENC_FAULT_NONE) { early++; }
+    }
+    CHECK(early == 0U, "enc fault: no clear before the clean-poll count is reached"); }
+  a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U);
+  CHECK(a == ENC_FAULT_CLEAR && p.auto_clears == 1U, "enc fault: cleared after ENC_FAULT_CLEAR_POLLS clean polls in DISABLED/IDLE");
+  bit = 0U;
+  a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U);
+  CHECK(a == ENC_FAULT_NONE, "enc fault: nothing to do once the bit is clear");
+  /* a flicker restarts the count */
+  EncFaultPolicy_reset(&p); bit = 1U;
+  a = EncFaultPolicy_onPoll(&p, 1U, 0U, 1U); (void)a;
+  for (uint32_t i = 0U; i < 60U; i++) { (void)EncFaultPolicy_onPoll(&p, 0U, bit, 1U); }
+  (void)EncFaultPolicy_onPoll(&p, 1U, bit, 1U);
+  for (uint32_t i = 0U; i < ENC_FAULT_CLEAR_POLLS - 1U; i++) { a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U); }
+  CHECK(a == ENC_FAULT_NONE, "enc fault: a fault in between restarts the clean-poll count");
+  a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U);
+  CHECK(a == ENC_FAULT_CLEAR, "enc fault: clears after a full clean run");
+  /* raised while energized (safe_mode 0): stays, even in IDLE, until the error word is cleared */
+  EncFaultPolicy_reset(&p); bit = 0U;
+  a = EncFaultPolicy_onPoll(&p, 1U, bit, 0U);
+  CHECK(a == ENC_FAULT_SET && p.latched == 1U, "enc fault: a fault outside DISABLED/IDLE is set and latched");
+  bit = 1U;
+  for (uint32_t i = 0U; i < 3U * ENC_FAULT_CLEAR_POLLS; i++) { a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U); }
+  CHECK(a == ENC_FAULT_NONE && p.auto_clears == 0U, "enc fault: a latched bit is not auto-cleared in IDLE");
+  bit = 0U;   /* a new closed-loop session cleared the word */
+  (void)EncFaultPolicy_onPoll(&p, 0U, bit, 1U);
+  CHECK(p.latched == 0U, "enc fault: a clean error word resets the latched mark");
+  /* the trip */
+  EncFaultPolicy_reset(&p); bit = 0U;
+  EncFaultPolicy_latchTrip(&p); bit = 1U;
+  for (uint32_t i = 0U; i < 3U * ENC_FAULT_CLEAR_POLLS; i++) { a = EncFaultPolicy_onPoll(&p, 0U, bit, 1U); }
+  CHECK(a == ENC_FAULT_NONE && p.auto_clears == 0U, "enc fault: the trip bit stays after the encoder recovers");
+  /* a passive set that was cleared would also not be cleared in a closed-loop mode */
+  EncFaultPolicy_reset(&p); bit = 1U;
+  (void)EncFaultPolicy_onPoll(&p, 1U, bit, 1U);
+  for (uint32_t i = 0U; i < 2U * ENC_FAULT_CLEAR_POLLS; i++) { a = EncFaultPolicy_onPoll(&p, 0U, bit, 0U); }
+  CHECK(a == ENC_FAULT_NONE, "enc fault: no clear while energized");
+}
+
 int main(void) {
+  test_encoder_fault_policy();
   test_watchdog_clamp();
   test_current_limit_bound();
   test_readiness_gate();

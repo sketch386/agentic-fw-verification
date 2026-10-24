@@ -1,0 +1,80 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# Encoder-fault evidence after a trip (D-FW-2026-10-24-08): Arg = repeats. Each repeat: NMT IDLE, clear the error word, NMT MODE_VELOCITY (0x12, target 0, shaft free,
+# energized), then t_enc_pause_req = 30 ms (encoder polls skipped, the stale sample trips the controller to IDLE with ERROR_ENCODER_FAULT 0x2000). After the pause
+# the encoder is healthy again; the error word must STAY 0x2000 in IDLE for 3 s (the trip is evidence: the idle auto-clear must not remove it), and a new
+# closed-loop entry must clear it. Aborts: 3-tick phase current over 3 A, bus outside 21.5..25.0 V, abort.flag.
+# Row: SOAK E,<n>,<trip ms or NONE>,<mode after>,<err after trip>,<err after 3 s>,<auto_clears before>,<auto_clears after>,<err after re-entry>
+proc polstate {} { return [list [r1 @SYM:s_error@] [r1 [expr {@SYM:s_enc_fault_policy@ + 4}]] [r1 [expr {@SYM:s_enc_fault_policy@ + 8}]]] }
+sleep 500
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x repeats=@SECS@" $v0 [curmode]]
+if {$v0 < 21.5 || $v0 > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+set abort ""
+for {set n 0} {$n < @SECS@ && $abort == ""} {incr n} {
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  set ac0 [lindex [polstate] 2]
+  nmt 0x12
+  sleep 300
+  set m_run [curmode]
+  mww @SYM:t_enc_pause_req@ 30
+  set t0 [clock milliseconds]
+  set trip NONE
+  while {([clock milliseconds] - $t0) < 1000} {
+    if {[curmode] == 0x01} { set trip [expr {[clock milliseconds] - $t0}]; break }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+  }
+  set e1 [r1 @SYM:s_error@]
+  sleep 3000
+  set ps [polstate]
+  set e2 [lindex $ps 0]
+  nmt 0x12
+  sleep 300
+  set e3 [r1 @SYM:s_error@]
+  echo [format "SOAK E,%d,run_mode=0x%02x,trip_ms=%s,mode_after=0x%02x,err_trip=0x%x,err_3s=0x%x,latched=%d,auto_clears=%d->%d,err_reentry=0x%x,ipk3=%.2f" $n $m_run $trip [curmode] $e1 $e2 [lindex $ps 1] $ac0 [lindex $ps 2] $e3 [ipk3]]
+  nmt 0x01
+  sleep 300
+}
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x01
+sleep 300
+echo "SOAK END"
+shutdown

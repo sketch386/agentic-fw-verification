@@ -338,6 +338,8 @@ uint8_t ModeStateMachine_failCalibrationWithReasonIfCurrent(uint32_t expected_ge
 /* --- Error flags --- */
 uint32_t ModeStateMachine_getError(void);
 void ModeStateMachine_setErrorBits(uint32_t bits);
+/* Clears only the given bits (D-FW-2026-10-24-08: used by the encoder-fault policy, encoder_fault_policy.h). */
+void ModeStateMachine_clearErrorBits(uint32_t bits);
 
 /* *** NOTE (2026-09-12, independent verification finding SW-008, see docs/decisions.md) ***:
  * clears the ENTIRE error word -- there is currently no per-bit clear, and no ordinary mode

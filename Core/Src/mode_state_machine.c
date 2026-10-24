@@ -173,6 +173,13 @@ void ModeStateMachine_setErrorBits(uint32_t bits) {
   __set_PRIMASK(primask);
 }
 
+void ModeStateMachine_clearErrorBits(uint32_t bits) {
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  s_error &= ~bits;
+  __set_PRIMASK(primask);
+}
+
 void ModeStateMachine_clearError(void) {
   s_error = ERROR_NO_ERROR;
 }
