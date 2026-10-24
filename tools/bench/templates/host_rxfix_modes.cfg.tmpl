@@ -1,0 +1,168 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc isr_reset {} {
+  mww @SYM:t_isr_max_cyc@ 0; mww @SYM:t_isr_n@ 0; mww @SYM:t_isr_sum_cyc_lo@ 0; mww @SYM:t_isr_sum_cyc_hi@ 0
+  mww @SYM:t_tk_min@ 0xFFFFFFFF
+  mww @SYM:t_tk_max@ 0; mww @SYM:t_tk_n@ 0; mww @SYM:t_tk_sum_lo@ 0; mww @SYM:t_tk_sum_hi@ 0
+  mww @SYM:t_tk_gt2@ 0; mww @SYM:t_tk_gt5@ 0; mww @SYM:t_tk_gt10@ 0; mww @SYM:t_tk_gt20@ 0; mww @SYM:t_tk_gt50@ 0
+}
+proc isr_str {} {
+  set n [r1 @SYM:t_isr_n@]
+  set sum [expr {([r1 @SYM:t_isr_sum_cyc_hi@] << 32) | [r1 @SYM:t_isr_sum_cyc_lo@]}]
+  if {$n == 0} { return "isr n=0" }
+  return [format "isr_calls=%d isr_avg_us=%.2f isr_max_us=%.2f" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_isr_max_cyc@] / 170.0}]]
+}
+proc tk_str {} {
+  set n [r1 @SYM:t_tk_n@]
+  set sum [expr {([r1 @SYM:t_tk_sum_hi@] << 32) | [r1 @SYM:t_tk_sum_lo@]}]
+  if {$n == 0} { return "tick n=0" }
+  return [format "ticks=%d iv_avg_us=%.3f iv_min_us=%.2f iv_max_us=%.2f gt2=%d gt5=%d gt10=%d gt20=%d gt50=%d" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_tk_min@] / 170.0}] [expr {[r1 @SYM:t_tk_max@] / 170.0}] [r1 @SYM:t_tk_gt2@] [r1 @SYM:t_tk_gt5@] [r1 @SYM:t_tk_gt10@] [r1 @SYM:t_tk_gt20@] [r1 @SYM:t_tk_gt50@]]
+}
+proc hb {} { send 0x701 1 0 0 }
+proc rxf {} { return [r1 @SYM:s_rx_stats@] }
+proc snap {tag} {
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK J,%s,%s,%s,mode=0x%02x,s_error=0x%x,error_param=0x%x,rxf_reason=%d,rxf_count=%d,rx_frames=%d,callbacks=%d,fifo_lost=%d,fill=%d,ipk3=%.2f" $tag [tk_str] [isr_str] [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@] [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+20}]] [expr {[r1 0x40006490] & 0xF}] [ipk3]]
+}
+proc pc {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pc 68] }
+proc pos {} { return [pc 72] }
+proc bursts {} { return [r1 [expr {@SYM:s_rx_stats@ + 32}]] }
+# Rx FIFO fix in motion and in the other closed-loop modes (D-FW-2026-10-24-16). Board 2 energized, shaft free, 22 V, commands injected over SWD (PDO_2/PDO_3, they also keep the
+# watchdog quiet). Board 1 runs the unlimited burst host (2000 frames per burst at about 9000 frames/s, one burst every 3 s). Per mode three consecutive bursts: normal, Rx read forced
+# to fail for 1.2 s, Rx interrupt off for 1.2 s; each window is reset at the burst start and read 2 s later. Modes: position (0.1 output-shaft rad steps = 1.5 rotor rad), velocity
+# (host 1.3333 rad/s = 20 rotor rad/s), torque and current (host torque 0.2 = 0.0133 rotor Nm; torque mode holds the velocity limit with no load). Between modes NMT IDLE and wait
+# for the rotor to stop. Aborts: 3 A on 3 ticks, bus below 20.5 V or above 25.0 V, abort.flag. Arg = max seconds to wait for the first burst.
+proc cmd {mode tgt} {
+  if {$mode == 0x13} { send 0x301 8 [f2bits $tgt] 0 }
+  if {$mode == 0x12} { send 0x301 8 0 [f2bits $tgt] }
+  if {$mode == 0x11 || $mode == 0x10} { send 0x401 8 0 [f2bits $tgt] }
+}
+proc window {tag mode tgt action} {
+  global abort STATE
+  # starts at a burst start (caller waits), 2 s long; fault applied for the first 1.2 s
+  isr_reset
+  mww @SYM:t_ipk3@ 0
+  if {$action == 1} { mwb $STATE 1 }
+  if {$action == 2} { mww 0x40006454 0 }
+  set t0 [clock milliseconds]
+  set vmin 1e9; set vmax -1e9; set vsum 0.0; set n 0; set restored 0
+  while {([clock milliseconds] - $t0) < 2000} {
+    cmd $mode $tgt
+    set v [vel]
+    if {$v < $vmin} { set vmin $v }
+    if {$v > $vmax} { set vmax $v }
+    set vsum [expr {$vsum + $v}]; incr n
+    if {!$restored && ([clock milliseconds] - $t0) > 1200} {
+      if {$action == 1} { mwb $STATE 2 }
+      if {$action == 2} { mww 0x40006454 1 }
+      set restored 1
+    }
+    set vb [vbus]
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    if {$vb < 20.5 || $vb > 25.0} { set abort "bus $vb V"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+    if {[curmode] != $mode} { break }
+  }
+  if {!$restored} { mwb $STATE 2; mww 0x40006454 1 }
+  if {$n == 0} { set n 1 }
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK M,%s,mode=0x%02x,vel_mean=%.2f,vel_min=%.2f,vel_max=%.2f,pos=%.3f,tgt=%.3f,%s,%s,s_error=0x%x,error_param=0x%x,rxf_reason=%d,rxf_count=%d,rx_frames=%d,fifo_lost=%d,seq_gaps=%d,ipk3=%.2f,vbus=%.2f" $tag [curmode] [expr {$vsum / $n}] $vmin $vmax [pos] $tgt [tk_str] [isr_str] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@] [r1 $b] [r1 [expr {$b+20}]] [r1 [expr {$b+28}]] [ipk3] [vbus]]
+}
+proc waitburst {k} {
+  global abort mode tgt
+  while {[bursts] < $k && $abort == ""} { cmd $mode $tgt; after 5; if {[file exists abort.flag]} { set abort "abort.flag" } }
+}
+proc settle {} {
+  global abort
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < 12000 && $abort == ""} {
+    if {abs([vel]) < 1.0} { break }
+    after 100
+    if {[file exists abort.flag]} { set abort "abort.flag" }
+  }
+}
+set abort ""
+mww @SYM:t_tk_nom@ 16000
+set STATE [expr {@SYM:hfdcan1@ + 92}]
+sleep 500
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x" $v0 [curmode]]
+if {$v0 < 21.5 || $v0 > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+mww @SYM:s_can_term_param@ 1
+nmt 0x01
+sleep 300
+set t0 [clock milliseconds]
+while {[bursts] < 1 && ([clock milliseconds] - $t0) < @SECS@000} { after 20; if {[file exists abort.flag]} { set abort "abort.flag"; break } }
+if {[bursts] < 1 || $abort != ""} { echo "SOAK ABORT no burst ($abort)"; mww @SYM:s_can_term_param@ 0; shutdown }
+set k [bursts]
+if {[catch {
+foreach {mode name} {0x13 position 0x12 velocity 0x11 torque 0x10 current} {
+  if {$abort != ""} { break }
+  set mode [expr {$mode}]
+  nmt 0x01
+  sleep 200
+  mww @SYM:s_error@ 0
+  set p0 [expr {[pos] / 15.0}]
+  if {$mode == 0x13} { set tgt $p0 } elseif {$mode == 0x12} { set tgt 1.33333 } else { set tgt 0.2 }
+  nmt $mode
+  echo [format "SOAK ENTER %s mode=0x%02x p0_host=%.3f" $name [curmode] $p0]
+  # settle: wait for the next burst to start while commanding
+  incr k
+  waitburst $k
+  foreach {wname action} {normal 0 read_fail 1 irq_off 2} {
+    if {$abort != ""} { break }
+    if {$mode == 0x13} { set tgt [expr {$p0 + (($action == 1) ? -0.1 : 0.1)}] }
+    window "${name}_$wname" $mode $tgt $action
+    incr k
+    waitburst $k
+  }
+  nmt 0x01
+  sleep 300
+  settle
+}
+} err]} { echo "SOAK ERROR $err"; nmt 0x01 }
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x01
+sleep 300
+mwb $STATE 2
+mww 0x40006454 1
+echo [format "SOAK END_IDLE mode=0x%02x s_error=0x%x error_param=0x%x" [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@]]
+mww @SYM:s_can_term_param@ 0
+sleep 300
+echo "SOAK END"
+shutdown

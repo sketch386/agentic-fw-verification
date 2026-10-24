@@ -1,0 +1,150 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc isr_reset {} {
+  mww @SYM:t_isr_max_cyc@ 0; mww @SYM:t_isr_n@ 0; mww @SYM:t_isr_sum_cyc_lo@ 0; mww @SYM:t_isr_sum_cyc_hi@ 0
+  mww @SYM:t_tk_min@ 0xFFFFFFFF
+  mww @SYM:t_tk_max@ 0; mww @SYM:t_tk_n@ 0; mww @SYM:t_tk_sum_lo@ 0; mww @SYM:t_tk_sum_hi@ 0
+  mww @SYM:t_tk_gt2@ 0; mww @SYM:t_tk_gt5@ 0; mww @SYM:t_tk_gt10@ 0; mww @SYM:t_tk_gt20@ 0; mww @SYM:t_tk_gt50@ 0
+}
+proc isr_str {} {
+  set n [r1 @SYM:t_isr_n@]
+  set sum [expr {([r1 @SYM:t_isr_sum_cyc_hi@] << 32) | [r1 @SYM:t_isr_sum_cyc_lo@]}]
+  if {$n == 0} { return "isr n=0" }
+  return [format "isr_calls=%d isr_avg_us=%.2f isr_max_us=%.2f" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_isr_max_cyc@] / 170.0}]]
+}
+proc tk_str {} {
+  set n [r1 @SYM:t_tk_n@]
+  set sum [expr {([r1 @SYM:t_tk_sum_hi@] << 32) | [r1 @SYM:t_tk_sum_lo@]}]
+  if {$n == 0} { return "tick n=0" }
+  return [format "ticks=%d iv_avg_us=%.3f iv_min_us=%.2f iv_max_us=%.2f gt2=%d gt5=%d gt10=%d gt20=%d gt50=%d" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_tk_min@] / 170.0}] [expr {[r1 @SYM:t_tk_max@] / 170.0}] [r1 @SYM:t_tk_gt2@] [r1 @SYM:t_tk_gt5@] [r1 @SYM:t_tk_gt10@] [r1 @SYM:t_tk_gt20@] [r1 @SYM:t_tk_gt50@]]
+}
+proc hb {} { send 0x701 1 0 0 }
+proc rxf {} { return [r1 @SYM:s_rx_stats@] }
+proc snap {tag} {
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK J,%s,%s,%s,mode=0x%02x,s_error=0x%x,error_param=0x%x,rxf_reason=%d,rxf_count=%d,rx_frames=%d,callbacks=%d,fifo_lost=%d,fill=%d,ipk3=%.2f" $tag [tk_str] [isr_str] [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@] [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+20}]] [expr {[r1 0x40006490] & 0xF}] [ipk3]]
+}
+proc hold {ms} {
+  global abort
+  set t1 [expr {[clock milliseconds] + $ms}]
+  set lasthb 0
+  while {[clock milliseconds] < $t1} {
+    if {([clock milliseconds] - $lasthb) > 200} { hb; set lasthb [clock milliseconds] }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; return }
+    if {[file exists abort.flag]} { set abort "abort.flag"; return }
+  }
+}
+# Real CAN heartbeats across an Rx flush (D-FW-2026-10-24-15): board 2 energized at velocity 0 and kept alive ONLY by the real heartbeats that board 1 sends every 100 ms over
+# CAN (no heartbeat is injected over SWD). The 1 s host-traffic watchdog is reset by a heartbeat that reaches the dispatcher. Phases: P1 3 s normal; P2 Rx read forced to fail for
+# 0.5 s (heartbeats flushed, gap below 1 s); P3 Rx interrupt off for 3 s (the main-loop watch delivers the heartbeats); P4 Rx read forced to fail for 1.6 s (gap over 1 s: the
+# watchdog is expected to drop the controller to DAMPING 0x02 with error 0x40); P5 host re-entry (NMT IDLE then MODE_VELOCITY) and 3 s normal. Rows: mode, time the mode left
+# 0x12, errors. Arg = max seconds to wait for the heartbeats. Aborts: 3 A on 3 ticks, bus outside 21.5..25.0 V, abort.flag.
+proc watch {ms} {
+  global abort left
+  set left NONE
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < $ms} {
+    if {$left == "NONE" && [curmode] != 0x12} { set left [expr {[clock milliseconds] - $t0}] }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; return }
+    if {[file exists abort.flag]} { set abort "abort.flag"; return }
+  }
+}
+proc phase {tag} {
+  global left
+  echo [format "SOAK H,%s,mode_left_0x12_after_ms=%s,mode=0x%02x,s_error=0x%x,error_param=0x%x,rxf_reason=%d,rxf_count=%d,rx_frames=%d,callbacks=%d,fifo_lost=%d,fill=%d,ipk3=%.2f" $tag $left [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@] [r1 @SYM:s_rx_stats@] [r1 [expr {@SYM:s_rx_stats@+4}]] [r1 [expr {@SYM:s_rx_stats@+20}]] [expr {[r1 0x40006490] & 0xF}] [ipk3]]
+}
+set abort ""
+set left NONE
+set STATE [expr {@SYM:hfdcan1@ + 92}]
+sleep 500
+set v0 [vbus]
+echo [format "SOAK START vbus=%.3f mode=0x%02x" $v0 [curmode]]
+if {$v0 < 21.5 || $v0 > 22.5} { echo "SOAK ABORT bus not 22 V"; shutdown }
+mww @SYM:s_can_term_param@ 1
+nmt 0x01
+sleep 300
+set t0 [clock milliseconds]
+set rx0 [r1 @SYM:s_rx_stats@]
+while {[r1 @SYM:s_rx_stats@] == $rx0 && ([clock milliseconds] - $t0) < @SECS@000} { after 20; if {[file exists abort.flag]} { set abort "abort.flag"; break } }
+if {[r1 @SYM:s_rx_stats@] == $rx0 || $abort != ""} { echo "SOAK ABORT no heartbeats ($abort)"; mww @SYM:s_can_term_param@ 0; shutdown }
+mww @SYM:s_error@ 0
+mww @SYM:t_ipk3@ 0
+nmt 0x12
+sleep 200
+echo [format "SOAK ENERGIZED mode=0x%02x" [curmode]]
+watch 3000
+phase "P1_normal"
+if {$abort == ""} {
+  mwb $STATE 1
+  watch 500
+  mwb $STATE 2
+  watch 2500
+  phase "P2_read_fail_0.5s"
+}
+if {$abort == ""} {
+  mww 0x40006454 0
+  watch 3000
+  mww 0x40006454 1
+  phase "P3_irq_off_3s"
+}
+if {$abort == ""} {
+  mwb $STATE 1
+  watch 1600
+  mwb $STATE 2
+  phase "P4_read_fail_1.6s"
+  watch 1500
+  phase "P4b_after_restore_1.5s_later"
+}
+if {$abort == ""} {
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0
+  nmt 0x12
+  sleep 200
+  watch 3000
+  phase "P5_reentry_normal"
+}
+if {$abort != ""} { echo "SOAK ABORT $abort" }
+nmt 0x01
+sleep 300
+mwb $STATE 2
+mww 0x40006454 1
+phase "end_idle"
+mww @SYM:s_can_term_param@ 0
+sleep 300
+echo "SOAK END"
+shutdown

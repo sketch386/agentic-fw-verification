@@ -104,9 +104,11 @@ option(CAN_SDO_HOST "With CAN_BURST_HOST: send SDO read requests and record the 
 set(CAN_SDO_POLL 1 CACHE STRING "1 = poll the SDO list automatically, 0 = only on command")
 set(CAN_SDO_ROUNDS 10 CACHE STRING "SDO list rounds to run (0 = unlimited)")
 set(CAN_SDO_GAP_MS 100 CACHE STRING "Time between SDO requests")
+set(CAN_SDO_HB_MS 0 CACHE STRING "SDO host: also send a FUNC_HEARTBEAT to the target every this many ms (0 = off)")
 if(CAN_BURST_HOST AND CAN_SDO_HOST)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CAN_SDO_HOST
-        CAN_SDO_POLL=${CAN_SDO_POLL}U CAN_SDO_ROUNDS=${CAN_SDO_ROUNDS}U CAN_SDO_GAP_MS=${CAN_SDO_GAP_MS}U)
+        CAN_SDO_POLL=${CAN_SDO_POLL}U CAN_SDO_ROUNDS=${CAN_SDO_ROUNDS}U CAN_SDO_GAP_MS=${CAN_SDO_GAP_MS}U
+        CAN_SDO_HB_MS=${CAN_SDO_HB_MS}U)
 endif()
 if(CAN_BURST_LOOPBACK)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CAN_BURST_LOOPBACK)

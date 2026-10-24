@@ -224,3 +224,24 @@ if len(sys.argv) >= 5:
     assert s.count(a) == 1, 'callback decl'
     s = s.replace(a, 'volatile uint32_t t_isr_max_cyc = 0, t_isr_n = 0, t_isr_sum_cyc_lo = 0, t_isr_sum_cyc_hi = 0;' + nl + a, 1)
     open(p, 'w', newline='').write(s)
+
+# --- control tick START interval (D-FW-2026-10-24-14, mode_state_machine.c = 3rd file): DWT cycles between consecutive entries of the TIM1 update callback.
+# t_tk_min/t_tk_max (cycles), t_tk_n, t_tk_sum_lo/hi; deviation bins from the nominal t_tk_nom (set by the script, default 17000 = 100 us at 170 MHz):
+# t_tk_gt2/gt5/gt10/gt20/gt50 count intervals more than 2/5/10/20/50 us away from nominal. Reset: min = 0xFFFFFFFF, everything else 0. ---
+if len(sys.argv) >= 5:
+    p = sys.argv[3]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    k = '    uint32_t c0_ = DWT->CYCCNT;' + nl
+    assert s.count(k) == 1, 'isr hook anchor'
+    new = (k +
+           '    { static uint32_t pv_ = 0U; uint32_t iv_ = c0_ - pv_; pv_ = c0_;' + nl +
+           '      if (iv_ < 100000U && t_tk_n != 0xFFFFFFFFU) {' + nl +
+           '        uint32_t o_ = t_tk_sum_lo; if (iv_ < t_tk_min) t_tk_min = iv_; if (iv_ > t_tk_max) t_tk_max = iv_; t_tk_n++; t_tk_sum_lo += iv_; if (t_tk_sum_lo < o_) t_tk_sum_hi++;' + nl +
+           '        uint32_t dv_ = (iv_ > t_tk_nom) ? (iv_ - t_tk_nom) : (t_tk_nom - iv_);' + nl +
+           '        if (dv_ > 340U) t_tk_gt2++; if (dv_ > 850U) t_tk_gt5++; if (dv_ > 1700U) t_tk_gt10++; if (dv_ > 3400U) t_tk_gt20++; if (dv_ > 8500U) t_tk_gt50++; } }' + nl)
+    s = s.replace(k, new, 1)
+    a = 'volatile uint32_t t_isr_max_cyc = 0, t_isr_n = 0, t_isr_sum_cyc_lo = 0, t_isr_sum_cyc_hi = 0;'
+    assert s.count(a) == 1, 'isr decl'
+    s = s.replace(a, a + nl + 'volatile uint32_t t_tk_min = 0xFFFFFFFFU, t_tk_max = 0, t_tk_n = 0, t_tk_sum_lo = 0, t_tk_sum_hi = 0, t_tk_nom = 17000U, t_tk_gt2 = 0, t_tk_gt5 = 0, t_tk_gt10 = 0, t_tk_gt20 = 0, t_tk_gt50 = 0;', 1)
+    open(p, 'w', newline='').write(s)
