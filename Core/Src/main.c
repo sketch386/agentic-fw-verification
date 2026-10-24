@@ -261,7 +261,7 @@ static uint8_t burstSendFrame(uint32_t id, const uint8_t *data, uint8_t len) {
   return 1U;
 }
 
-static void serviceBurstHost(void) {
+static __attribute__((unused)) void serviceBurstHost(void) {   /* unused in the CAN_RACE_HOST and CAN_SDO_HOST builds */
   static uint32_t next_ms = CAN_BURST_START_MS;     /* give the target time to boot */
   if (!g_burst_enable || (int32_t)(HAL_GetTick() - next_ms) < 0) {
     return;
