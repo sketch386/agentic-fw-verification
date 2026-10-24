@@ -1,0 +1,69 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc psr {} { return [r1 0x40006444] }
+proc ecr {} { return [r1 0x40006440] }
+proc row {tag} {
+  global t0
+  set p [psr]; set e [ecr]
+  echo [format "SOAK BO,%s,%d,PSR=0x%08x,BO=%d,EP=%d,LEC=%d,TEC=%d,REC=%d,INIT=%d,TXBRP=0x%x,busoff_cnt=%d,flags=0x%x,mode=0x%02x,rx_frames=%d" $tag [expr {[clock milliseconds] - $t0}] $p [expr {($p >> 7) & 1}] [expr {($p >> 5) & 1}] [expr {$p & 7}] [expr {$e & 0xFF}] [expr {($e >> 8) & 0x7F}] [expr {[r1 0x40006418] & 1}] [r1 0x400064C8] [r1 @SYM:t_busoff_cnt@] [r1 @SYM:s_error_flags@] [curmode] [r1 @SYM:s_rx_stats@]]
+}
+# CAN bus-off (D-FW-2026-10-24-11): board 2 DISABLED, termination switched on in RAM, CANH shorted to CANL by the Owner BEFORE this runs. Injects one SDO read request
+# (0x601: 0x40, param 0x100), then 39 more at 10 ms intervals (the controller runs with automatic retransmission disabled, CCCR.DAR, so one failed frame only reaches TEC 136 = error passive; bus-off needs about 15 more failed frames), so the controller tries to transmit its reply into the shorted bus (bit errors -> TEC up -> bus-off). Arg = seconds to observe.
+# Rows: BO,<tag>,<ms>,PSR..,BO,EP,LEC,TEC,REC,INIT,TXBRP,busoff_cnt,flags,mode,rx_frames. Aborts after Arg seconds (the Owner removes the short then). No motor current.
+set t0 [clock milliseconds]
+sleep 300
+set v0 [vbus]
+echo [format "SOAK BOSTART vbus=%.3f mode=0x%02x" $v0 [curmode]]
+if {[curmode] != 0} { echo "SOAK BOABORT not DISABLED"; shutdown }
+mww @SYM:s_can_term_param@ 1
+sleep 400
+row baseline
+send 0x601 3 0x00010040 0
+set inj 1; set lastinj [clock milliseconds]
+set tend [expr {[clock milliseconds] + @SECS@ * 1000}]
+set maxtec 0; set n 0
+while {[clock milliseconds] < $tend} {
+  row run
+  if {$inj < 40 && ([clock milliseconds] - $lastinj) >= 10} { send 0x601 3 0x00010040 0; incr inj; set lastinj [clock milliseconds] }
+  set tec [expr {[ecr] & 0xFF}]
+  if {$tec > $maxtec} { set maxtec $tec }
+  incr n
+  if {[file exists abort.flag]} { echo "SOAK BOABORT abort.flag"; break }
+}
+row final
+echo [format "SOAK BOSUM samples=%d max_tec=%d busoff_cnt=%d injected=%d" $n $maxtec [r1 @SYM:t_busoff_cnt@] $inj]
+shutdown
