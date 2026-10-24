@@ -1,0 +1,10 @@
+SOAK START vbus=22.003 mode=0x00 maxwait=90 s
+SOAK P,idle_before,calls=73781 avg_us=18.02 max_us=24.25,mode=0x01,s_error=0x0,error_param=0x0,rxf_reason=0,rxf_count=0,rxf_frame=0x0,rx_frames=0,callbacks=0,fifo_lost=0,seq_gaps=0,bursts=0,fill=0,IE=0x1,ipk3=75.19
+SOAK ENERGIZED mode=0x12
+SOAK P,burst2_normal,calls=20115 avg_us=33.62 max_us=43.49,mode=0x12,s_error=0x0,error_param=0x0,rxf_reason=0,rxf_count=0,rxf_frame=0x0,rx_frames=4000,callbacks=4000,fifo_lost=0,seq_gaps=0,bursts=2,fill=0,IE=0x1,ipk3=0.53
+SOAK P,burst3_read_fail,calls=20076 avg_us=33.58 max_us=43.49,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=19,rxf_count=3520,rxf_frame=0x1,rx_frames=4240,callbacks=6000,fifo_lost=0,seq_gaps=0,bursts=3,fill=0,IE=0x1,ipk3=0.53
+SOAK P,burst4_irq_off,calls=20171 avg_us=33.60 max_us=43.50,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=3561,rxf_frame=0x3,rx_frames=4549,callbacks=6228,fifo_lost=41,seq_gaps=1673,bursts=4,fill=0,IE=0x1,ipk3=0.53
+SOAK P,burst5_normal,calls=20110 avg_us=33.62 max_us=43.50,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=3561,rxf_frame=0x3,rx_frames=6549,callbacks=8228,fifo_lost=41,seq_gaps=1673,bursts=5,fill=0,IE=0x1,ipk3=0.53
+SOAK P,quiet_baseline,calls=30089 avg_us=33.60 max_us=43.49,mode=0x12,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=3561,rxf_frame=0x3,rx_frames=6549,callbacks=8228,fifo_lost=41,seq_gaps=1673,bursts=5,fill=0,IE=0x1,ipk3=0.53
+SOAK P,end_idle,calls=33320 avg_us=32.16 max_us=43.49,mode=0x01,s_error=0x0,error_param=0x400,rxf_reason=20,rxf_count=3561,rxf_frame=0x3,rx_frames=6549,callbacks=8228,fifo_lost=41,seq_gaps=1673,bursts=5,fill=0,IE=0x1,ipk3=0.53
+SOAK END
