@@ -55,3 +55,4 @@
 - RESOLVED 2026-10-09, see archive (NEW (2026-09-12): Fifth independent verification pass (findings 1-8, post commit `2040f): SW-023..SW-030 resolved; HW-014 retune done (-08)
 - RESOLVED 2026-10-09, see archive (NEW (2026-09-12): Fifth follow-up fix -- encoder recovery still computed elapsed time a): SW-035 resolved; the long-dropout question is answered: HW-015 pass, coast + trip (-11)
 - RESOLVED 2026-10-09, see archive (NEW (2026-09-12): Sixth follow-up fix -- ADC recovery failure distinguished internally ): SW-036 partially fixed; escalation path tested (HW-016); latch/re-init policy carried to the new OPEN list
+- D-FW-2026-10-10-05 RESOLVED 2026-10-21 by D-FW-2026-10-21-05 (merged 6676487), see archive (Watchdog counter phase at closed-loop entry)
