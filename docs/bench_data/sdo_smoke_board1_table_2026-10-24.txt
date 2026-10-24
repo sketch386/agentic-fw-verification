@@ -1,0 +1,7 @@
+TBL,0,id=0x100,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x41b005fb,float=22.0029,lat_min_us=228,lat_max_us=268
+TBL,1,id=0x240,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x00000000,float=0.0000,lat_min_us=238,lat_max_us=257
+TBL,2,id=0x244,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x00000000,float=0.0000,lat_min_us=236,lat_max_us=271
+TBL,3,id=0x248,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x00000000,float=0.0000,lat_min_us=236,lat_max_us=256
+TBL,4,id=0x1c,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x41700000,float=15.0000,lat_min_us=232,lat_max_us=271
+TBL,5,id=0x208,tx=10,rx=10,timeouts=0,last_id=0x581,last_size=4,last_value=0x00000001,float=0.0000,lat_min_us=231,lat_max_us=256
+B1,rounds_done=10,unexpected=0,unexpected_last_id=0x0,tx_fail=0,ext_sent=0,rtr_sent=0,poll_enable=1,target_id=1,cmd=0

@@ -1,0 +1,14 @@
+IDENT_OK board 2 (config magic)
+ST,after_remote,mode=0x00,s_error=0x0,error_param=0x400,dispatch_flags=0x400,rxf_reason=13,rxf_count=2,rxf_frame=0x0,rx_frames=123,callbacks=125,fifo_lost=1,term_applied=1,PC14=1
+ST,after_clear,mode=0x00,s_error=0x0,error_param=0x400,dispatch_flags=0x400,rxf_reason=0,rxf_count=0,rxf_frame=0x0,rx_frames=0,callbacks=0,fifo_lost=0,term_applied=1,PC14=1
+ST,after_term_off,mode=0x00,s_error=0x0,error_param=0x400,dispatch_flags=0x400,rxf_reason=0,rxf_count=0,rxf_frame=0x0,rx_frames=0,callbacks=0,fifo_lost=0,term_applied=0,PC14=0
+CTL,1,id=0x240,tx=1,rx=1,timeouts=0,last_id=0x581,last_size=4,last_value=13,lat_us=257..257
+CTL,2,id=0x244,tx=1,rx=1,timeouts=0,last_id=0x581,last_size=4,last_value=2,lat_us=238..238
+CTL,3,id=0x248,tx=1,rx=1,timeouts=0,last_id=0x581,last_size=4,last_value=0,lat_us=256..256
+B1_END ext_sent=1 rtr_sent=1 tx_fail=0 unexpected=0 unexpected_id=0x0
+LOG,before_term,1792859133511,vbus=22.0112,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
+LOG,after_term,1792859134024,vbus=21.9864,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
+LOG,run,1792859134032,vbus=22.0029,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
+LOG,run,1792859134196,vbus=21.9947,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
+LOG,run,1792859134352,vbus=21.9947,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
+LOG,end,1792859134507,vbus=22.0112,mode=0x00,error=0x0,rxf_reason=13,rxf_count=1,rxf_frame=0x0,rx_frames=120,callbacks=121,fifo_lost=1,term_applied=1,PC14_IDR=1
