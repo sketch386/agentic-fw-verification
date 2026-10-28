@@ -100,9 +100,9 @@ typedef struct {
    * not extrapolate. Committed together with raw_angle inside the same critical section. */
   int16_t  delta_counts;      /* wrapped count change over the last delta_intervals sample intervals */
   uint32_t delta_cycles;      /* cycles spanned by those intervals */
-  uint8_t  delta_intervals;   /* number of intervals averaged (1..8) */
-  uint16_t hist_raw[9];       /* ring of the last 9 adjacent good samples (main loop only) */
-  uint32_t hist_tick[9];
+  uint8_t  delta_intervals;   /* number of intervals averaged (1..4) */
+  uint16_t hist_raw[5];       /* ring of the last 5 adjacent good samples (main loop only) */
+  uint32_t hist_tick[5];
   uint8_t  hist_n;
   uint8_t  hist_idx;
   /* Driver-internal bookkeeping (main loop only): polls until the next STATUS read, consecutive

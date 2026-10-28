@@ -13,12 +13,12 @@
  * transaction time, which roughly doubles the achievable angle update rate (D-FW-2026-10-01-01:
  * ~1.1 kHz with both reads was too slow for >45 rad/s closed-loop). A RAW_ANGLE failure forces a
  * STATUS read on the next successful poll, so a fault is never cleared without re-reading MD. */
-/* Intervals averaged for the extrapolation slope (1..8; was 4, widened on branch fix-commutation-angle-smoothing, D-FW-2026-10-28-06). More intervals cut the 1-count quantisation
+/* Intervals averaged for the extrapolation slope (1..4). More intervals cut the 1-count quantisation
  * noise but react more slowly; with the encoder lead enabled (motor_hal.c) a slow slope overshoots the
  * angle after the rotor's stick-slip jerks and the loop lost synchronism at about 10 rad/s with 4
  * (D-FW-2026-10-01-01). */
 #ifndef AS5600_SLOPE_INTERVALS
-#define AS5600_SLOPE_INTERVALS        8U
+#define AS5600_SLOPE_INTERVALS        4U
 #endif
 #define AS5600_STATUS_EVERY_N_POLLS   8U
 /* Bus recovery: after this many consecutive failed polls, and at most once per
@@ -207,8 +207,8 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   uint8_t slot = dev->hist_idx;
   dev->hist_raw[slot] = raw_angle;
   dev->hist_tick[slot] = raw_angle_tick_cycles;
-  dev->hist_idx = (uint8_t)((slot + 1U) % 9U);
-  if (dev->hist_n < 9U) {
+  dev->hist_idx = (uint8_t)((slot + 1U) % 5U);
+  if (dev->hist_n < 5U) {
     dev->hist_n++;
   }
   int16_t delta_counts = 0;
@@ -216,7 +216,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   uint8_t delta_intervals = 0U;
   if (dev->hist_n >= 2U) {
     uint8_t use_n = (dev->hist_n > AS5600_SLOPE_INTERVALS + 1U) ? (uint8_t)(AS5600_SLOPE_INTERVALS + 1U) : dev->hist_n;
-    uint8_t oldest = (uint8_t)((dev->hist_idx + 9U - use_n) % 9U);
+    uint8_t oldest = (uint8_t)((dev->hist_idx + 5U - use_n) % 5U);
     int32_t d = (int32_t)raw_angle - (int32_t)dev->hist_raw[oldest];
     if (d > 2047) {
       d -= 4096;
