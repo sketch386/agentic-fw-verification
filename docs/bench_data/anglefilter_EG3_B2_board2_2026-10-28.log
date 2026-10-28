@@ -1,0 +1,20 @@
+SOAK EGSTART epoch=1793181348738 vbus=22.003 mode=0x00 err=0x0
+SOAK EG,70.0005,pause=4,v_before=68.2,v_after=72.5,ipk3=0.62,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=65.1,v_after=70.3,ipk3=0.59,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=71.3,v_after=71.8,ipk3=1.85,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=67.9,v_after=67.0,ipk3=1.85,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=69.0,v_after=70.4,ipk3=1.09,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=69.6,v_after=69.0,ipk3=1.50,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=73.3,v_after=67.5,ipk3=0.59,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=67.9,v_after=66.4,ipk3=1.41,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=70.3,v_after=67.6,ipk3=1.70,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=72.5,v_after=73.3,ipk3=1.35,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=66.3,v_after=70.6,ipk3=0.62,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=72.7,v_after=72.5,ipk3=1.64,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=70.9,v_after=69.8,ipk3=1.35,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=72.6,v_after=69.0,ipk3=1.09,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=71.4,v_after=68.8,ipk3=1.85,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=66.2,v_after=72.6,ipk3=1.26,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=69.1,v_after=69.7,ipk3=0.73,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=72.5,v_after=73.2,ipk3=0.70,s_error=0x0,mode=0x12
+SOAK EGEND mode=0x00 err=0x0 v=0.0
