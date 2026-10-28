@@ -46,6 +46,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-14 control tick start jitter with the Rx FIFO fix (quiet, traffic, read fail, interrupt off) | Pass: tick period 94.1 us, within 0.4 us in every window of the 1-frame-drain run | D-FW-2026-10-24-14 |
 | T-2026-10-24-15 real CAN heartbeats across a flush (0.5 s, interrupt off 3 s, 1.6 s) | Pass: session kept below 1 s and with the interrupt off, DAMPING at 950 ms above 1 s (designed) | D-FW-2026-10-24-15 |
 | T-2026-10-24-16 Rx FIFO fix in position, velocity 20 rad/s, torque, current under bursts with read fail and interrupt off | Pass with finding: modes and tracking kept; tick start +-12 us only in the interrupt-off case; torque and current did not spin | D-FW-2026-10-24-16 |
+| T-2026-10-28-01 relay-driven cold starts (board 2 x5, board 1 x3) and relay board commissioning | Pass on board 2 (5/5 clean); board 1 reads encoder fault at every start (magnet not detected, STATUS 0x13); CAN short relay not exercised | D-FW-2026-10-28-01 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items

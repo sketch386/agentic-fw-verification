@@ -1,4 +1,6 @@
-param([string]$Elf, [string]$Mode = "resume", [int[]]$Ks = @(0,1,2,3,4,5,6,7), [int]$Wait = 5)
+param([string]$Elf, [string]$Mode = "resume", [int[]]$Ks = @(0,1,2,3,4,5,6,7), [int]$Wait = 5, [string]$Board = "")
+. (Join-Path $PSScriptRoot "probes.ps1")
+$sn = Get-ProbeSerial $Board
 # For each k: emulate an AS5600 cut off mid-read (CPU halted, bit-banged START + 0x81 + ACK, k unconditional clocks, then clocks until the slave holds SDA low),
 # give the pins back, then "resume" (firmware finds the stuck bus) or "reset" (the MCU boots into it), wait, and judge: encoder fault == 0 and the bus is
 # not stuck (SDA low in fewer than 90% of 300 samples). One line per k.
@@ -50,7 +52,7 @@ foreach ($k in $Ks) {
   $tcl = $tmpl.Replace("MODE", $Mode).Replace("WAIT", "$Wait").Replace("KK", "$k").Replace("ENCW", $encw).Replace("RC", $rc).Replace("RR", $rr)
   $f = Join-Path $env:TEMP "i2c_matrix.tcl"
   $tcl | Set-Content -Encoding ascii $f
-  $out = & $ocd -s $s -f interface/stlink-dap.cfg -f target/stm32g4x.cfg -f ($f.Replace('\', '/')) 2>&1 | ForEach-Object { "$_" } | Select-String "^RESULT|rror"
+  $out = & $ocd -s $s -f interface/stlink-dap.cfg -c "adapter serial $sn" -f target/stm32g4x.cfg -f ($f.Replace('\', '/')) 2>&1 | ForEach-Object { "$_" } | Select-String "^RESULT|rror"
   $line = "$out"
   $ok = $false
   if ($line -match "slave_stuck=(\d) fault=(\d) .* sda_low=(\d+)/300") { $ok = ($matches[1] -eq "1") -and ($matches[2] -eq "0") -and ([int]$matches[3] -lt 270) }

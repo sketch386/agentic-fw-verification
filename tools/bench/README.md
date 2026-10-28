@@ -4,6 +4,12 @@ Host-emulator tests: an OpenOCD/Tcl script over SWD acts as the CAN host by inje
 dispatcher (`t_tx_*` hook), so the shipped control logic runs unchanged. Needs board powered, STLINK-V3SET connected.
 The hooks are added to a COPY of the firmware in `$BENCH_WORK`; the repo and the shipped image never contain them.
 
+## Two probes (2026-10-28)
+Two ST-LINKs are connected, one per board: `tools/bench/probes.cfg` maps `board1` / `board2` to their serial numbers (default `board2`). `flash.sh [elf] [board]`, `run_tcl.ps1 ... -Board board1|board2|<serial>` and `i2c_stuck_matrix.ps1 -Board ...` choose the probe by serial number; an unknown name is an error. `BENCH_BOARD=board1` sets the default for `flash.sh` in a shell.
+
+## Cold-start soak through the relay board
+`powershell -NoProfile -File tools/bench/coldstart.ps1 -Board board2 -Cycles 5 -OffMs 5000 [-Out file.csv]` power-cycles the board with the relays, waits, reads its state with `host_coldstate` over its own probe and writes one CSV row per cycle. It refuses to cycle a board while the other one is energized (shared supply; `-Force` overrides). Leaves the relay failsafe at 10 minutes. Details and wiring: `tools/bench/relay/README.md`.
+
 ## Use (Git Bash; PowerShell for step 3)
 1. `bash tools/bench/mkhook.sh` : copy Core, patch (`hookpatch.py`), configure on first use, build `$BENCH_WORK/build/*.elf`.
 2. `bash tools/bench/flash.sh` : flash that elf (connect under reset, verify). `flash.sh <elf>` flashes any other elf,
@@ -41,6 +47,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_hbflush | max wait s | real CAN heartbeats across an Rx flush (D-FW-2026-10-24-15): board 1 `CAN_SDO_HB_MS=100` image, no SWD heartbeats; flush 0.5 s, interrupt off 3 s, flush 1.6 s (watchdog), re-entry (hook build; abort.flag) |
 | host_rxfix_modes | max wait s | Rx FIFO fix in position / velocity 20 rad/s / torque / current under unlimited bursts, per mode normal / read fail / interrupt off, with tick and interrupt statistics (D-FW-2026-10-24-16; torque and current at host 0.2 did not spin the rotor; hook build; the energized part is wrapped in catch) |
 | host_safe_idle | 0 | emergency: NMT IDLE then DISABLED over SWD and termination off, use after an aborted energized script |
+| host_coldstate | 0 | read-only board state, one SOAK STATE row (mode, error words, RX fault, encoder, bus voltage, termination, config word); used by coldstart.ps1 |
 | host_entry | max entries | repeated IDLE to velocity-0 entries from an SWD-injected host with the 10 kHz capture ring armed; dumps 128 ticks for 2 normal and up to 2 entries over 1.2 A (hook build) |
 | host_noise | repeats | alternates 5 s IDLE and 5 s energized (velocity 0) and prints the raw peak phase current of each window (hook build) |
 
