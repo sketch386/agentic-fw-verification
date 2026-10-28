@@ -5,6 +5,7 @@
  */
 
 #include "as5600.h"
+#include <math.h>
 
 #define AS5600_I2C_TIMEOUT_MS   10U
 #define AS5600_TWO_PI           6.28318530717958647692f
@@ -19,6 +20,15 @@
  * (D-FW-2026-10-01-01). */
 #ifndef AS5600_SLOPE_INTERVALS
 #define AS5600_SLOPE_INTERVALS        4U
+#endif
+/* Alpha-beta tracking of the sampled angle (D-FW-2026-10-28-06): position gain and velocity gain per sample; beta = alpha^2 / (2 - alpha) is the
+ * critically damped pair. Larger = closer to the raw samples. Chosen by bench sweep (D-FW-2026-10-28-06): 0.65/0.25 about the raw behaviour, 0.45/0.13 and 0.30/0.06 better,
+ * 0.12/0.008 and 0.07/0.003 best and equal at 70 rad/s. */
+#ifndef AS5600_FILT_ALPHA
+#define AS5600_FILT_ALPHA             0.12f
+#endif
+#ifndef AS5600_FILT_BETA
+#define AS5600_FILT_BETA              0.008f
 #endif
 #define AS5600_STATUS_EVERY_N_POLLS   8U
 /* Bus recovery: after this many consecutive failed polls, and at most once per
@@ -152,6 +162,7 @@ HAL_StatusTypeDef AS5600_init(volatile AS5600_HandleTypeDef *dev, I2C_HandleType
   dev->delta_intervals = 0U;
   dev->hist_n = 0U;
   dev->hist_idx = 0U;
+  dev->filt_valid = 0U;
   dev->status_countdown = 0U;   /* first successful poll reads STATUS */
   dev->fail_count = 0U;
   dev->last_recovery_cycles = 0U;
@@ -174,6 +185,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
                              I2C_MEMADD_SIZE_8BIT, buf, 2, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {
     dev->delta_cycles = 0U;      /* the previous sample is no longer adjacent: no extrapolation */
+    dev->filt_valid = 0U;
     dev->delta_intervals = 0U;
     dev->hist_n = 0U;
     dev->status_countdown = 0U;  /* re-read STATUS on the next good poll */
@@ -232,6 +244,29 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
     }
   }
 
+  /* Alpha-beta tracker on the adjacent good samples (counts, wrapped): predict from the previous state, correct by a fraction of the innovation. Restarted from the
+   * raw sample and the slope above when there is no adjacent previous sample. */
+  float f_pos = dev->filt_pos;
+  float f_vel = dev->filt_vel;
+  uint8_t f_valid = (had_prev && dev->filt_valid) ? 1U : 0U;
+  if (f_valid) {
+    uint32_t dt = raw_angle_tick_cycles - dev->filt_tick;
+    if (dt == 0U || dt > (SystemCoreClock / 1000U) * 3U) {
+      f_valid = 0U;
+    } else {
+      float pred = f_pos + f_vel * (float)dt;
+      float r = (float)raw_angle - pred;
+      r -= 4096.f * floorf(r / 4096.f + 0.5f);
+      f_pos = pred + AS5600_FILT_ALPHA * r;
+      f_pos -= 4096.f * floorf(f_pos / 4096.f);
+      f_vel += AS5600_FILT_BETA * r / (float)dt;
+    }
+  }
+  if (!f_valid) {
+    f_pos = (float)raw_angle;
+    f_vel = (delta_cycles != 0U) ? ((float)delta_counts / (float)delta_cycles) : 0.f;
+  }
+
   /* STATUS (magnet detect) only every AS5600_STATUS_EVERY_N_POLLS-th poll, or immediately while a
    * fault is set. See the define's comment. A failed STATUS read does NOT make this function return
    * non-HAL_OK (angle already fresh); only fault goes stale (see as5600.h contract). */
@@ -260,6 +295,10 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   dev->delta_counts = delta_counts;
   dev->delta_cycles = delta_cycles;
   dev->delta_intervals = delta_intervals;
+  dev->filt_pos = f_pos;
+  dev->filt_vel = f_vel;
+  dev->filt_tick = raw_angle_tick_cycles;
+  dev->filt_valid = 1U;
   dev->status = status_byte;
   dev->fault = fault;
   __set_PRIMASK(primask);

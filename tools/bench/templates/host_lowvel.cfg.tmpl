@@ -1,0 +1,100 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc sqrtn {x} { if {$x <= 0.0} { return 0.0 }; set g [expr {$x > 1.0 ? $x : 1.0}]; for {set i 0} {$i < 30} {incr i} { set g [expr {0.5 * ($g + $x / $g)}] }; return $g }
+# Velocity mode at low and medium speed (T-2026-10-28-06): host velocity targets (rotor = host x 15) held 2 s each, both directions; per target the mean and std of the measured speed,
+# iq mean/std, id std, worst 3-tick peak phase current, and the mean |speed error| over the last second. Aborts: ipk3 above 3 A, |v| above 125 rad/s, bus outside 21.5..25.0 V, abort.flag.
+set abort ""
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 6000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc hold {tag hv} {
+  global abort
+  if {![waitrest]} { echo "SOAK LVSKIP $tag not at rest"; return }
+  nmt 0x01
+  sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12
+  sleep 100
+  set t0 [clock milliseconds]
+  set n 0; set sv 0.0; set sv2 0.0; set sq 0.0; set sq2 0.0; set sd 0.0; set sd2 0.0; set ne 0; set se 0.0; set vmax 0.0
+  set vt [expr {$hv * 15.0}]
+  while {([clock milliseconds] - $t0) < 2200} {
+    send 0x301 8 0 [f2bits $hv]
+    set v [vel]; set iq [ccf 36]; set id [ccf 40]
+    set t [expr {[clock milliseconds] - $t0}]
+    if {$t > 1000} {
+      incr n; set sv [expr {$sv + $v}]; set sv2 [expr {$sv2 + $v*$v}]; set sq [expr {$sq + $iq}]; set sq2 [expr {$sq2 + $iq*$iq}]
+      set sd [expr {$sd + $id}]; set sd2 [expr {$sd2 + $id*$id}]; set se [expr {$se + abs($v - $vt)}]
+    }
+    if {abs($v) > $vmax} { set vmax [expr {abs($v)}] }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A at $tag"; break }
+    if {abs($v) > 125.0} { set abort "speed $v at $tag"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb at $tag"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+    if {[curmode] != 0x12} { echo "SOAK LVMODE $tag left 0x12 -> [format 0x%02x [curmode]]"; break }
+  }
+  if {$n > 0} {
+    set mv [expr {$sv/$n}]; set mq [expr {$sq/$n}]; set md [expr {$sd/$n}]
+    echo [format "SOAK LV,%s,target=%.1f,n=%d,v_mean=%.2f,v_std=%.2f,mean_abs_err=%.2f,iq_mean=%.3f,iq_std=%.3f,id_std=%.3f,vmax=%.1f,ipk3=%.2f,s_error=0x%x,mode=0x%02x" $tag $vt $n $mv [sqrtn [expr {$sv2/$n - $mv*$mv}]] [expr {$se/$n}] $mq [sqrtn [expr {$sq2/$n - $mq*$mq}]] [sqrtn [expr {$sd2/$n - $md*$md}]] $vmax [ipk3] [r1 @SYM:s_error@] [curmode]]
+  } else {
+    echo [format "SOAK LV,%s,target=%.1f,n=0,vmax=%.1f,ipk3=%.2f,mode=0x%02x" $tag $vt $vmax [ipk3] [curmode]]
+  }
+  nmt 0x01
+  sleep 200
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK LVSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK LVABORT start state"; shutdown }
+if {[catch {
+  nmt 0x01
+  sleep 300
+  foreach s {{p5 0.3333} {m5 -0.3333} {p10 0.6667} {m10 -0.6667} {p20 1.3333} {m20 -1.3333} {p40 2.6667} {m40 -2.6667} {p70 4.6667} {m70 -4.6667}} {
+    if {$abort != ""} { break }
+    hold [lindex $s 0] [lindex $s 1]
+  }
+} err]} { echo "SOAK LVERR $err" }
+if {$abort != ""} { echo "SOAK LVABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK LVEND mode=0x%02x err=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

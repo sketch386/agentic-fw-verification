@@ -236,7 +236,17 @@ void MotorHAL_getFeedback(MotorHAL_Feedback *out) {
   float counts = (float)s_encoder.raw_angle;
   uint32_t span_cycles = s_encoder.delta_cycles;
   uint8_t intervals = s_encoder.delta_intervals;
-  if (span_cycles != 0U && intervals != 0U) {
+  if (s_encoder.filt_valid) {
+    /* Alpha-beta tracked angle (as5600.c): project from the tracked state by the age of the sample plus the fixed lead. The age cap is the same 6 average intervals
+     * (3 ms when there is no slope data). */
+    uint32_t age_cycles = DWT->CYCCNT - s_encoder.filt_tick;
+    uint32_t cap_cycles = (span_cycles != 0U && intervals != 0U) ? 6U * (span_cycles / intervals) : (SystemCoreClock / 1000U) * 3U;
+    if (age_cycles > cap_cycles) {
+      age_cycles = cap_cycles;
+    }
+    age_cycles += (SystemCoreClock / 1000000U) * MOTOR_HAL_ENCODER_LEAD_US;
+    counts = s_encoder.filt_pos + s_encoder.filt_vel * (float)age_cycles;
+  } else if (span_cycles != 0U && intervals != 0U) {
     uint32_t avg_gap = span_cycles / intervals;
     uint32_t age_cycles = DWT->CYCCNT - s_encoder.raw_angle_tick_cycles;
     /* Up to 6 sample intervals (about 3 ms), the same age after which foc_controller.c stops commutating:

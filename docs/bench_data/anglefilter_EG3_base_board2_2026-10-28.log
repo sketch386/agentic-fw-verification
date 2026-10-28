@@ -1,0 +1,5 @@
+SOAK EGSTART epoch=1793181335007 vbus=21.986 mode=0x00 err=0x0
+SOAK EG,70.0005,pause=4,v_before=67.0,v_after=67.0,ipk3=1.73,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=72.1,v_after=63.7,ipk3=3.61,s_error=0x0,mode=0x12
+SOAK EGABORT ipk3 3.61286950111 A
+SOAK EGEND mode=0x00 err=0x0 v=0.0

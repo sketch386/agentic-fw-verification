@@ -1,0 +1,12 @@
+SOAK LVSTART epoch=1793180405988 vbus=21.995 mode=0x00 err=0x0
+SOAK LV,p5,target=5.0,n=200,v_mean=4.97,v_std=1.66,mean_abs_err=1.31,iq_mean=0.242,iq_std=0.131,id_std=0.079,vmax=9.8,ipk3=0.68,s_error=0x0,mode=0x12
+SOAK LV,m5,target=-5.0,n=200,v_mean=-4.92,v_std=2.43,mean_abs_err=1.89,iq_mean=-0.284,iq_std=0.188,id_std=0.072,vmax=10.5,ipk3=0.91,s_error=0x0,mode=0x12
+SOAK LV,p10,target=10.0,n=200,v_mean=10.00,v_std=1.23,mean_abs_err=0.96,iq_mean=0.215,iq_std=0.114,id_std=0.092,vmax=13.5,ipk3=0.59,s_error=0x0,mode=0x12
+SOAK LV,m10,target=-10.0,n=184,v_mean=-9.99,v_std=1.34,mean_abs_err=1.10,iq_mean=-0.214,iq_std=0.119,id_std=0.096,vmax=13.3,ipk3=0.65,s_error=0x0,mode=0x12
+SOAK LV,p20,target=20.0,n=206,v_mean=19.97,v_std=1.02,mean_abs_err=0.83,iq_mean=0.235,iq_std=0.106,id_std=0.088,vmax=23.0,ipk3=0.53,s_error=0x0,mode=0x12
+SOAK LV,m20,target=-20.0,n=188,v_mean=-20.08,v_std=1.05,mean_abs_err=0.84,iq_mean=-0.233,iq_std=0.102,id_std=0.095,vmax=23.0,ipk3=0.70,s_error=0x0,mode=0x12
+SOAK LV,p40,target=40.0,n=204,v_mean=39.98,v_std=1.21,mean_abs_err=0.97,iq_mean=0.221,iq_std=0.101,id_std=0.139,vmax=43.4,ipk3=0.65,s_error=0x0,mode=0x12
+SOAK LV,m40,target=-40.0,n=201,v_mean=-40.05,v_std=1.19,mean_abs_err=0.96,iq_mean=-0.236,iq_std=0.115,id_std=0.140,vmax=43.2,ipk3=0.56,s_error=0x0,mode=0x12
+SOAK LV,p70,target=70.0,n=207,v_mean=70.23,v_std=2.14,mean_abs_err=1.76,iq_mean=0.263,iq_std=0.195,id_std=0.333,vmax=74.8,ipk3=1.17,s_error=0x0,mode=0x12
+SOAK LV,m70,target=-70.0,n=205,v_mean=-70.04,v_std=2.10,mean_abs_err=1.69,iq_mean=-0.265,iq_std=0.174,id_std=0.343,vmax=76.2,ipk3=1.15,s_error=0x0,mode=0x12
+SOAK LVEND mode=0x00 err=0x0 v=0.0

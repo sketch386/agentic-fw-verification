@@ -1,0 +1,13 @@
+SOAK EGSTART epoch=1793181143312 vbus=22.011 mode=0x00 err=0x0
+SOAK EG,40.0005,pause=0,v_before=40.7,v_after=41.5,ipk3=0.50,s_error=0x0,mode=0x12
+SOAK EG,40.0005,pause=2,v_before=39.6,v_after=40.7,ipk3=0.50,s_error=0x0,mode=0x12
+SOAK EG,40.0005,pause=4,v_before=39.8,v_after=39.1,ipk3=0.44,s_error=0x0,mode=0x12
+SOAK EG,40.0005,pause=6,v_before=41.9,v_after=41.1,ipk3=0.82,s_error=0x0,mode=0x12
+SOAK EG,40.0005,pause=9,v_before=38.5,v_after=39.3,ipk3=0.70,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=0,v_before=67.7,v_after=72.6,ipk3=0.68,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=2,v_before=69.9,v_after=70.8,ipk3=0.65,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=4,v_before=72.4,v_after=71.4,ipk3=2.38,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=6,v_before=73.2,v_after=66.8,ipk3=2.73,s_error=0x0,mode=0x12
+SOAK EG,70.0005,pause=9,v_before=68.3,v_after=66.9,ipk3=3.50,s_error=0x0,mode=0x12
+SOAK EGABORT ipk3 3.49537777901 A
+SOAK EGEND mode=0x00 err=0x0 v=0.0
