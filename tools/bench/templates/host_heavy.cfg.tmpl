@@ -1,0 +1,146 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc isr_reset {} {
+  mww @SYM:t_isr_max_cyc@ 0; mww @SYM:t_isr_n@ 0; mww @SYM:t_isr_sum_cyc_lo@ 0; mww @SYM:t_isr_sum_cyc_hi@ 0
+  mww @SYM:t_tk_min@ 0xFFFFFFFF
+  mww @SYM:t_tk_max@ 0; mww @SYM:t_tk_n@ 0; mww @SYM:t_tk_sum_lo@ 0; mww @SYM:t_tk_sum_hi@ 0
+  mww @SYM:t_tk_gt2@ 0; mww @SYM:t_tk_gt5@ 0; mww @SYM:t_tk_gt10@ 0; mww @SYM:t_tk_gt20@ 0; mww @SYM:t_tk_gt50@ 0
+}
+proc isr_str {} {
+  set n [r1 @SYM:t_isr_n@]
+  set sum [expr {([r1 @SYM:t_isr_sum_cyc_hi@] << 32) | [r1 @SYM:t_isr_sum_cyc_lo@]}]
+  if {$n == 0} { return "isr n=0" }
+  return [format "isr_calls=%d isr_avg_us=%.2f isr_max_us=%.2f" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_isr_max_cyc@] / 170.0}]]
+}
+proc tk_str {} {
+  set n [r1 @SYM:t_tk_n@]
+  set sum [expr {([r1 @SYM:t_tk_sum_hi@] << 32) | [r1 @SYM:t_tk_sum_lo@]}]
+  if {$n == 0} { return "tick n=0" }
+  return [format "ticks=%d iv_avg_us=%.3f iv_min_us=%.2f iv_max_us=%.2f gt2=%d gt5=%d gt10=%d gt20=%d gt50=%d" $n [expr {double($sum) / $n / 170.0}] [expr {[r1 @SYM:t_tk_min@] / 170.0}] [expr {[r1 @SYM:t_tk_max@] / 170.0}] [r1 @SYM:t_tk_gt2@] [r1 @SYM:t_tk_gt5@] [r1 @SYM:t_tk_gt10@] [r1 @SYM:t_tk_gt20@] [r1 @SYM:t_tk_gt50@]]
+}
+proc hd_reset {} {
+  for {set i 0} {$i < 16} {incr i} {
+    set o [expr {$i * 4}]
+    mww [expr {@SYM:t_hd_n@ + $o}] 0; mww [expr {@SYM:t_hd_sum@ + $o}] 0; mww [expr {@SYM:t_hd_max@ + $o}] 0
+  }
+  mww @SYM:t_dr_n@ 0; mww @SYM:t_dr_max@ 0; mww @SYM:t_dr_sum@ 0; mww @SYM:t_wd_n@ 0; mww @SYM:t_fs_n@ 0; mww @SYM:t_fs_max@ 0
+}
+proc hd_str {} {
+  set out ""
+  for {set i 0} {$i < 16} {incr i} {
+    set o [expr {$i * 4}]
+    set n [r1 [expr {@SYM:t_hd_n@ + $o}]]
+    if {$n > 0} {
+      append out [format " F%X:n=%d,avg=%.2f,max=%.2f" $i $n [expr {double([r1 [expr {@SYM:t_hd_sum@ + $o}]]) / $n / 170.0}] [expr {[r1 [expr {@SYM:t_hd_max@ + $o}]] / 170.0}]]
+    }
+  }
+  return $out
+}
+proc dr_str {} {
+  set n [r1 @SYM:t_dr_n@]
+  if {$n == 0} { return "drain n=0" }
+  return [format "drain_n=%d drain_avg_us=%.2f drain_max_us=%.2f watch_drains=%d flash_svc_n=%d flash_svc_max_us=%.0f" $n [expr {double([r1 @SYM:t_dr_sum@]) / $n / 170.0}] [expr {[r1 @SYM:t_dr_max@] / 170.0}] [r1 @SYM:t_wd_n@] [r1 @SYM:t_fs_n@] [expr {[r1 @SYM:t_fs_max@] / 170.0}]]
+}
+proc snap {tag modes} {
+  set b @SYM:s_rx_stats@
+  echo [format "SOAK HV,%s,%s,%s,modes=%s,mode=0x%02x,s_error=0x%x,error_param=0x%x,flags=0x%x,rxf_reason=%d,rxf_count=%d,rx_frames=%d,callbacks=%d,drain_cap=%d,max_drained=%d,fifo_lost=%d,ipk3=%.2f" $tag [tk_str] [isr_str] $modes [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_error_flags@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@] [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+8}]] [r1 [expr {$b+12}]] [r1 [expr {$b+20}]] [ipk3]]
+  echo [format "SOAK HVH,%s,%s,%s" $tag [dr_str] [hd_str]]
+}
+# Heavy frames in the Rx drain (D-FW-2026-10-28-03): board 2 (hook build) is driven by board 1's CAN_SDO_HEAVY cycle (SDO writes x3, FUNC_FLASH every 8th cycle, NMT velocity, SDO write + 2 PDO_2, NMT idle,
+# 250 ms cycle, plus 100 ms real heartbeats). This script only observes: windows of Arg/4... Arg = seconds per window; order: interrupt on, off, on, off (FDCAN_IE restored at the end).
+# Per window: tick intervals (nominal 16000 cycles), control ISR time, handler time per FrameFunction (us), whole-drain time, watch drains, flash service time, mode samples, error words.
+# Aborts: ipk3 above 3 A, bus outside 21.5..25.0 V, abort.flag. The driver (heavy_run.ps1) stops board 1's cycle afterwards.
+set abort ""
+proc window {tag ms} {
+  global abort
+  isr_reset; hd_reset
+  set cnt(18) 0; set cnt(1) 0; set cnt(0) 0; set cnt(2) 0; set other 0
+  set t1 [expr {[clock milliseconds] + $ms}]
+  while {[clock milliseconds] < $t1} {
+    set m [curmode]
+    if {[info exists cnt($m)]} { incr cnt($m) } else { incr other }
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    set vb [vbus]
+    if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+  }
+  snap $tag [format "0x12:%d/0x01:%d/0x00:%d/0x02:%d/other:%d" $cnt(18) $cnt(1) $cnt(0) $cnt(2) $other]
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK HVSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x flags=0x%x term=%d" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@] [r1 @SYM:s_error_flags@] [r1 @SYM:s_can_term_param@]]
+if {$v0 < 21.5 || $v0 > 25.0} { echo "SOAK HVABORT bus out of range"; shutdown }
+# wait for the first heartbeats and the first velocity entry from board 1
+set rx0 [r1 @SYM:s_rx_stats@]
+set tw [clock milliseconds]
+while {[r1 @SYM:s_rx_stats@] == $rx0 && ([clock milliseconds] - $tw) < 30000} { after 20; if {[file exists abort.flag]} { break } }
+if {[r1 @SYM:s_rx_stats@] == $rx0} { echo "SOAK HVABORT no frames from board 1"; shutdown }
+set tw [clock milliseconds]
+while {[curmode] != 0x12 && ([clock milliseconds] - $tw) < 8000} { if {[ipk3] > 3.0} { break } }
+mww @SYM:t_tk_nom@ 16000
+if {[file exists energize.flag]} {
+  # steady variant (board 1 sends no NMT): this script puts board 2 in velocity 0 over SWD, the real heartbeats from board 1 keep the watchdog quiet
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12
+  sleep 300
+}
+echo [format "SOAK HVRUN first_0x12=%d mode=0x%02x err=0x%x" [expr {[curmode] == 0x12}] [curmode] [r1 @SYM:s_error@]]
+mww @SYM:t_ipk3@ 0
+mww @SYM:s_error@ 0
+mww 0x40006454 1
+if {[file exists energize.flag] && $abort == ""} {
+  window "W0_quiet_heartbeats_only" [expr {@SECS@ * 1000}]
+  # wait for the heavy cycle to start (SDO writes seen by the handler hook)
+  set tw [clock milliseconds]
+  hd_reset
+  while {[r1 @SYM:t_hd_n@ ] == 0 && [r1 [expr {@SYM:t_hd_n@ + 48}]] == 0 && ([clock milliseconds] - $tw) < 60000 && $abort == ""} {
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A" }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb" }
+    if {[file exists abort.flag]} { set abort "abort.flag" }
+  }
+}
+if {$abort == ""} { window "W1_irq_on" [expr {@SECS@ * 1000}] }
+if {$abort == ""} { mww 0x40006454 0; window "W2_irq_off" [expr {@SECS@ * 1000}]; mww 0x40006454 1 }
+if {$abort == ""} { window "W3_irq_on" [expr {@SECS@ * 1000}] }
+if {$abort == ""} { mww 0x40006454 0; window "W4_irq_off" [expr {@SECS@ * 1000}]; mww 0x40006454 1 }
+mww 0x40006454 1
+if {$abort != ""} { echo "SOAK HVABORT $abort" }
+echo [format "SOAK HVEND epoch=%d mode=0x%02x err=0x%x" [clock milliseconds] [curmode] [r1 @SYM:s_error@]]
+shutdown

@@ -1,0 +1,9 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+# read-only: the SDO host's (board 1) reply table, counters and TX failures (T-2026-10-28 series)
+for {set i 0} {$i < 6} {incr i} {
+  set b [expr {@SYM:g_sdo_tbl@ + $i * 32}]
+  echo [format "SOAK SDOTBL,%d,tx=%d,rx=%d,timeouts=%d,last_id=0x%x,last_value=0x%x,lat_min_us=%d,lat_max_us=%d" $i [r1 $b] [r1 [expr {$b+4}]] [r1 [expr {$b+8}]] [r1 [expr {$b+12}]] [r1 [expr {$b+20}]] [r1 [expr {$b+24}]] [r1 [expr {$b+28}]]]
+}
+echo [format "SOAK SDOSUM,rounds=%d,hb_sent=%d,tx_fail=%d,unexpected=%d" [r1 @SYM:g_sdo_rounds_done@] [r1 @SYM:g_sdo_hb_sent@] [r1 @SYM:g_sdo_tx_fail@] [r1 @SYM:g_sdo_unexpected@]]
+shutdown

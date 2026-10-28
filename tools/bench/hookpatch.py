@@ -245,3 +245,31 @@ if len(sys.argv) >= 5:
     assert s.count(a) == 1, 'isr decl'
     s = s.replace(a, a + nl + 'volatile uint32_t t_tk_min = 0xFFFFFFFFU, t_tk_max = 0, t_tk_n = 0, t_tk_sum_lo = 0, t_tk_sum_hi = 0, t_tk_nom = 17000U, t_tk_gt2 = 0, t_tk_gt5 = 0, t_tk_gt10 = 0, t_tk_gt20 = 0, t_tk_gt50 = 0;', 1)
     open(p, 'w', newline='').write(s)
+
+# --- CAN handler timing (D-FW-2026-10-28-03, main.c = 1st file): DWT cycles around CANDispatch_handleRxFrame() per FrameFunction (t_hd_n/sum/max[16]), around each whole
+# rxFifoDrain() call (t_dr_n/max/sum_lo, interrupt or main-loop watch), the count of main-loop watch drains (t_wd_n), and around CANDispatch_serviceFlashRequest() (t_fs_n/max). Reset: write 0. ---
+if True:
+    p = sys.argv[1]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    a = 'volatile uint32_t t_tx_request'
+    assert s.count(a) == 1, 'hd decl anchor'
+    s = s.replace(a, 'volatile uint32_t t_hd_n[16], t_hd_sum[16], t_hd_max[16];' + nl +
+                  'volatile uint32_t t_dr_n = 0, t_dr_max = 0, t_dr_sum = 0, t_wd_n = 0, t_fs_n = 0, t_fs_max = 0;' + nl + a, 1)
+    k = '    CANDispatch_handleRxFrame(&rx_frame);'
+    assert s.count(k) == 1, 'hd handle anchor'
+    s = s.replace(k, '    { uint32_t c0_ = DWT->CYCCNT; CANDispatch_handleRxFrame(&rx_frame); uint32_t d_ = DWT->CYCCNT - c0_; uint32_t f_ = (rx_frame.id >> 7) & 0xFU;' + nl +
+                  '      t_hd_n[f_]++; t_hd_sum[f_] += d_; if (d_ > t_hd_max[f_]) t_hd_max[f_] = d_; }', 1)
+    k = '  uint32_t fill_at_entry = HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0);'
+    assert s.count(k) == 1, 'hd entry anchor'
+    s = s.replace(k, k + nl + '  uint32_t t_dr0_ = DWT->CYCCNT;', 1)
+    k = '  CanRxStats_onCallback(&s_rx_stats, fill_at_entry'
+    assert s.count(k) == 1, 'hd exit anchor'
+    s = s.replace(k, '  { uint32_t d_ = DWT->CYCCNT - t_dr0_; t_dr_n++; t_dr_sum += d_; if (d_ > t_dr_max) t_dr_max = d_; }' + nl + k, 1)
+    k = '    rxFifoDrain(&hfdcan1);'
+    assert s.count(k) == 1, 'hd watch anchor'
+    s = s.replace(k, '    t_wd_n++;' + nl + k, 1)
+    k = '    CANDispatch_serviceFlashRequest();'
+    assert s.count(k) == 1, 'hd flash anchor'
+    s = s.replace(k, '    { uint32_t c0_ = DWT->CYCCNT; CANDispatch_serviceFlashRequest(); uint32_t d_ = DWT->CYCCNT - c0_; if (d_ > 2000U) { t_fs_n++; if (d_ > t_fs_max) t_fs_max = d_; } }', 1)
+    open(p, 'w', newline='').write(s)

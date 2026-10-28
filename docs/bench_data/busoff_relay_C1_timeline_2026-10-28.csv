@@ -1,0 +1,14 @@
+event,epoch_ms,detail
+state_at_start,1793178040421,STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=4162070
+openocd_started,1793178040448,total_s=32
+script_running,1793178044744,
+flag_up,1793178052777,pulse=1 ms=500
+relay_on_cmd,1793178052892,pulse=1 ms=500 reply=OK r3=1 auto_off_in_ms=499 returned=1793178052899
+relay_state_after,1793178053730,pulse=1 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=4175383
+flag_down,1793178053743,pulse=1
+flag_up,1793178062757,pulse=2 ms=2000
+relay_on_cmd,1793178062872,pulse=2 ms=2000 reply=OK r3=1 auto_off_in_ms=2000 returned=1793178062881
+relay_state_after,1793178065208,pulse=2 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=4186860
+flag_down,1793178065222,pulse=2
+openocd_done,1793178075765,exit=True
+state_at_end,1793178075783,STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=4197436

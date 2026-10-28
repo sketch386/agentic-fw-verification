@@ -1,0 +1,42 @@
+event,epoch_ms,detail
+state_at_start,1793177736478,STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3858103
+openocd_started,1793177736506,total_s=124
+script_running,1793177738112,
+flag_up,1793177746158,pulse=1 ms=500
+relay_on_cmd,1793177746269,pulse=1 ms=500 reply=OK r3=1 auto_off_in_ms=500 returned=1793177746275
+relay_state_after,1793177747091,pulse=1 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3868723
+flag_down,1793177747103,pulse=1
+flag_up,1793177757115,pulse=2 ms=2000
+relay_on_cmd,1793177757226,pulse=2 ms=2000 reply=OK r3=1 auto_off_in_ms=2000 returned=1793177757232
+relay_state_after,1793177759546,pulse=2 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3881180
+flag_down,1793177759559,pulse=2
+flag_up,1793177769570,pulse=3 ms=5000
+relay_on_cmd,1793177769689,pulse=3 ms=5000 reply=OK r3=1 auto_off_in_ms=5000 returned=1793177769695
+relay_state_after,1793177775020,pulse=3 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=2 uptime_ms=3896653
+flag_down,1793177775033,pulse=3
+flag_up,1793177785045,pulse=4 ms=500
+relay_on_cmd,1793177785148,pulse=4 ms=500 reply=OK r3=1 auto_off_in_ms=500 returned=1793177785153
+relay_state_after,1793177785968,pulse=4 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3907603
+flag_down,1793177785980,pulse=4
+flag_up,1793177795993,pulse=5 ms=2000
+relay_on_cmd,1793177796103,pulse=5 ms=2000 reply=OK r3=1 auto_off_in_ms=2000 returned=1793177796109
+relay_state_after,1793177798427,pulse=5 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3920061
+flag_down,1793177798439,pulse=5
+flag_up,1793177808459,pulse=6 ms=5000
+relay_on_cmd,1793177808577,pulse=6 ms=5000 reply=OK r3=1 auto_off_in_ms=5000 returned=1793177808586
+relay_state_after,1793177813905,pulse=6 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3935543
+flag_down,1793177813917,pulse=6
+flag_up,1793177823929,pulse=7 ms=500
+relay_on_cmd,1793177824046,pulse=7 ms=500 reply=OK r3=1 auto_off_in_ms=500 returned=1793177824046
+relay_state_after,1793177824886,pulse=7 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3946523
+flag_down,1793177824896,pulse=7
+flag_up,1793177834901,pulse=8 ms=2000
+relay_on_cmd,1793177835013,pulse=8 ms=2000 reply=OK r3=1 auto_off_in_ms=2000 returned=1793177835013
+relay_state_after,1793177837333,pulse=8 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3958977
+flag_down,1793177837346,pulse=8
+flag_up,1793177847363,pulse=9 ms=5000
+relay_on_cmd,1793177847494,pulse=9 ms=5000 reply=OK r3=1 auto_off_in_ms=5000 returned=1793177847496
+relay_state_after,1793177852818,pulse=9 STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3974460
+flag_down,1793177852829,pulse=9
+openocd_done,1793177862846,exit=True
+state_at_end,1793177862866,STATE r1=1 r2=1 r3=0 r4=0 failsafe=0 timeout_ms=600000 hb_age_ms=1 uptime_ms=3984504

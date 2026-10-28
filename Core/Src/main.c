@@ -550,6 +550,61 @@ static void serviceSdoHost(void) {
     g_sdo_rounds_done++;
   }
 }
+#ifdef CAN_SDO_HEAVY
+/* Heavy-frame cycle (D-FW-2026-10-28-03, bench host only): a 250 ms cycle of the frames that cost the target the most to handle, to load its main-loop Rx
+ * drain: +0 ms three SDO writes back to back (0x01C gear 15.0, 0x208 termination 0, 0x200 bus gain 0.9842 = the values board 2 already holds), +20 ms
+ * FUNC_FLASH store every CAN_SDO_HEAVY_FLASH_EVERY-th cycle (target is in IDLE then), +80 ms NMT MODE_VELOCITY, +120 ms an SDO write 0x208 and two PDO_2
+ * (targets 0), +200 ms NMT MODE_IDLE. Runs from CAN_BURST_START_MS on while g_heavy_enable is 1. Counters g_heavy_*. */
+volatile uint32_t g_heavy_enable = 1U;
+volatile uint32_t g_heavy_cycles = 0U;
+volatile uint32_t g_heavy_sent = 0U;
+volatile uint32_t g_heavy_flash_sent = 0U;
+static void heavySend(uint32_t func, uint8_t dlc_bytes, const uint8_t *d) {
+  uint32_t dlc = (dlc_bytes == 8U) ? FDCAN_DLC_BYTES_8 : ((dlc_bytes == 2U) ? FDCAN_DLC_BYTES_2 : FDCAN_DLC_BYTES_1);
+  if (sdoHostSendRaw((func << CAN_DISPATCH_FUNC_SHIFT) | (g_burst_target_id & 0x7FU), FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, dlc, d)) { g_heavy_sent++; }
+}
+static void heavyWrite(uint16_t param, uint32_t value) {
+  uint8_t d[8] = { 0x20U, (uint8_t)(param & 0xFFU), (uint8_t)(param >> 8), 0U, 0U, 0U, 0U, 0U };
+  memcpy(&d[4], &value, 4);
+  heavySend(FUNC_RECEIVE_SDO, 8U, d);
+}
+static void serviceHeavyHost(void) {
+  static uint32_t cycle_start = 0U;
+  static uint32_t step = 0U;
+  if (!g_burst_enable || !g_heavy_enable || HAL_GetTick() < (CAN_BURST_START_MS + CAN_SDO_HEAVY_DELAY_MS)) { return; }
+  if (cycle_start == 0U) { cycle_start = HAL_GetTick(); step = 0U; }
+  uint32_t t = HAL_GetTick() - cycle_start;
+  uint8_t nmt[2] = { 0U, (uint8_t)(g_burst_target_id & 0x7FU) };
+  uint8_t pdo[8] = { 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U };
+  if (step == 0U && t >= 0U) {
+#if CAN_SDO_HEAVY_MODE == 1
+    heavyWrite(0x208U, 0U); heavyWrite(0x208U, 0U); heavyWrite(0x208U, 0U);   /* steady-energized variant: only writes that are accepted while energized */
+#else
+    heavyWrite(0x01CU, 0x41700000U); heavyWrite(0x208U, 0U); heavyWrite(0x200U, 0x3F7BF488U);
+#endif
+    step = 1U;
+  } else if (step == 1U && t >= 20U) {
+    if (CAN_SDO_HEAVY_MODE == 0 && (g_heavy_cycles % CAN_SDO_HEAVY_FLASH_EVERY) == (CAN_SDO_HEAVY_FLASH_EVERY - 1U)) {
+      uint8_t fl = 1U;
+      heavySend(FUNC_FLASH, 1U, &fl); g_heavy_flash_sent++;
+    }
+    step = 2U;
+  } else if (step == 2U && t >= 80U) {
+    if (CAN_SDO_HEAVY_MODE == 0) { nmt[0] = 0x12U; heavySend(FUNC_NMT, 2U, nmt); }
+    step = 3U;
+  } else if (step == 3U && t >= 120U) {
+    heavyWrite(0x208U, 0U); heavySend(FUNC_RECEIVE_PDO_2, 8U, pdo); heavySend(FUNC_RECEIVE_PDO_2, 8U, pdo);
+    step = 4U;
+  } else if (step == 4U && t >= 200U) {
+    if (CAN_SDO_HEAVY_MODE == 0) { nmt[0] = 0x01U; heavySend(FUNC_NMT, 2U, nmt); }
+    step = 5U;
+  } else if (step == 5U && t >= 250U) {
+    g_heavy_cycles++;
+    cycle_start = HAL_GetTick();
+    step = 0U;
+  }
+}
+#endif /* CAN_SDO_HEAVY */
 #endif /* CAN_SDO_HOST */
 #endif /* CAN_BURST_HOST */
 
@@ -837,6 +892,9 @@ int main(void)
 #ifdef CAN_BURST_HOST
 #ifdef CAN_SDO_HOST
     serviceSdoHost();
+#ifdef CAN_SDO_HEAVY
+    serviceHeavyHost();
+#endif
 #elif defined(CAN_RACE_HOST)
     serviceRaceHost();
 #else

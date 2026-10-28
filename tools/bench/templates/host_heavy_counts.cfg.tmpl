@@ -1,0 +1,5 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+# board 1 (heavy-frame host, read-only): cycle counters, no flash counter (compiled out in the steady variant)
+echo [format "SOAK HEAVYCNT enable=%d cycles=%d sent=%d tx_fail=%d hb_sent=%d" [r1 @SYM:g_heavy_enable@] [r1 @SYM:g_heavy_cycles@] [r1 @SYM:g_heavy_sent@] [r1 @SYM:g_sdo_tx_fail@] [r1 @SYM:g_sdo_hb_sent@]]
+shutdown

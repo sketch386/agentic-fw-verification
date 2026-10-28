@@ -1,0 +1,100 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc psr {} { return [r1 0x40006444] }
+proc ecr {} { return [r1 0x40006440] }
+proc row {tag} {
+  global t0
+  set p [psr]; set e [ecr]
+  echo [format "SOAK BO,%s,%d,PSR=0x%08x,BO=%d,EP=%d,LEC=%d,TEC=%d,REC=%d,INIT=%d,TXBRP=0x%x,busoff_cnt=%d,flags=0x%x,mode=0x%02x,rx_frames=%d" $tag [expr {[clock milliseconds] - $t0}] $p [expr {($p >> 7) & 1}] [expr {($p >> 5) & 1}] [expr {$p & 7}] [expr {$e & 0xFF}] [expr {($e >> 8) & 0x7F}] [expr {[r1 0x40006418] & 1}] [r1 0x400064C8] [r1 @SYM:t_busoff_cnt@] [r1 @SYM:s_error_flags@] [curmode] [r1 @SYM:s_rx_stats@]]
+}
+proc errs {} { return [format "err=0x%x,eparam=0x%x,flags=0x%x" [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_error_flags@]] }
+proc rowe {tag} {
+  set p [psr]; set e [ecr]
+  echo [format "SOAK BR,%s,%d,BO=%d,EP=%d,LEC=%d,TEC=%d,REC=%d,INIT=%d,TXBRP=0x%x,busoff_cnt=%d,%s,mode=0x%02x,rx_frames=%d,fl=%d,ipk3=%.2f" $tag [clock milliseconds] [expr {($p >> 7) & 1}] [expr {($p >> 5) & 1}] [expr {$p & 7}] [expr {$e & 0xFF}] [expr {($e >> 8) & 0x7F}] [expr {[r1 0x40006418] & 1}] [r1 0x400064C8] [r1 @SYM:t_busoff_cnt@] [errs] [curmode] [r1 @SYM:s_rx_stats@] [expr {[r1 0x40006490] & 0xF}] [ipk3]]
+}
+# CAN bus-off with the RELAY-3 short (T-2026-10-28 series). busoff_relay.ps1 raises short.flag around each relay pulse; while the flag exists this script injects one SDO read (0x601,
+# param 0x100) every 10 ms into board 2's dispatcher so it tries to transmit into the shorted bus, and samples without pause; otherwise it samples every 50 ms.
+# If energize.flag exists at the start, board 2 is energized in MODE_VELOCITY (target 0) once real heartbeats from board 1 arrive (CAN_SDO_HB_MS image); the watchdog is NOT fed over SWD.
+# Aborts (energized): ipk3 above 3 A, bus outside 21.5..25.0 V, abort.flag. Arg = seconds to run. Rows: SOAK BR,tag,epoch_ms,...
+set abort ""
+set energized 0
+sleep 300
+set v0 [vbus]
+echo [format "SOAK BRSTART epoch=%d vbus=%.3f mode=0x%02x %s" [clock milliseconds] $v0 [curmode] [errs]]
+if {[curmode] != 0} { echo "SOAK BRABORT not DISABLED"; shutdown }
+if {$v0 < 21.5 || $v0 > 25.0} { echo "SOAK BRABORT bus out of range"; shutdown }
+mww @SYM:s_can_term_param@ 1
+sleep 400
+rowe baseline
+if {[file exists energize.flag]} {
+  nmt 0x01
+  sleep 300
+  set rx0 [r1 @SYM:s_rx_stats@]
+  set tw [clock milliseconds]
+  while {[r1 @SYM:s_rx_stats@] == $rx0 && ([clock milliseconds] - $tw) < 5000} { after 20; if {[file exists abort.flag]} { break } }
+  if {[r1 @SYM:s_rx_stats@] == $rx0} { echo "SOAK BRABORT no heartbeats"; mww @SYM:s_can_term_param@ 0; shutdown }
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12
+  sleep 200
+  set energized 1
+  rowe energized
+}
+set tend [expr {[clock milliseconds] + @SECS@ * 1000}]
+set lastinj 0; set inj 0; set n 0; set maxtec 0; set lastrow 0
+while {[clock milliseconds] < $tend} {
+  set sh [file exists short.flag]
+  if {$sh && ([clock milliseconds] - $lastinj) >= 10} { send 0x601 3 0x00010040 0; incr inj; set lastinj [clock milliseconds] }
+  if {$sh} { rowe short } else { rowe run }
+  set tec [expr {[ecr] & 0xFF}]
+  if {$tec > $maxtec} { set maxtec $tec }
+  incr n
+  if {$energized} {
+    set vb [vbus]
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; break }
+    if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  if {[file exists abort.flag]} { set abort "abort.flag"; break }
+  if {!$sh} { sleep 50 }
+}
+if {$abort != ""} { echo "SOAK BRABORT $abort" }
+if {$energized} { nmt 0x01; sleep 300; rowe idle_after; nmt 0x00; sleep 300 }
+rowe final
+echo [format "SOAK BRSUM samples=%d injected=%d max_tec=%d busoff_cnt=%d" $n $inj $maxtec [r1 @SYM:t_busoff_cnt@]]
+mww @SYM:s_can_term_param@ 0
+sleep 300
+shutdown

@@ -1,0 +1,4 @@
+openocd_started,1793178739020,secs_per_window=8
+openocd_done,1793178786156,exited=True
+board1_stop,1793178787513,SOAK HEAVYSTOP enable=0 cycles=135 sent=1100 flash_sent=17 tx_fail=0 hb_sent=342 unexpected=270
+board2_safe_idle,1793178789141,SOAK SAFE before mode=0x01 err=0x0 SOAK SAFE after mode=0x00 err=0x0

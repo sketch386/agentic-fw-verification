@@ -1,0 +1,4 @@
+openocd_started,1793178811745,secs_per_window=8
+openocd_done,1793178878791,exited=True
+board1_stop,1793178880078,<USER_HOME>/AppData/Local/Temp/motor-bench/run_tcl_tmp.cfg:6: Error: wrong # args: should be "r1 a"
+board2_safe_idle,1793178881695,SOAK SAFE before mode=0x12 err=0x0 SOAK SAFE after mode=0x00 err=0x0

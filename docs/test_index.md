@@ -47,6 +47,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-24-15 real CAN heartbeats across a flush (0.5 s, interrupt off 3 s, 1.6 s) | Pass: session kept below 1 s and with the interrupt off, DAMPING at 950 ms above 1 s (designed) | D-FW-2026-10-24-15 |
 | T-2026-10-24-16 Rx FIFO fix in position, velocity 20 rad/s, torque, current under bursts with read fail and interrupt off | Pass with finding: modes and tracking kept; tick start +-12 us only in the interrupt-off case; torque and current did not spin | D-FW-2026-10-24-16 |
 | T-2026-10-28-01 relay-driven cold starts (board 2 x5, board 1 x3) and relay board commissioning | Pass on board 2 (5/5 clean); board 1 reads encoder fault at every start (magnet not detected, STATUS 0x13); CAN short relay not exercised | D-FW-2026-10-28-01 |
+| T-2026-10-28-02 CAN bus-off with the relay-3 short (DISABLED pulses x9 and 10 s; energized velocity 0 with real heartbeats, 0.5 s and 2 s) | Pass: bus-off serviced and link back without reset 12/12; energized 0.5 s keeps the mode, 2 s drops to DAMPING at 1003 ms (designed); transceiver touch check and shorts over 10 s Not tested | D-FW-2026-10-28-02 |
+| T-2026-10-28-03 heavier frames in the main-loop Rx drain (SDO writes, NMT, FUNC_FLASH, PDO_2), Rx interrupt on / off, energized velocity 0 | Pass with findings: modes kept, no mis-decode, interrupt-on tick unaffected; interrupt off: tick up to 23.6 us late (cheap frames +-12 us) and 13% of back-to-back SDO writes lost; mode transitions disturb the tick interval; control-quality effect Not measured | D-FW-2026-10-28-03 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
