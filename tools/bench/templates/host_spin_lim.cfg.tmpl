@@ -1,0 +1,108 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc cc {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+set rows {}
+# Torque and current modes with the rotor really spinning (T-2026-10-28-04). Torque: host PDO_3 (injected over SWD, also keeps the watchdog quiet), host units: rotor torque = host / 15.
+# Current: MODE_CURRENT has no CAN target path (FocController_setCurrentTargetQD has no caller), so iq is written into s_cc.i_q_target over SWD each loop; it is cut to 0 at |v| >= 60 rad/s.
+# Aborts: ipk3 above 3 A (3 ticks), |v| above 125 rad/s (overspeed trip is 150), bus outside 21.5..25.0 V, abort.flag. Rows: SOAK SP,<tag>,t_ms,v,iq_meas,iq_target,torque_meas,torque_setpoint,limiting,ipk3,vbus,mode
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 6000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc step {tag kind val ms} {
+  global abort
+  if {![waitrest]} { echo "SOAK SPSKIP $tag not at rest v=[vel]"; return }
+  nmt 0x01
+  sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  if {$kind == "torque"} { nmt 0x11 } else { nmt 0x10 }
+  sleep 120
+  set t0 [clock milliseconds]
+  set lasthb 0; set n 0; set vmax 0.0; set cut 0; set tcut 0; set a1 ""; set log {}; set pkmax 0.0; set pkt 0; set pkv 0.0; set capped 0
+  if {$kind == "torque"} { set emode 17 } else { set emode 16 }
+  while {1} {
+    set t [expr {[clock milliseconds] - $t0}]
+    if {$t > $ms} { break }
+    set v [vel]
+    if {abs($v) > $vmax} { set vmax [expr {abs($v)}] }
+    if {$kind == "torque"} {
+      send 0x401 8 0 [f2bits $val]
+    } else {
+      if {!$cut && abs($v) >= 60.0} { set cut 1; set tcut $t }
+      if {$cut} { mww [expr {@SYM:s_cc@ + 44}] 0 } else { mww [expr {@SYM:s_cc@ + 44}] [f2bits $val] }
+      mww [expr {@SYM:s_cc@ + 48}] 0
+      if {($t - $lasthb) > 100} { hb; set lasthb $t }
+    }
+    set ip [ipk3]; set vb [vbus]; set m [curmode]
+    if {$ip > $pkmax} { set pkmax $ip; set pkt $t; set pkv $v }
+    incr n
+    if {$n % 3 == 0} { lappend log [format "%d:%.1f:%.2f:%.2f:%.2f" $t $v [cc 36] [pcf 64] $ip] }
+    if {$kind == "torque" && abs($v) >= 999.0} { set capped $t; break }
+    if {$ip > 3.0} { set abort "ipk3 $ip A at $tag"; break }
+    if {abs($v) > 125.0} { set abort "speed $v at $tag"; break }
+    if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb at $tag"; break }
+    if {[file exists abort.flag]} { set abort "abort.flag"; break }
+    if {$m != $emode} { echo [format "SOAK SPMODE %s left 0x%02x -> 0x%02x at %d ms" $tag $emode $m $t]; break }
+  }
+  if {$kind == "current"} { mww [expr {@SYM:s_cc@ + 44}] 0 }
+  echo [format "SOAK SP,%s,n=%d,vmax=%.1f,v_end=%.1f,iq_meas=%.3f,iq_target=%.3f,torque_meas=%.4f,torque_setpoint=%.4f,limiting=%d,ipk3=%.2f,vbus=%.2f,mode=0x%02x,s_error=0x%x,cut_at_ms=%d,capped_at_ms=%d,ipk3_max_at_ms=%d,v_at_ipk3_max=%.1f" $tag $n $vmax [vel] [cc 36] [cc 44] [pcf 64] [pcf 80] [expr {[r1 [expr {@SYM:s_pc@ + 96}]] & 0xff}] [ipk3] [vbus] [curmode] [r1 @SYM:s_error@] $tcut $capped $pkt $pkv]
+  echo "SOAK SPTRACE,$tag,t_ms:v:iq_meas:torque_meas:ipk3 $log"
+  nmt 0x01
+  sleep 200
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK SPSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK SPABORT start state"; shutdown }
+catch {
+  nmt 0x01
+  sleep 300
+  foreach s {{T_p0.6 torque 0.6 1400} {T_m0.6 torque -0.6 1400} {T_p0.9 torque 0.9 1400}} {
+    if {$abort != ""} { break }
+    step [lindex $s 0] [lindex $s 1] [lindex $s 2] [lindex $s 3]
+  }
+}
+if {$abort != ""} { echo "SOAK SPABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK SPEND epoch=%d mode=0x%02x err=0x%x v=%.1f" [clock milliseconds] [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

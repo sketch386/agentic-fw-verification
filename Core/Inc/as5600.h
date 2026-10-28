@@ -101,6 +101,14 @@ typedef struct {
   int16_t  delta_counts;      /* wrapped count change over the last delta_intervals sample intervals */
   uint32_t delta_cycles;      /* cycles spanned by those intervals */
   uint8_t  delta_intervals;   /* number of intervals averaged (1..4) */
+  /* Alpha-beta tracked angle (D-FW-2026-10-28-06, branch fix-commutation-angle-smoothing): the raw sample is not trusted on its own, its timing varies by
+   * about +-0.1 rad electrical at 80 rad/s (read phase against the sensor's own update, interrupts inside the transfer). filt_pos is the tracked
+   * angle in counts (0..4096) at DWT stamp filt_tick, filt_vel counts per DWT cycle; filt_valid == 0 means no tracked state (first sample, or a poll
+   * failed): consumers fall back to raw_angle + the delta_* slope. Committed together with raw_angle. */
+  float    filt_pos;
+  float    filt_vel;
+  uint32_t filt_tick;
+  uint8_t  filt_valid;
   uint16_t hist_raw[5];       /* ring of the last 5 adjacent good samples (main loop only) */
   uint32_t hist_tick[5];
   uint8_t  hist_n;

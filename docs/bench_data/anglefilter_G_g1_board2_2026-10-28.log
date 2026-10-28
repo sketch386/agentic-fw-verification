@@ -1,0 +1,6 @@
+SOAK LVSTART epoch=1793180551445 vbus=22.003 mode=0x00 err=0x0
+SOAK LV,p40,target=40.0,n=172,v_mean=39.99,v_std=1.28,mean_abs_err=1.03,iq_mean=0.225,iq_std=0.104,id_std=0.130,vmax=42.6,ipk3=0.62,s_error=0x0,mode=0x12
+SOAK LV,p70,target=70.0,n=172,v_mean=70.08,v_std=2.21,mean_abs_err=1.79,iq_mean=0.256,iq_std=0.151,id_std=0.286,vmax=74.7,ipk3=0.94,s_error=0x0,mode=0x12
+SOAK LV,m70,target=-70.0,n=166,v_mean=-70.03,v_std=2.14,mean_abs_err=1.77,iq_mean=-0.275,iq_std=0.134,id_std=0.306,vmax=74.9,ipk3=1.12,s_error=0x0,mode=0x12
+SOAK LV,p70b,target=70.0,n=147,v_mean=70.08,v_std=2.22,mean_abs_err=1.81,iq_mean=0.254,iq_std=0.146,id_std=0.313,vmax=74.6,ipk3=1.03,s_error=0x0,mode=0x12
+SOAK LVEND mode=0x00 err=0x0 v=0.0

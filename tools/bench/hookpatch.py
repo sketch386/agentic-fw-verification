@@ -273,3 +273,15 @@ if True:
     assert s.count(k) == 1, 'hd flash anchor'
     s = s.replace(k, '    { uint32_t c0_ = DWT->CYCCNT; CANDispatch_serviceFlashRequest(); uint32_t d_ = DWT->CYCCNT - c0_; if (d_ > 2000U) { t_fs_n++; if (d_ > t_fs_max) t_fs_max = d_; } }', 1)
     open(p, 'w', newline='').write(s)
+
+# --- AS5600 tracker gains as variables (D-FW-2026-10-28-06, as5600.c = 5th file): t_filt_alpha / t_filt_beta, tuned over SWD; only if the source has the tracker ---
+if len(sys.argv) >= 6:
+    p = sys.argv[5]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    a = '#define AS5600_FILT_ALPHA             0.12f'
+    b = '#define AS5600_FILT_BETA              0.008f'
+    if a in s and b in s:
+        s = s.replace(a, 'volatile float t_filt_alpha = 0.12f;' + nl + 'volatile float t_filt_beta = 0.008f;' + nl + '#define AS5600_FILT_ALPHA             t_filt_alpha', 1)
+        s = s.replace(b, '#define AS5600_FILT_BETA              t_filt_beta', 1)
+        open(p, 'w', newline='').write(s)

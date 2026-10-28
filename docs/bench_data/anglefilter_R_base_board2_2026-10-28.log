@@ -1,0 +1,8 @@
+SOAK RVSTART epoch=1793180866014 vbus=22.003 mode=0x00 err=0x0
+SOAK RV,r20,target=20.0,reversals=9,vmax=23.0,ipk3=0.65,s_error=0x0,mode=0x12,left_mode=0
+SOAK RV,r40,target=40.0,reversals=9,vmax=42.5,ipk3=0.73,s_error=0x0,mode=0x12,left_mode=0
+SOAK RV,r70,target=70.0,reversals=9,vmax=73.4,ipk3=1.82,s_error=0x0,mode=0x12,left_mode=0
+SOAK RV,r20b,target=20.0,reversals=9,vmax=23.7,ipk3=0.62,s_error=0x0,mode=0x12,left_mode=0
+SOAK RV,r40b,target=40.0,reversals=9,vmax=42.5,ipk3=0.88,s_error=0x0,mode=0x12,left_mode=0
+SOAK RV,r70b,target=70.0,reversals=9,vmax=73.9,ipk3=1.73,s_error=0x0,mode=0x12,left_mode=0
+SOAK RVEND mode=0x00 err=0x0 v=0.6
