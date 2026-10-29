@@ -185,7 +185,7 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
                              I2C_MEMADD_SIZE_8BIT, buf, 2, AS5600_I2C_TIMEOUT_MS);
   if (status != HAL_OK) {
     dev->delta_cycles = 0U;      /* the previous sample is no longer adjacent: no extrapolation */
-    dev->filt_valid = 0U;
+    /* filt_valid stays: the tracked state keeps projecting (capped at 3 ms in motor_hal.c, after which foc_controller.c coasts), so one failed poll does not drop the lead (D-FW-2026-10-28-08) */
     dev->delta_intervals = 0U;
     dev->hist_n = 0U;
     dev->status_countdown = 0U;  /* re-read STATUS on the next good poll */
@@ -248,9 +248,9 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
    * raw sample and the slope above when there is no adjacent previous sample. */
   float f_pos = dev->filt_pos;
   float f_vel = dev->filt_vel;
-  uint8_t f_valid = (had_prev && dev->filt_valid) ? 1U : 0U;
+  uint8_t f_valid = dev->filt_valid ? 1U : 0U;
+  uint32_t dt = raw_angle_tick_cycles - dev->filt_tick;
   if (f_valid) {
-    uint32_t dt = raw_angle_tick_cycles - dev->filt_tick;
     if (dt == 0U || dt > (SystemCoreClock / 1000U) * 3U) {
       f_valid = 0U;
     } else {
@@ -264,7 +264,13 @@ HAL_StatusTypeDef AS5600_update(volatile AS5600_HandleTypeDef *dev) {
   }
   if (!f_valid) {
     f_pos = (float)raw_angle;
-    f_vel = (delta_cycles != 0U) ? ((float)delta_counts / (float)delta_cycles) : 0.f;
+    if (delta_cycles != 0U) {
+      f_vel = (float)delta_counts / (float)delta_cycles;
+    } else if (dev->filt_valid && dt <= (SystemCoreClock / 1000U) * 20U) {
+      f_vel = dev->filt_vel;   /* no slope after failed polls: keep the tracked velocity over an outage up to 20 ms */
+    } else {
+      f_vel = 0.f;
+    }
   }
 
   /* STATUS (magnet detect) only every AS5600_STATUS_EVERY_N_POLLS-th poll, or immediately while a
