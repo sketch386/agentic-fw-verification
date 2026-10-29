@@ -1,0 +1,13 @@
+SOAK ASSTART vbus=21.978 mode=0x00 err=0x0
+SOAK ASENTRY,entry_stopped,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x200000,ipk3=0.18
+SOAK AS,rest_gap0,v=0.0,window_ms=3,ticks_in_window=52,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x200000,
+raw_before=2551,2548,2561,raw_in_window=2550,2554,2557,ipk3=0.21
+SOAK AS,rest_gap3,v=0.0,window_ms=10,ticks_in_window=142,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x20000
+0,raw_before=2556,2551,2558,raw_in_window=2560,2548,2556,ipk3=0.23
+SOAK AS,rest_gap8,v=0.0,window_ms=12,ticks_in_window=147,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x20000
+0,raw_before=2552,2550,2557,raw_in_window=2556,2549,2557,ipk3=0.18
+SOAK AS,spin40_gap0,v=11.3,window_ms=3,ticks_in_window=55,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x2000
+00,raw_before=2547,2553,2561,raw_in_window=2541,2551,2555,ipk3=0.32
+SOAK AS,spin40_gap3,v=13.7,window_ms=8,ticks_in_window=104,mode_in=0x01,err_in=0x200000,mode_after=0x01,err_after=0x200
+000,raw_before=2549,2555,2568,raw_in_window=2545,2547,2558,ipk3=0.32
+SOAK ASEND mode=0x00 err=0x200000

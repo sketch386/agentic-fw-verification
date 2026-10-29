@@ -79,12 +79,27 @@ proc trial {tag hv gap} {
   echo [format "SOAK AS,%s,v=%.1f,window_ms=%d,ticks_in_window=%d,mode_in=0x%02x,err_in=0x%x,mode_after=0x%02x,err_after=0x%x,raw_before=%s,raw_in_window=%s,ipk3=%.2f" $tag [vel] [expr {$tb - $ta}] [expr {$n1 - $n0}] $m1 $e1 $m2 $e2 $r0 $r1_ [ipk3]]
   nmt 0x01; sleep 300
 }
+proc entry_trial {tag} {
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  adc_stop
+  sleep 20
+  nmt 0x12
+  sleep 60
+  set m1 [curmode]; set e1 [r1 @SYM:s_error@]
+  adc_start
+  sleep 40
+  echo [format "SOAK ASENTRY,%s,mode_in=0x%02x,err_in=0x%x,mode_after=0x%02x,err_after=0x%x,ipk3=%.2f" $tag $m1 $e1 [curmode] [r1 @SYM:s_error@] [ipk3]]
+  nmt 0x01; sleep 200
+}
 sleep 300
 set v0 [vbus]
 echo [format "SOAK ASSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
 if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK ASABORT start state"; shutdown }
 catch {
   nmt 0x01; sleep 300
+  entry_trial entry_stopped
   foreach g {0 3 8} {
     if {$abort != ""} { break }
     trial [format "rest_gap%d" $g] 0.0 $g
