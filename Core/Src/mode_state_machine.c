@@ -596,6 +596,14 @@ void ModeStateMachine_setMode(MSM_Mode mode) {
        * this, a flash op that had already begun (and thus could no longer be refused by its own
        * ModeStateMachine_isEnergized()/beginFlashOp() check) could still be followed moments later
        * by this function energizing the controller mid-operation. */
+      /* D-FW-2026-10-29-04: a calibration starts with a neutral-duty current-offset measurement and then an open-loop sweep, so it is only valid from a state in which the
+       * rotor is not driven: DISABLED, IDLE, DEBUG. Requested from any energized mode (or DAMPING) it shorted the windings of a spinning rotor (3.99 A 3-tick peak at 30 rad/s,
+       * more than the 7.5 A trip would allow at the speed limit). Refused like any other illegal transition: IDLE and ERROR_INVALID_MODE. */
+      if (!(s_mode == MODE_DISABLED || s_mode == MODE_IDLE || s_mode == MODE_DEBUG)) {
+        s_mode = MODE_IDLE;
+        ModeStateMachine_setErrorBits(ERROR_INVALID_MODE);
+        goto critical_section_exit;
+      }
       if (s_flash_op_in_progress) {
         s_mode = MODE_IDLE;
         ModeStateMachine_setErrorBits(ERROR_NOT_READY);
