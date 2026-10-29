@@ -132,6 +132,9 @@ typedef enum {
   PARAM_CAN_RX_FAULT_REASON                   = 0x240U,
   PARAM_CAN_RX_FAULT_COUNT                    = 0x244U,
   PARAM_CAN_RX_FAULT_FRAME                    = 0x248U,
+  /* Config source (D-FW-2026-10-28-12): read-only uint32, 1 = the running configuration is the defaults because the flash page held no valid record at the last boot/load
+   * (an interrupted store leaves an erased page), 0 = a valid record is in use or was saved since. */
+  PARAM_CONFIG_DEFAULTED                      = 0x24CU,
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;

@@ -1,0 +1,59 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc page {} { set w {}; for {set k 0} {$k < 4} {incr k} { lappend w [format %08x [r1 [expr {0x0801F800 + 4*$k}]]] }; return $w }
+# Config source flag (D-FW-2026-10-28-12): print s_config_defaulted_param (SDO 0x24C), gear, error words, and what a closed-loop request does. With @SECS@ = 1 the page is erased first (OpenOCD flash erase) and the board reset.
+proc state {tag} {
+  echo [format "SOAK CFGD,%s,mode=0x%02x,s_error=0x%x,error_param=0x%x,defaulted=%d,gear_bits=%08x,page=%s" $tag [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_config_defaulted_param@] [r1 @SYM:s_gear_applied@] [page]]
+}
+if {@SECS@ == 1} {
+  halt
+  flash erase_address 0x0801F800 0x800
+  reset run
+  sleep 2500
+} else {
+  sleep 300
+}
+state boot
+nmt 0x01
+sleep 300
+nmt 0x12
+sleep 300
+state after_vel_request
+nmt 0x01
+sleep 200
+state final
+shutdown
