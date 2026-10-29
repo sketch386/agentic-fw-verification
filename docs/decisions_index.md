@@ -223,3 +223,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-01 | 2026-10-30 | P1 ADC freshness guard at 40/70 rad/s and at entry: trips, peak <= 0.44 A, no change | decisions/2026-10.md |
 | D-FW-2026-10-30-02 | 2026-10-30 | P2 mode requests from TORQUE/CURRENT sources and 60-98 rad/s: <= 1.67 A, one 3.17 A outlier at 98 rad/s, no change | decisions/2026-10.md |
 | D-FW-2026-10-30-03 | 2026-10-30 | P3 stall detection: ERROR_STALL 0x400000, trip after 1 s at the current limit with the rotor under 2 rad/s (FAULT-POLICY); 3/3 trips at 1.09 s, no false trip in a 15 min soak | decisions/2026-10.md |
+| D-FW-2026-10-30-04 | 2026-10-30 | P4 two-page config record (pages 63/62, sequence trailer): 300 resets + 40 real power cuts in the store window, 0 lost calibrations, 0 hangs (FAULT-POLICY) | decisions/2026-10.md |

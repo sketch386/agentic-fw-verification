@@ -89,7 +89,7 @@ void NMI_Handler(void)
   {
     uint32_t eccr = FLASH->ECCR;
     if ((eccr & FLASH_ECCR_ECCD) != 0U && ConfigStore_isConfigFlashAddress(0x08000000UL | (eccr & FLASH_ECCR_ADDR_ECC)) != 0U) {
-      ConfigStore_noteEccError();
+      ConfigStore_noteEccError(0x08000000UL | (eccr & FLASH_ECCR_ADDR_ECC));
       FLASH->ECCR = eccr | FLASH_ECCR_ECCD;   /* write 1 to clear */
       return;
     }

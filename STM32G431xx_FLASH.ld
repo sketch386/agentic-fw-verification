@@ -71,8 +71,8 @@ ENTRY(Reset_Handler)
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 32K
-FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 126K
-CONFIG (rx)     : ORIGIN = 0x8000000 + 126K, LENGTH = 2K
+FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 124K
+CONFIG (rx)     : ORIGIN = 0x8000000 + 124K, LENGTH = 4K   /* pages 62 and 63: two-page config record (D-FW-2026-10-30-04) */
 }
 
 /* Highest address of the user mode stack */
