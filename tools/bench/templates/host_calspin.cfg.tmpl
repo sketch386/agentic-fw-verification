@@ -39,7 +39,7 @@ proc send {id size lo hi} {
 }
 proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
 set abort ""
-# T-2026-10-29-05: calibration requested while the rotor spins (velocity mode, @SECS@ = rotor rad/s target). The current-offset step of the calibration averages the phase-current ADC with neutral duty (a short) while
+# T-2026-10-29-05: calibration requested while the rotor spins (velocity mode, @SECS@ = rotor rad/s target; 0 = from IDLE at rest, the normal flow). The current-offset step of the calibration averages the phase-current ADC with neutral duty (a short) while
 # the rotor turns: do the RAM offsets (current_sense adc_reading_offset) end up biased, what is the idle phase current afterwards, how does the calibration end. Aborts (NMT IDLE) on ipk3 3 A, vbus < 18 V, 25 s.
 # WARNING: a calibration that completes stores a new flux offset in the config page: restore the page from the saved copy afterwards (host_pagerestore).
 proc waitrest {} {
@@ -56,16 +56,18 @@ set hv [expr {@SECS@ / 15.0}]
 catch {
   mww @SYM:s_error@ 0
   mww @SYM:t_ipk3@ 0
-  nmt 0x12; sleep 100
-  set t0 [clock milliseconds]
-  while {1} {
-    send 0x301 8 0 [f2bits $hv]
-    if {abs([vel]) >= 0.9 * @SECS@} { break }
-    if {[ipk3] > 3.0 || ([clock milliseconds] - $t0) > 5000 || [curmode] != 0x12} { set abort "spin-up v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+  if {@SECS@ > 0} {
+    nmt 0x12; sleep 100
+    set t0 [clock milliseconds]
+    while {1} {
+      send 0x301 8 0 [f2bits $hv]
+      if {abs([vel]) >= 0.9 * @SECS@} { break }
+      if {[ipk3] > 3.0 || ([clock milliseconds] - $t0) > 5000 || [curmode] != 0x12} { set abort "spin-up v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+    }
   }
   if {$abort == ""} {
     set t1 [clock milliseconds]
-    while {([clock milliseconds] - $t1) < 300} { send 0x301 8 0 [f2bits $hv] }
+    if {@SECS@ > 0} { while {([clock milliseconds] - $t1) < 300} { send 0x301 8 0 [f2bits $hv] } }
     echo [format "SOAK CSSPIN v=%.1f ipk3=%.2f offsets=%s" [vel] [ipk3] [offs]]
     mww @SYM:t_ipk3@ 0
     nmt 0x05
