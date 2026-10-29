@@ -1,0 +1,59 @@
+
+SOAK RSPRE,1,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,1,d=23,sent_at=23,alive=1,mode=0x00,s_error=0x0,defaulted=0,gear_bits=41700000,ECCR=00000000,FSR=00000000,page=
+4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 e6476105
+SOAK RSPRE,2,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,2,d=1,sent_at=2,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=ff
+ffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,3,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,3,d=18,sent_at=18,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=
+ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,4,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,4,d=11,sent_at=11,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=
+ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,5,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,5,d=9,sent_at=9,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=ff
+ffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,6,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,6,d=2,sent_at=3,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=ff
+ffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,7,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,7,d=2,sent_at=3,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=ff
+ffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,8,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,8,d=17,sent_at=17,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=
+ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,9,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,9,d=10,sent_at=10,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=
+ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,10,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,10,d=9,sent_at=9,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page=f
+fffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,11,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,11,d=19,sent_at=19,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page
+=ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,12,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,12,d=30,sent_at=30,alive=1,mode=0x00,s_error=0x0,defaulted=0,gear_bits=41700000,ECCR=00000000,FSR=00000000,page
+=4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 e6476105
+SOAK RSPRE,13,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,13,d=21,sent_at=21,alive=1,mode=0x00,s_error=0x0,defaulted=1,gear_bits=3f800000,ECCR=00000000,FSR=00000000,page
+=ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff
+SOAK RSPRE,14,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 
+e6476105
+SOAK RS,14,d=22,sent_at=22,alive=0,HANG,ECCR=8001f818,FSR=00000000,page=4d435347 00000002 00000001 000003e8 41700000 
+47450000 0000000e fffffff2 ffffffff ffffffff ffffffff ffffffff
+
+

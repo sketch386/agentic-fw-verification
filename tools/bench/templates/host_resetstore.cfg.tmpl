@@ -1,0 +1,74 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+# T-2026-10-29-01: system reset at 0..30 ms after a FUNC_FLASH store request (inside the 22 ms erase + program window). After each reset: does the board boot
+# (control tick counter advances), mode/error, config source flag, FLASH ECCR/SR, page words. The page is rewritten from page_board2.bin before every trial (halt, flash write_image).
+# @SECS@ = number of trials. A hang (tick not advancing after 3 s) stops the series and leaves the board for the driver to inspect.
+proc page {} { set w {}; for {set k 0} {$k < 12} {incr k} { if {[catch {lappend w [format %08x [r1 [expr {0x0801F800 + 4*$k}]]]} e]} { lappend w ERR } }; return $w }
+proc fwait {} { for {set k 0} {$k < 2000} {incr k} { if {([r1 0x40022010] & 0x10000) == 0} { return 1 } }; return 0 }
+proc restore {} {
+  halt
+  set words {0x4d435347 0x00000002 0x00000001 0x000003e8 0x41700000 0x47450000 0x0000000e 0x3fa5c602 0x00001388 0x00000001 0x3f7bf488 0xe6476105}
+  mww 0x40022008 0x45670123
+  mww 0x40022008 0xCDEF89AB
+  mww 0x40022010 0xC3FB
+  mww 0x40022014 [expr {(1 << 1) | (63 << 3)}]
+  mww 0x40022014 [expr {(1 << 1) | (63 << 3) | (1 << 16)}]
+  fwait
+  mww 0x40022010 0xC3FB
+  mww 0x40022014 1
+  for {set k 0} {$k < 12} {incr k 2} {
+    mww [expr {0x0801F800 + 4*$k}] [expr {[lindex $words $k] & 0xFFFFFFFF}]
+    mww [expr {0x0801F800 + 4*$k + 4}] [expr {[lindex $words [expr {$k+1}]] & 0xFFFFFFFF}]
+    fwait
+    mww 0x40022010 0xC3FB
+  }
+  mww 0x40022014 [expr {1 << 31}]
+  reset run
+  sleep 1400
+}
+proc ticks {} { return [r1 @SYM:t_isr_n@] }
+set hangs 0
+for {set i 1} {$i <= @SECS@} {incr i} {
+  restore
+  set pr [page]
+  set d [expr {19 + int(rand() * 10)}]
+  set t0 [clock milliseconds]
+  send 0x681 1 1 0
+  while {([clock milliseconds] - $t0) < $d} { }
+  set t1 [clock milliseconds]
+  reset run
+  sleep 1600
+  set a [catch {ticks} n0]
+  sleep 100
+  set b [catch {ticks} n1]
+  set alive [expr {!$a && !$b && $n1 != $n0}]
+  if {$alive} {
+    set st [format "mode=0x%02x,s_error=0x%x,defaulted=%d,gear_bits=%08x" [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [r1 @SYM:s_config_defaulted_param@] [r1 @SYM:s_gear_applied@]]
+  } else {
+    set st "HANG"
+    incr hangs
+  }
+  catch {set ecc [format %08x [r1 0x40022018]]} ecc
+  catch {set fsr [format %08x [r1 0x40022010]]} fsr
+  echo [format "SOAK RSPRE,%d,%s" $i $pr]
+  echo [format "SOAK RS,%d,d=%d,sent_at=%d,alive=%d,%s,ECCR=%s,FSR=%s,page=%s" $i $d [expr {$t1 - $t0}] $alive $st $ecc $fsr [page]]
+  if {$alive && [r1 @SYM:s_config_defaulted_param@] == 2} {
+    # recovery: a store from this state erases the damaged page; the next boot must read a valid record and report 0
+    send 0x681 1 1 0; sleep 400
+    set d2 [r1 @SYM:s_config_defaulted_param@]
+    set pg [page]
+    reset run; sleep 1500
+    echo [format "SOAK RSREC,%d,after_store_defaulted=%d,after_reset_defaulted=%d,ECCR=%08x,page=%s" $i $d2 [r1 @SYM:s_config_defaulted_param@] [r1 0x40022018] $pg]
+  }
+}
+echo "SOAK RSEND trials=@SECS@ hangs=$hangs"
+restore
+shutdown

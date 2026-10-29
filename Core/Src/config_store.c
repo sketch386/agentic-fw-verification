@@ -158,6 +158,17 @@ static void applyToSubsystems(const ConfigStore_Data *cfg) {
 }
 
 static uint8_t s_defaulted = 0U;   /* 1 = the last load found no valid flash record and used the defaults (D-FW-2026-10-28-12) */
+static volatile uint8_t s_ecc_seen = 0U;   /* set by NMI_Handler when the page raised an uncorrectable ECC error (D-FW-2026-10-29-01) */
+
+#define CONFIG_STORE_PAGE_BYTES  2048UL
+
+uint8_t ConfigStore_isConfigFlashAddress(uint32_t address) {
+  return (address >= CONFIG_STORE_FLASH_ADDRESS && address < (CONFIG_STORE_FLASH_ADDRESS + CONFIG_STORE_PAGE_BYTES)) ? 1U : 0U;
+}
+
+void ConfigStore_noteEccError(void) {
+  s_ecc_seen = 1U;
+}
 
 static void loadOrDefault(ConfigStore_Data *cfg) {
   const ConfigStore_Data *flash_ptr = (const ConfigStore_Data *)CONFIG_STORE_FLASH_ADDRESS;
@@ -165,7 +176,12 @@ static void loadOrDefault(ConfigStore_Data *cfg) {
    * `flash_ptr->magic == CONFIG_STORE_MAGIC && flash_ptr->struct_version == CONFIG_STORE_VERSION`
    * -- see isConfigDataValid()'s own doc comment for why magic+version alone cannot detect a torn
    * write, and what the CRC32 + semantic-range checks add. */
-  if (isConfigDataValid(flash_ptr)) {
+  s_ecc_seen = 0U;
+  uint8_t valid = isConfigDataValid(flash_ptr);
+  if (s_ecc_seen) {
+    valid = 0U;   /* an uncorrectable ECC error was taken while reading the page: whatever the words said, do not trust them */
+  }
+  if (valid) {
     s_defaulted = 0U;
     *cfg = *flash_ptr;
   } else {
@@ -175,7 +191,7 @@ static void loadOrDefault(ConfigStore_Data *cfg) {
 }
 
 uint8_t ConfigStore_wasDefaulted(void) {
-  return s_defaulted;
+  return s_defaulted ? (s_ecc_seen ? 2U : 1U) : 0U;
 }
 
 void ConfigStore_init(void) {
@@ -294,6 +310,7 @@ HAL_StatusTypeDef ConfigStore_save(void) {
   }
   if (status == HAL_OK) {
     s_defaulted = 0U;   /* the page now holds a valid record */
+    s_ecc_seen = 0U;    /* the erase removed any half-programmed double word */
   }
   return status;
 }

@@ -59,6 +59,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-28-13 uwTick wrap with a tick-offset hook image | Inconclusive: Pass after the wrap; crossing while energized Not shown (poll stops after the forward jump, cause open) | D-FW-2026-10-28-11 |
 | T-2026-10-28-09 relay-2 power cut at -30..+30 ms around a FUNC_FLASH store, 40 trials, boot state read back | Pass with finding: 0 torn records accepted, 14/40 erased page -> defaults silently (reporting added: SDO 0x24C); exact cut instant inside the store Not measured; test restore flaw (page rewritten with defaults after trial 5, restored from backup) | D-FW-2026-10-28-12 |
 | T-2026-10-28-15 40 relay-driven cold starts of board 2, plain merged master, off 3.2/7/12/20 s | Pass: 40/40 mode 0, error 0, STATUS 0x67, config valid; interruptions under 3 s Not testable (relay sketch minimum) | D-FW-2026-10-28-13 |
+| T-2026-10-29-01 system reset 0..30 ms after a FUNC_FLASH store (config page erase + program), page restored before each trial, 54 trials before / 160 after the fix | Fail before (3 permanent boot hangs, ECCD at the config page); Pass after (0 hangs, 5 ECC events handled, recovery by a store); real power cut in the window Not tested | D-FW-2026-10-29-01 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items

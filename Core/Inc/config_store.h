@@ -114,9 +114,16 @@ typedef struct {
  * startup, after ModeStateMachine_init() and MotorHAL_init(). */
 void ConfigStore_init(void);
 
-/* 1 when the last ConfigStore_init()/ConfigStore_load() found no valid flash record (erased page, torn store, bad CRC) and the defaults are in use: gear ratio 1.0,
- * bus gain 1.0, calibration invalid (closed-loop modes refuse entry). Cleared by a successful load of a valid record or a successful save. SDO 0x24C. */
+/* 0 = a valid flash record is in use. 1 = the last ConfigStore_init()/ConfigStore_load() found no valid flash record (erased page, torn store, bad CRC) and the defaults are in use: gear ratio 1.0,
+ * bus gain 1.0, calibration invalid (closed-loop modes refuse entry). 2 = as 1, and reading the page raised an uncorrectable flash ECC error (a store interrupted while a double word was
+ * being programmed, D-FW-2026-10-29-01). Cleared by a successful load of a valid record or a successful save (the erase removes the ECC fault). SDO 0x24C. */
 uint8_t ConfigStore_wasDefaulted(void);
+
+/* Uncorrectable flash ECC error handling (D-FW-2026-10-29-01). An interrupted store can leave a half-programmed double word in the config page; reading it raises an NMI (FLASH_ECCR.ECCD).
+ * NMI_Handler asks whether the failing address (0x08000000 | ECCR.ADDR_ECC) is inside the config page and, if so, records the event and returns instead of halting, so the boot
+ * continues with the defaults. Any other NMI keeps the old behavior (outputs off, halt). */
+uint8_t ConfigStore_isConfigFlashAddress(uint32_t address);
+void ConfigStore_noteEccError(void);
 
 /* Read-only access to the live in-RAM config (already loaded/defaulted by ConfigStore_init()).
  * Safe to read from anywhere; not safe to write through this pointer without going through

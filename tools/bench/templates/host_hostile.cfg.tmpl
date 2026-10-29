@@ -1,0 +1,179 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  if {$ex == 255} { return 1e99 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc sdow {pid val} { send 0x601 8 [expr {0x20 | ($pid << 8)}] $val }
+proc sdor {pid} { send 0x601 3 [expr {0x40 | ($pid << 8)}] 0 }
+proc rxc {} { return [r1 @SYM:s_rxf_count_param@] }
+proc rxr {} { return [r1 @SYM:s_rxf_reason_param@] }
+proc gear {} { return [r1 @SYM:s_gear_applied@] }
+proc gain {} { return [r1 @SYM:s_bus_gain_applied@] }
+proc term {} { return [r1 @SYM:s_can_term_applied@] }
+proc page {} { set w {}; for {set k 0} {$k < 12} {incr k} { lappend w [format %08x [r1 [expr {0x0801F800 + 4*$k}]]] }; return $w }
+set fails 0
+proc verdict {sect case ok detail} {
+  global fails
+  if {!$ok} { incr fails }
+  echo [format "SOAK T2,%s,%s,%s,%s" $sect $case [expr {$ok ? "PASS" : "FAIL"}] $detail]
+}
+# T-2026-10-29-02: hostile / odd host frames through the injected CAN path. Board at rest in DISABLED/IDLE; PWM only in the entered-mode checks (all targets zero).
+# A gear / B bus gain / C termination / E read-only and unknown writes / D stats reset / F SDO shape fuzz / G read sweep / H NMT value sweep / I watchdog and FUNC_FLASH per mode / J non-finite PDOs.
+sleep 300
+set page0 [page]
+set v0 [vbus]
+echo [format "SOAK T2START vbus=%.3f mode=0x%02x err=0x%x page=%s" $v0 [curmode] [r1 @SYM:s_error@] $page0]
+if {$v0 < 21.0 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK T2ABORT start state"; shutdown }
+nmt 0x01; sleep 100
+mww @SYM:t_ipk3@ 0
+set err ""
+catch {
+  foreach c [list {nan 0x7FC00000 0} {pinf 0x7F800000 0} {ninf 0xFF800000 0} {zero 0 0} {negzero 0x80000000 0} {denorm 1 0} \
+      [list below_min [f2bits 0.0999] 0] [list min [f2bits 0.1] 1] [list neg_min [f2bits -0.1] 1] [list max [f2bits 1000.0] 1] \
+      [list above_max [f2bits 1000.01] 0] [list big [f2bits 1e30] 0] [list neg_max [f2bits -1000.0] 1] [list neg_above [f2bits -1001.0] 0] [list g15 [f2bits 15.0] 1]] {
+    set nm [lindex $c 0]; set bits [lindex $c 1]; set acc [lindex $c 2]
+    set g0 [gear]; set n0 [rxc]
+    sdow 0x01C $bits; sleep 25
+    set g1 [gear]; set n1 [rxc]
+    if {$acc} { set ok [expr {$g1 == ($bits & 0xFFFFFFFF) && $n1 == $n0}] } else { set ok [expr {$g1 == $g0 && $n1 == $n0 + 1}] }
+    verdict A $nm $ok [format "bits=%08x before=%08x after=%08x rxf=%d->%d reason=%d" $bits $g0 $g1 $n0 $n1 [rxr]]
+  }
+  foreach c [list {nan 0x7FC00000 0} {pinf 0x7F800000 0} {zero 0 0} [list below [f2bits 0.8999] 0] [list lo [f2bits 0.9] 1] [list hi [f2bits 1.1] 1] \
+      [list above [f2bits 1.1001] 0] [list neg [f2bits -1.0] 0] [list big [f2bits 1e30] 0] [list one [f2bits 1.0] 1]] {
+    set nm [lindex $c 0]; set bits [lindex $c 1]; set acc [lindex $c 2]
+    set g0 [gain]; set n0 [rxc]
+    sdow 0x200 $bits; sleep 25
+    set g1 [gain]; set n1 [rxc]
+    if {$acc} { set ok [expr {$g1 == ($bits & 0xFFFFFFFF) && $n1 == $n0}] } else { set ok [expr {$g1 == $g0 && $n1 == $n0 + 1}] }
+    verdict B $nm $ok [format "bits=%08x before=%08x after=%08x rxf=%d->%d" $bits $g0 $g1 $n0 $n1]
+  }
+  foreach c {{zero 0 1} {one 1 1} {two 2 0} {ffff 0xFFFFFFFF 0} {msb 0x80000000 0} {back0 0 1}} {
+    set nm [lindex $c 0]; set v [lindex $c 1]; set acc [lindex $c 2]
+    set t0 [term]; set n0 [rxc]
+    sdow 0x208 $v; sleep 25
+    set t1 [term]; set n1 [rxc]
+    if {$acc} { set ok [expr {$t1 == $v && $n1 == $n0}] } else { set ok [expr {$t1 == $t0 && $n1 == $n0 + 1}] }
+    verdict C $nm $ok [format "val=%x before=%d after=%d rxf=%d->%d" $v $t0 $t1 $n0 $n1]
+  }
+  foreach pid {0x100 0x240 0x24C 0x234 0x000 0x2FF 0x7FF 0x0AA 0x1FF} {
+    set n0 [rxc]; set g0 [gear]; set b0 [gain]; set t0 [term]
+    sdow $pid 0x3F800000; sleep 25
+    set ok [expr {[rxc] == $n0 + 1 && [gear] == $g0 && [gain] == $b0 && [term] == $t0}]
+    verdict E [format "w_%x" $pid] $ok [format "reason=%d rxf=%d->%d" [rxr] $n0 [rxc]]
+  }
+  set n0 [rxc]; sdow 0x230 2; sleep 25; verdict D reset2 [expr {[rxc] == $n0 + 1}] [format "rxf=%d->%d" $n0 [rxc]]
+  sdow 0x230 0xFFFFFFFF; sleep 25; sdow 0x230 1; sleep 25; verdict D reset1 [expr {[rxc] == 0}] [format "rxf=%d" [rxc]]
+  for {set sz 0} {$sz <= 8} {incr sz} {
+    for {set ccs 0} {$ccs <= 7} {incr ccs} {
+      sdow 0x208 0; sleep 12
+      sdow 0x230 1; sleep 12
+      set n0 [rxc]
+      send 0x601 $sz [expr {($ccs << 5) | (0x208 << 8)}] 1
+      sleep 15
+      set t1 [term]; set n1 [rxc]
+      if {$ccs == 1 && $sz == 8} { set exp_t 1; set exp_n 0 } elseif {$ccs == 2 && $sz >= 3} { set exp_t 0; set exp_n 0 } else { set exp_t 0; set exp_n 1 }
+      verdict F [format "sz%d_ccs%d" $sz $ccs] [expr {$t1 == $exp_t && ($n1 - $n0) == $exp_n && [curmode] == 1}] [format "term=%d rxf=+%d reason=%d" $t1 [expr {$n1 - $n0}] [rxr]]
+    }
+  }
+  sdow 0x208 0; sleep 25
+  set tk0 [r1 @SYM:t_isr_n@]; set t0 [clock milliseconds]
+  sdow 0x230 1; sleep 20
+  for {set pid 0} {$pid < 0x300} {incr pid} { sdor $pid }
+  sleep 50
+  set tk1 [r1 @SYM:t_isr_n@]
+  verdict G sweep [expr {$tk1 > $tk0 && [curmode] == 1 && [ipk3] < 0.5}] [format "ticks=%d->%d ms=%d rxfaults=%d mode=0x%02x" $tk0 $tk1 [expr {[clock milliseconds] - $t0}] [rxc] [curmode]]
+  sdow 0x230 1; sleep 20
+  for {set m 0} {$m < 256} {incr m} {
+    if {$m == 5} { continue }
+    nmt 0x01; sleep 25
+    mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+    set tk0 [r1 @SYM:t_isr_n@]
+    nmt $m; sleep 90
+    set md [curmode]; set er [r1 @SYM:s_error@]; set ip [ipk3]; set vv [vel]
+    if {$ip > 1.2 || ($md != 0 && [r1 @SYM:t_isr_n@] == $tk0)} { verdict H [format "m%02x" $m] 0 [format "ABORT mode=0x%02x ipk3=%.2f" $md $ip]; nmt 0x00; error "abort H" }
+    echo [format "SOAK T2H,%02x,mode=0x%02x,s_error=0x%x,ipk3=%.2f,vel=%.2f" $m $md $er $ip $vv]
+  }
+  nmt 0x01; sleep 50
+  # I: host silence at rest in each energized mode: time to DAMPING (expect about 1000 ms, error 0x40), then FUNC_FLASH store and load must be refused (0x4000) with the page unchanged
+  foreach m {0x10 0x11 0x12 0x13 0x20 0x21 0x22} {
+    nmt 0x01; sleep 60
+    mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+    nmt $m; sleep 30
+    set md0 [curmode]
+    if {$md0 != $m} { echo [format "SOAK T2I,%02x,not_entered,mode=0x%02x,s_error=0x%x" $m $md0 [r1 @SYM:s_error@]]; continue }
+    set p0 [page]
+    send 0x681 1 1 0; sleep 80
+    set e_store [r1 @SYM:s_error@]
+    send 0x681 1 2 0; sleep 80
+    set e_load [r1 @SYM:s_error@]
+    set t0 [clock milliseconds]
+    while {[curmode] == $m && ([clock milliseconds] - $t0) < 1600} { sleep 5 }
+    set dt [expr {[clock milliseconds] - $t0 + 190}]
+    set md1 [curmode]; set er [r1 @SYM:s_error@]
+    set okf [expr {($e_store & 0x4000) != 0 && [page] == $p0}]
+    verdict I [format "m%02x" $m] [expr {$md1 == 2 && ($er & 0x40) != 0 && $dt > 900 && $dt < 1100 && $okf && [ipk3] < 1.0}] [format "to_damping_ms=%d mode=0x%02x s_error=0x%x flash_refused=%d ipk3=%.2f" $dt $md1 $er $okf [ipk3]]
+    # FUNC_FLASH while in DAMPING (energized, no traffic) is refused as well
+    mww @SYM:s_error@ 0
+    send 0x681 1 1 0; sleep 80
+    verdict I [format "m%02x_in_damping" $m] [expr {([r1 @SYM:s_error@] & 0x4000) != 0 && [page] == $p0}] [format "s_error=0x%x" [r1 @SYM:s_error@]]
+  }
+  nmt 0x01; sleep 60
+  # J: non-finite PDOs in velocity mode at rest: PDO_2 / PDO_3 with NaN or inf must be refused and must not move the rotor; bad sizes of PDO_1
+  nmt 0x12; sleep 40
+  foreach c {{p2_nan_vel 0x301 0 0x7FC00000} {p2_inf_vel 0x301 0 0x7F800000} {p2_ninf_pos 0x301 0xFF800000 0} {p3_nan_tq 0x401 0 0x7FC00000} {p3_inf_pos 0x401 0x7F800000 0}} {
+    set nm [lindex $c 0]; set n0 [rxc]
+    send [lindex $c 1] 8 [lindex $c 2] [lindex $c 3]
+    sleep 120
+    verdict J $nm [expr {[rxc] == $n0 + 1 && [curmode] == 0x12 && abs([vel]) < 1.0 && [ipk3] < 1.0}] [format "reason=%d vel=%.2f mode=0x%02x ipk3=%.2f" [rxr] [vel] [curmode] [ipk3]]
+  }
+  foreach sz {0 1 7} {
+    set n0 [rxc]
+    send 0x201 $sz 0 0; sleep 40
+    verdict J [format "pdo1_size%d" $sz] [expr {[rxc] == $n0 + 1}] [format "reason=%d" [rxr]]
+  }
+  foreach sz {0 7} {
+    set n0 [rxc]
+    send 0x301 $sz 0 0; sleep 40
+    verdict J [format "pdo2_size%d" $sz] [expr {[rxc] == $n0 + 1}] [format "reason=%d" [rxr]]
+  }
+  nmt 0x01; sleep 60
+} err
+if {$err != ""} { echo "SOAK T2ERR $err" }
+catch { nmt 0x01; sleep 100; nmt 0x00 }
+set page1 [page]
+verdict Z page_unchanged [expr {$page0 == $page1}] $page1
+echo [format "SOAK T2END fails=%d mode=0x%02x err=0x%x" $fails [curmode] [r1 @SYM:s_error@]]
+shutdown
