@@ -40,7 +40,7 @@ function Tcl($o, [string]$cmd) {
   return $sb.ToString().TrimEnd([char]0x1a)
 }
 function Stop-Ocd($o) { try { $o.cl.Close() } catch {}; try { $o.proc.Kill() } catch {}; Start-Sleep -Milliseconds 300 }
-function Rd($o, [string]$name, [int]$off = 0) { $r = (Tcl $o ("read_memory {0} 32 1" -f ($sym[$name] + $off))).Trim(); return [uint32]([int64]$r -band 0xFFFFFFFFL) }
+function ReadWord($o, [string]$name, [int]$off = 0) { $r = (Tcl $o ("read_memory {0} 32 1" -f ($sym[$name] + $off))).Trim(); return [uint32]([int64]$r -band 0xFFFFFFFFL) }
 function Send($o, [uint32]$id, [uint32]$size, [uint32]$lo, [uint32]$hi) {
   [void](Tcl $o ("mww {0} {1}" -f $sym['t_tx_id'], $id)); [void](Tcl $o ("mww {0} {1}" -f $sym['t_tx_size'], $size))
   [void](Tcl $o ("mww {0} {1}" -f $sym['t_tx_lo'], $lo)); [void](Tcl $o ("mww {0} {1}" -f $sym['t_tx_hi'], $hi))
@@ -65,13 +65,13 @@ try {
       $t0 = Get-Date
       while ($true) {
         Send $o 0x301 8 0 $hv
-        $v = BitsF32 (Rd $o 's_pc' 68); $ipk = BitsF32 (Rd $o 't_ipk3')
+        $v = BitsF32 (ReadWord $o 's_pc' 68); $ipk = BitsF32 (ReadWord $o 't_ipk3')
         if ($ipk -gt 3.0) { Send $o 1 2 0x0101 0; $abortAll = $true; Write-Output "ipk3 $ipk > 3 A: abort"; break }
         if ([math]::Abs($v) -ge 0.92 * $Speed) { break }
         if (((Get-Date) - $t0).TotalSeconds -gt 6) { $abortAll = $true; Write-Output "no spin-up (v=$v): abort"; Send $o 1 2 0x0101 0; break }
       }
       if (-not $abortAll) {
-        for ($k = 0; $k -lt 8; $k++) { Send $o 0x301 8 0 $hv; $v = BitsF32 (Rd $o 's_pc' 68); $ipk = BitsF32 (Rd $o 't_ipk3') }
+        for ($k = 0; $k -lt 8; $k++) { Send $o 0x301 8 0 $hv; $v = BitsF32 (ReadWord $o 's_pc' 68); $ipk = BitsF32 (ReadWord $o 't_ipk3') }
         $sp.Write("OFF 2`n"); $cut = $true
         try { $r = $sp.ReadLine().Trim() } catch { $r = "no reply" }
       }

@@ -1,0 +1,8 @@
+trial,speed_before_cut,ipk3_before_cut,boot
+1,10,0.47,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2551/2551/2558,idle_i=-0.294/-0.059/0.029,vbus=22.028,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0
+2,9.5,0.5,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2553/2550/2558,idle_i=-0.059/-0.147/0.029,vbus=22.019,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0
+3,11.2,0.47,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2550/2549/2557,idle_i=0.029/-0.176/0.000,vbus=22.019,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0
+trial,speed_before_cut,ipk3_before_cut,boot
+1,29.3,0.5,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2552/2551/2560,idle_i=-0.235/0.029/0.000,vbus=22.019,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0
+2,29.3,0.5,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2551/2549/2557,idle_i=-0.206/-0.088/0.059,vbus=22.003,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0
+3,30.7,0.47,SOAK BOOT,mode=0x00,s_error=0x0,offsets=2555/2551/2557,idle_i=-0.117/0.029/-0.147,vbus=22.028,cfg=4d435347,defaulted=0,enc_status=0x67,v=0.00,entry_mode=0x12,entry_err=0x0

@@ -64,6 +64,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-29-04 mode requests while spinning (velocity at 20/30/50/72 rad/s to POSITION, TORQUE, CURRENT, DAMPING, IDLE, DISABLED, DEBUG, invalid, same, override modes) | Fail before (POSITION 6.49 A at 72 rad/s, 2.6-2.9 A at 30), Pass after the PI-continuity fix (0.32-0.65 A); DAMPING and override entries (neutral duty) 1.0-2.4 A left as designed; other source modes, loaded Not tested | D-FW-2026-10-29-03 |
 | T-2026-10-29-05 calibration request while the rotor spins (10 and 30 rad/s), then the normal flow from IDLE | Fail before (3.99 A at 30 rad/s; no offset bias at 10 rad/s), Pass after (refused, 0.23 A; calibration from IDLE unchanged); faster than 30 rad/s Not tested | D-FW-2026-10-29-04 |
 | T-2026-10-29-03 injected current-sense ADC conversions stopped (JADSTP) for 2-23 ms while energized, at rest and at 20 rad/s | Fail before (23 ms: 6.11 A, no trip, no error), Pass after the freshness guard (trip 0x200000, 0.21-0.32 A; 12 min soak 0 false trips); a real ADC fault, fast rotor Not tested | D-FW-2026-10-29-05 |
+| T-2026-10-29-06 random mode storm with the rotor turning at 20-30 rad/s, 90 s, 1318 actions | Pass: closed-loop request peaks 0.62-0.88 A, DAMPING 1.97 A (by design), no errors | D-FW-2026-10-29-06 |
+| T-2026-10-29-07 relay-2 power cut while spinning (3 x 10 rad/s, 3 x 30 rad/s), boot check | Pass: 6/6 clean boots, error 0, offsets 2549-2560, entry accepted, config untouched; above 30 rad/s, loaded Not tested | D-FW-2026-10-29-06 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
