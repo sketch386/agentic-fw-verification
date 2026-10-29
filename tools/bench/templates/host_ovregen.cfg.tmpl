@@ -1,0 +1,125 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc ovact {} { return [expr {[r1 @SYM:s_bus_ov_active@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# T-2026-10-30-OV: energized over-voltage regen cut with the supply at about 25.8 V (above the 25.6 V trip, below the 26.0 V envelope maximum).
+# For each case the rotor is spun to about 10 rad/s (velocity mode), then a BRAKING demand is applied (velocity 0, or a negative torque while turning positive) for @SECS@ ms and sampled:
+#   ctl=0: policy as built (cut active because the bus is above 25.6 V);  ctl=1: control with the trip/clear thresholds raised to 30.0/29.8 V by SWD (cut inactive, braking allowed).
+# Rows: SOAK OV,<case>,... min iq_target, min iq_meas, speed after the window, time to < 2 rad/s, bus max/min, ov_active, s_error, 3-tick peak. A real-regen effect shows up as the bus rising above its start value in the control case.
+# Aborts (NMT IDLE): ipk3 3 A, bus above 26.0 V or below 21.5 V, |v| above 40 rad/s, 5 s spin-up without reaching speed, abort.flag. The thresholds are restored by a reset at the end.
+proc setpolicy {trip clear} { mww @SYM:s_ov_trip_v@ [f2bits $trip]; mww @SYM:s_ov_clear_v@ [f2bits $clear] }
+proc safe {} {
+  global abort
+  set vb [vbus]
+  if {$vb > 26.0 || $vb < 21.5} { set abort "vbus $vb"; return 0 }
+  if {[ipk3] > 3.0 || abs([vel]) > 40.0 || [file exists abort.flag]} { set abort [format "ipk3=%.2f v=%.1f" [ipk3] [vel]]; return 0 }
+  return 1
+}
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 15000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 1.5} { return 1 }; sleep 100 }
+  return 0
+}
+proc runcase {tag ctl brake} {
+  global abort
+  if {![waitrest]} { echo "SOAK OVSKIP $tag rest"; return }
+  nmt 0x01; sleep 200
+  if {$ctl == 1} { setpolicy 30.0 29.8 } else { setpolicy 25.6 25.4 }
+  sleep 400
+  set ov_idle [ovact]
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set t0 [clock milliseconds]; set last 0
+  while {abs([vel]) < 9.5} {
+    if {([clock milliseconds] - $last) > 100} { set last [clock milliseconds]; send 0x301 8 0 [f2bits 0.6667]; hb }
+    if {![safe]} { break }
+    if {([clock milliseconds] - $t0) > 5000} { set abort "spinup $tag v=[vel]"; break }
+  }
+  if {$abort != ""} { return }
+  # hold the speed for 0.5 s so the velocity loop is settled, then apply the braking demand
+  set t1 [clock milliseconds]
+  while {([clock milliseconds] - $t1) < 500} {
+    if {([clock milliseconds] - $last) > 100} { set last [clock milliseconds]; send 0x301 8 0 [f2bits 0.6667]; hb }
+    if {![safe]} { break }
+  }
+  if {$abort != ""} { return }
+  set v_start [vel]; set vb_start [vbus]
+  if {$brake == 1} { send 0x401 8 0 [f2bits -0.3]; nmt 0x11 }
+  set t2 [clock milliseconds]; set miniqt 0.0; set miniqm 0.0; set vbmax $vb_start; set vbmin $vb_start; set tlow -1; set n 0; set ovseen [ovact]; set nbrk 0; set nbrkneg 0; set minbrk 0.0
+  while {([clock milliseconds] - $t2) < @SECS@} {
+    if {([clock milliseconds] - $last) > 100} {
+      set last [clock milliseconds]
+      if {$brake == 1} { send 0x401 8 0 [f2bits -0.3] } else { send 0x301 8 0 0 }
+      hb
+    }
+    set iqt [ccf 44]; set iqm [ccf 36]; set vb [vbus]; set v [vel]
+    if {$iqt < $miniqt} { set miniqt $iqt }
+    if {$iqm < $miniqm} { set miniqm $iqm }
+    if {$vb > $vbmax} { set vbmax $vb }
+    if {$vb < $vbmin} { set vbmin $vb }
+    if {$tlow < 0 && abs($v) < 2.0} { set tlow [expr {[clock milliseconds] - $t2}] }
+    if {$v > 1.0} { incr nbrk; if {$iqt < -0.005} { incr nbrkneg }; if {$iqt < $minbrk} { set minbrk $iqt } }
+    if {$brake == 1 && (([clock milliseconds] - $t2) > 800 || $v < -3.0)} { break }
+    if {[ovact]} { set ovseen 1 }
+    incr n
+    if {![safe]} { break }
+  }
+  set tend [expr {[clock milliseconds] - $t2}]
+  echo [format "SOAK OV,%s,ctl=%d,brake=%d,ov_idle=%d,ov_seen=%d,v_start=%.2f,v_end=%.2f,t_below2_ms=%d,min_iq_target=%.4f,brk_samples=%d,brk_neg=%d,min_iq_brk=%.4f,min_iq_meas=%.4f,vbus_start=%.3f,vbus_max=%.3f,vbus_min=%.3f,ipk3=%.2f,mode=0x%02x,s_error=0x%x,n=%d,ms=%d" \
+    $tag $ctl $brake $ov_idle $ovseen $v_start [vel] $tlow $miniqt $nbrk $nbrkneg $minbrk $miniqm $vb_start $vbmax $vbmin [ipk3] [curmode] [r1 @SYM:s_error@] $n $tend]
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK OVSTART vbus=%.3f ov_active=%d mode=0x%02x err=0x%x" $v0 [ovact] [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 25.65 || $v0 > 25.95 || [curmode] != 0} { echo "SOAK OVABORT start state vbus=$v0"; shutdown }
+catch {
+  nmt 0x01; sleep 300
+  foreach c {{vel_cut 0 0} {vel_ctl 1 0} {vel_cut2 0 0} {tq_cut 0 1} {tq_ctl 1 1}} {
+    if {$abort == ""} { runcase [lindex $c 0] [lindex $c 1] [lindex $c 2] }
+  }
+} cerr
+if {$cerr != ""} { echo "SOAK OVERR $cerr" }
+if {$abort != ""} { echo "SOAK OVABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+reset run
+sleep 1500
+echo [format "SOAK OVEND vbus=%.3f mode=0x%02x err=0x%x ov_active=%d" [vbus] [curmode] [r1 @SYM:s_error@] [ovact]]
+shutdown

@@ -1,0 +1,14 @@
+
+SOAK OVSTART vbus=25.825 ov_active=1 mode=0x00 err=0x0
+SOAK OV,vel_cut,ctl=0,brake=0,ov_idle=1,ov_seen=1,v_start=10.64,v_end=0.00,t_below2_ms=111,min_iq_target=-0.0203,min_iq
+_meas=-0.4791,vbus_start=25.809,vbus_max=25.833,vbus_min=25.792,ipk3=0.62,mode=0x12,s_error=0x0,n=427,ms=2507
+SOAK OV,vel_ctl,ctl=1,brake=0,ov_idle=0,ov_seen=0,v_start=9.44,v_end=-0.59,t_below2_ms=129,min_iq_target=-0.1232,min_iq
+_meas=-0.4947,vbus_start=25.825,vbus_max=25.833,vbus_min=25.784,ipk3=0.56,mode=0x12,s_error=0x0,n=432,ms=2509
+SOAK OV,vel_cut2,ctl=0,brake=0,ov_idle=1,ov_seen=1,v_start=10.43,v_end=0.00,t_below2_ms=107,min_iq_target=-0.0719,min_i
+q_meas=-0.5065,vbus_start=25.809,vbus_max=25.833,vbus_min=25.792,ipk3=0.53,mode=0x12,s_error=0x0,n=440,ms=2503
+SOAK OV,tq_cut,ctl=0,brake=1,ov_idle=1,ov_seen=1,v_start=9.74,v_end=-40.13,t_below2_ms=-1,min_iq_target=-0.2439,min_iq_
+meas=-0.4003,vbus_start=25.825,vbus_max=25.833,vbus_min=25.784,ipk3=0.56,mode=0x11,s_error=0x0,n=54,ms=305
+SOAK OVABORT ipk3=0.56 v=-40.1
+SOAK OVEND vbus=25.825 mode=0x00 err=0x0 ov_active=1
+
+

@@ -1,0 +1,20 @@
+
+SOAK OVSTART vbus=25.825 ov_active=1 mode=0x00 err=0x0
+SOAK OV,vel_cut,ctl=0,brake=0,ov_idle=1,ov_seen=1,v_start=9.77,v_end=0.00,t_below2_ms=111,min_iq_target=-0.0632,brk_sam
+ples=20,brk_neg=0,min_iq_brk=0.0000,min_iq_meas=-0.4442,vbus_start=25.825,vbus_max=25.858,vbus_min=25.792,ipk3=0.59,mod
+e=0x12,s_error=0x0,n=432,ms=2504
+SOAK OV,vel_ctl,ctl=1,brake=0,ov_idle=0,ov_seen=0,v_start=9.37,v_end=0.70,t_below2_ms=118,min_iq_target=-0.1239,brk_sam
+ples=20,brk_neg=2,min_iq_brk=-0.0351,min_iq_meas=-0.5036,vbus_start=25.825,vbus_max=25.850,vbus_min=25.801,ipk3=0.50,mo
+de=0x12,s_error=0x0,n=436,ms=2505
+SOAK OV,vel_cut2,ctl=0,brake=0,ov_idle=1,ov_seen=1,v_start=9.77,v_end=0.00,t_below2_ms=113,min_iq_target=-0.0694,brk_sa
+mples=22,brk_neg=0,min_iq_brk=0.0000,min_iq_meas=-0.4074,vbus_start=25.825,vbus_max=25.850,vbus_min=25.784,ipk3=0.56,mo
+de=0x12,s_error=0x0,n=432,ms=2500
+SOAK OV,tq_cut,ctl=0,brake=1,ov_idle=1,ov_seen=1,v_start=11.21,v_end=-5.58,t_below2_ms=31,min_iq_target=-0.2439,brk_sam
+ples=5,brk_neg=0,min_iq_brk=0.0000,min_iq_meas=-0.4597,vbus_start=25.825,vbus_max=25.833,vbus_min=25.817,ipk3=0.68,mode
+=0x11,s_error=0x0,n=11,ms=71
+SOAK OV,tq_ctl,ctl=1,brake=1,ov_idle=0,ov_seen=0,v_start=9.76,v_end=0.00,t_below2_ms=39,min_iq_target=-0.2439,brk_sampl
+es=6,brk_neg=0,min_iq_brk=0.0000,min_iq_meas=-0.4537,vbus_start=25.825,vbus_max=25.850,vbus_min=25.792,ipk3=0.53,mode=0
+x11,s_error=0x0,n=139,ms=812
+SOAK OVEND vbus=25.858 mode=0x00 err=0x0 ov_active=1
+
+

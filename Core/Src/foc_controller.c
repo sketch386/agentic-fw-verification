@@ -1182,6 +1182,10 @@ void FocController_serviceBusPolicy(void) {
     s_bus_ov_active = 0U;
     ov_samples = 0U;
   }
+  if (s_bus_ov_active && energized) {
+    /* Also while energized with the bus already above the trip (entry at 25.8 V raised nothing before, D-FW-2026-10-30-06). */
+    ModeStateMachine_setErrorBits(ERROR_OVER_VOLTAGE);
+  }
 
   if (!s_bus_uv_warn) {
     if (v < s_uv_warn_v) {
