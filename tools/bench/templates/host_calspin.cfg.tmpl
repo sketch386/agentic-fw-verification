@@ -1,0 +1,92 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc s32 {w} { if {$w & 0x80000000} { return [expr {$w - 4294967296}] } else { return $w } }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc offs {} { return [list [s32 [r1 [expr {@SYM:s_current_sense@ + 20}]]] [s32 [r1 [expr {@SYM:s_current_sense@ + 24}]]] [s32 [r1 [expr {@SYM:s_current_sense@ + 28}]]]] }
+proc icur {} { return [format "%.3f %.3f %.3f" [f32 [r1 @SYM:s_feedback@]] [f32 [r1 [expr {@SYM:s_feedback@ + 4}]]] [f32 [r1 [expr {@SYM:s_feedback@ + 8}]]]] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+set abort ""
+# T-2026-10-29-05: calibration requested while the rotor spins (velocity mode, @SECS@ = rotor rad/s target). The current-offset step of the calibration averages the phase-current ADC with neutral duty (a short) while
+# the rotor turns: do the RAM offsets (current_sense adc_reading_offset) end up biased, what is the idle phase current afterwards, how does the calibration end. Aborts (NMT IDLE) on ipk3 3 A, vbus < 18 V, 25 s.
+# WARNING: a calibration that completes stores a new flux offset in the config page: restore the page from the saved copy afterwards (host_pagerestore).
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 12000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+sleep 300
+set v0 [vbus]
+nmt 0x01; sleep 300
+echo [format "SOAK CSSTART vbus=%.3f mode=0x%02x err=0x%x offsets=%s idle_i=%s valid=%d" $v0 [curmode] [r1 @SYM:s_error@] [offs] [icur] [r1 @SYM:s_config_defaulted_param@]]
+if {$v0 < 21.0 || $v0 > 25.0 || [curmode] != 1} { echo "SOAK CSABORT start state"; shutdown }
+set hv [expr {@SECS@ / 15.0}]
+catch {
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set t0 [clock milliseconds]
+  while {1} {
+    send 0x301 8 0 [f2bits $hv]
+    if {abs([vel]) >= 0.9 * @SECS@} { break }
+    if {[ipk3] > 3.0 || ([clock milliseconds] - $t0) > 5000 || [curmode] != 0x12} { set abort "spin-up v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+  }
+  if {$abort == ""} {
+    set t1 [clock milliseconds]
+    while {([clock milliseconds] - $t1) < 300} { send 0x301 8 0 [f2bits $hv] }
+    echo [format "SOAK CSSPIN v=%.1f ipk3=%.2f offsets=%s" [vel] [ipk3] [offs]]
+    mww @SYM:t_ipk3@ 0
+    nmt 0x05
+    set ts [clock milliseconds]; set tnext 0; set trace {}; set m_prev -1
+    while {1} {
+      set t [expr {[clock milliseconds] - $ts}]
+      if {$t > 25000} { set abort "timeout 25 s mode=[curmode]"; break }
+      set m [curmode]
+      if {$t >= $tnext} { lappend trace [format "%d:%.1f:0x%02x:%.2f" $t [vel] $m [ipk3]]; incr tnext 500 }
+      if {$m != $m_prev} { echo [format "SOAK CSMODE t=%d mode=0x%02x v=%.1f ipk3=%.2f offsets=%s s_error=0x%x" $t $m [vel] [ipk3] [offs] [r1 @SYM:s_error@]]; set m_prev $m }
+      if {[ipk3] > 3.0 || [vbus] < 18.0 || [file exists abort.flag]} { set abort "cal t=$t ipk3=[ipk3] vbus=[vbus]"; break }
+      if {$m == 1 && $t > 300} { break }
+    }
+    echo "SOAK CSTRACE t_ms:v:mode:ipk3 [join $trace { }]"
+  }
+}
+if {$abort != ""} { echo "SOAK CSABORT $abort" }
+catch { nmt 0x01; sleep 300 }
+set tw [expr {[clock milliseconds] + 12000}]
+while {[clock milliseconds] < $tw && abs([vel]) > 1.0} { sleep 100 }
+sleep 500
+echo [format "SOAK CSEND mode=0x%02x s_error=0x%x offsets=%s idle_i_abc=%s v=%.2f resultant=%.3f excursion=%.3f cfgword=%08x" [curmode] [r1 @SYM:s_error@] [offs] [icur] [vel] [f32 [r1 @SYM:s_cal_resultant_param@]] [f32 [r1 @SYM:s_cal_excursion_param@]] [r1 0x0801F800]]
+catch { nmt 0x00 }
+shutdown

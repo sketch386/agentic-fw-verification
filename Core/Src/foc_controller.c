@@ -1350,9 +1350,20 @@ void FocController_tick(void) {
 
   MSM_Mode mode = ModeStateMachine_getMode();
   if (mode != s_prev_mode) {
+    /* Closed-loop to closed-loop request (CURRENT, TORQUE, VELOCITY, POSITION) while the loop was driving normally: keep the current PI integrators, which hold the back-EMF
+     * voltage the rotor needs at its present speed, and only zero the targets. A full reset restarts the PI from zero volts, a short circuit of the windings until the
+     * integrator has rebuilt: 6.5 A 3-tick peak on a VELOCITY to POSITION request at 72 rad/s, 1.7 to 2.0 A at 20 rad/s (T-2026-10-29-04, D-FW-2026-10-29-03). */
+    uint8_t keep_pi = (s_prev_mode == MODE_CURRENT || s_prev_mode == MODE_TORQUE || s_prev_mode == MODE_VELOCITY || s_prev_mode == MODE_POSITION)
+        && (mode == MODE_CURRENT || mode == MODE_TORQUE || mode == MODE_VELOCITY || mode == MODE_POSITION)
+        && !s_damping_coasting && !s_feedback_coasting;
     s_damping_coasting = 0U;   /* entering any mode: ModeStateMachine_setMode() has just (re)enabled the outputs */
     s_feedback_coasting = 0U;
-    CurrentController_reset(&s_cc);
+    if (keep_pi) {
+      s_cc.i_q_target = 0.f;
+      s_cc.i_d_target = 0.f;
+    } else {
+      CurrentController_reset(&s_cc);
+    }
     PositionController_reset(&s_pc);
     s_prev_mode = mode;
   }

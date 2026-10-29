@@ -1,0 +1,57 @@
+
+SOAK TRSTART epoch=1793277935794 vbus=22.356 mode=0x00 err=0x0
+SOAK TR,V20_13,target=0x13,v_start=18.8,vmin=-17.7,vmax=20.3,v_end=0.0,first_mode=0x13,chg_ms=0,mode_end=0x13,s_error=0
+x0,ipk3=1.85
+SOAK TRTRACE,V20_13,t_ms:v:mode:ipk3 0:19.3:0x13:1.85 100:13.9:0x13:1.85 200:3.5:0x13:1.85 302:-10.4:0x13:1.85 
+400:-9.4:0x13:1.85 502:-2.8:0x13:1.85 604:0.0:0x13:1.85 700:0.0:0x13:1.85
+SOAK TR,V20_11,target=0x11,v_start=20.9,vmin=-3.0,vmax=21.4,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0x
+0,ipk3=2.03
+SOAK TRTRACE,V20_11,t_ms:v:mode:ipk3 0:21.4:0x11:2.03 102:0.0:0x11:2.03 201:0.7:0x11:2.03 300:0.0:0x11:2.03 
+402:0.0:0x11:2.03 502:0.0:0x11:2.03 602:-0.6:0x11:2.03 700:-0.7:0x11:2.03
+SOAK TR,V20_10,target=0x10,v_start=20.2,vmin=-1.2,vmax=20.8,v_end=0.0,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0x
+0,ipk3=1.70
+SOAK TRTRACE,V20_10,t_ms:v:mode:ipk3 0:20.8:0x10:1.70 100:0.0:0x10:1.70 206:0.0:0x10:1.70 301:0.0:0x10:1.70 
+401:0.0:0x10:1.70 500:0.0:0x10:1.70 600:0.0:0x10:1.70
+SOAK TR,V20_02,target=0x02,v_start=20.2,vmin=-1.8,vmax=19.7,v_end=-0.7,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0
+x0,ipk3=1.29
+SOAK TRTRACE,V20_02,t_ms:v:mode:ipk3 0:19.7:0x02:0.32 100:0.7:0x02:1.29 200:0.0:0x02:1.29 301:0.0:0x02:1.29 
+401:0.0:0x02:1.29 500:0.0:0x02:1.29 601:0.6:0x02:1.29 700:0.6:0x02:1.29
+SOAK TR,V20_01,target=0x01,v_start=19.5,vmin=-1.8,vmax=20.3,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+0,ipk3=0.32
+SOAK TRTRACE,V20_01,t_ms:v:mode:ipk3 0:20.3:0x01:0.32 100:0.0:0x01:0.32 200:0.0:0x01:0.32 300:0.0:0x01:0.32 
+400:0.0:0x01:0.32 500:0.0:0x01:0.32 600:0.0:0x01:0.32 700:0.0:0x01:0.32
+SOAK TR,V20_00,target=0x00,v_start=20.9,vmin=-2.8,vmax=21.0,v_end=0.0,first_mode=0x00,chg_ms=0,mode_end=0x00,s_error=0x
+0,ipk3=0.32
+SOAK TRTRACE,V20_00,t_ms:v:mode:ipk3 0:21.0:0x00:0.32 101:0.6:0x00:0.32 201:0.0:0x00:0.32 301:0.0:0x00:0.32 
+401:0.0:0x00:0.32 501:0.0:0x00:0.32 601:0.0:0x00:0.32
+SOAK TR,V20_80,target=0x80,v_start=20.2,vmin=-5.5,vmax=20.2,v_end=0.0,first_mode=0x80,chg_ms=0,mode_end=0x80,s_error=0x
+0,ipk3=0.29
+SOAK TRTRACE,V20_80,t_ms:v:mode:ipk3 0:20.2:0x80:0.29 100:0.0:0x80:0.29 200:0.0:0x80:0.29 300:-0.6:0x80:0.29 
+400:0.6:0x80:0.29 501:0.0:0x80:0.29 601:0.7:0x80:0.29
+SOAK TR,V20_7f,target=0x7f,v_start=21.3,vmin=-1.4,vmax=20.9,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+20,ipk3=0.26
+SOAK TRTRACE,V20_7f,t_ms:v:mode:ipk3 0:19.6:0x01:0.26 102:0.0:0x01:0.26 200:0.0:0x01:0.26 301:0.0:0x01:0.26 
+400:0.0:0x01:0.26 501:0.0:0x01:0.26 601:0.0:0x01:0.26 700:0.0:0x01:0.26
+SOAK TR,V20_12,target=0x12,v_start=20.2,vmin=17.7,vmax=21.6,v_end=20.7,first_mode=none,chg_ms=-1,mode_end=0x12,s_error=
+0x0,ipk3=0.47
+SOAK TRTRACE,V20_12,t_ms:v:mode:ipk3 0:20.1:0x12:0.32 100:17.7:0x12:0.41 200:20.3:0x12:0.44 301:19.5:0x12:0.44 
+400:20.9:0x12:0.44 501:20.9:0x12:0.44 601:18.8:0x12:0.44
+SOAK TR,V20_20,target=0x20,v_start=20.1,vmin=-0.7,vmax=19.8,v_end=0.0,first_mode=0x20,chg_ms=0,mode_end=0x20,s_error=0x
+0,ipk3=2.09
+SOAK TRTRACE,V20_20,t_ms:v:mode:ipk3 0:19.8:0x20:2.09 101:-0.6:0x20:2.09 202:0.6:0x20:2.09 303:0.6:0x20:2.09 
+403:0.0:0x20:2.09 500:0.0:0x20:2.09 600:-0.6:0x20:2.09
+SOAK TR,V20_21,target=0x21,v_start=18.8,vmin=-0.7,vmax=19.9,v_end=0.0,first_mode=0x21,chg_ms=0,mode_end=0x21,s_error=0x
+0,ipk3=2.20
+SOAK TRTRACE,V20_21,t_ms:v:mode:ipk3 0:19.9:0x21:2.20 100:0.0:0x21:2.20 203:0.6:0x21:2.20 304:-0.6:0x21:2.20 
+402:0.0:0x21:2.20 501:0.0:0x21:2.20 601:-0.6:0x21:2.20 700:0.0:0x21:2.20
+SOAK TR,V20_22,target=0x22,v_start=20.1,vmin=-1.2,vmax=20.7,v_end=0.0,first_mode=0x22,chg_ms=0,mode_end=0x22,s_error=0x
+0,ipk3=2.29
+SOAK TRTRACE,V20_22,t_ms:v:mode:ipk3 0:20.7:0x22:2.29 101:0.0:0x22:2.29 202:0.0:0x22:2.29 303:0.0:0x22:2.29 
+400:0.0:0x22:2.29 500:0.0:0x22:2.29 600:0.0:0x22:2.29 700:0.0:0x22:2.29
+SOAK TR,V70_13,target=0x13,v_start=72.0,vmin=72.1,vmax=72.1,v_end=53.1,first_mode=0x13,chg_ms=0,mode_end=0x13,s_error=0
+x0,ipk3=6.49
+SOAK TRTRACE,V70_13,t_ms:v:mode:ipk3 0:72.1:0x13:6.49
+SOAK TRABORT after V70_13 t=0 v=72.1113815308 ipk3=6.49141597748
+SOAK TREND mode=0x00 err=0x0 v=0.0
+
+

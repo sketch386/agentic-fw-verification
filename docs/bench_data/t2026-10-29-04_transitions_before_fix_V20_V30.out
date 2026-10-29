@@ -1,0 +1,69 @@
+
+SOAK TRSTART epoch=1793278087340 vbus=22.331 mode=0x00 err=0x0
+SOAK TR,V20_13,target=0x13,v_start=20.1,vmin=-15.3,vmax=20.0,v_end=-0.7,first_mode=0x13,chg_ms=0,mode_end=0x13,s_error=
+0x0,ipk3=1.73
+SOAK TRTRACE,V20_13,t_ms:v:mode:ipk3 0:19.9:0x13:1.73 101:10.6:0x13:1.73 202:-1.2:0x13:1.73 303:-9.5:0x13:1.73 
+403:-7.7:0x13:1.73 504:-1.8:0x13:1.73 602:0.0:0x13:1.73
+SOAK TR,V20_11,target=0x11,v_start=21.3,vmin=-2.4,vmax=21.2,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0x
+0,ipk3=1.82
+SOAK TRTRACE,V20_11,t_ms:v:mode:ipk3 0:21.2:0x11:1.82 103:0.0:0x11:1.82 202:0.0:0x11:1.82 303:0.0:0x11:1.82 
+402:0.0:0x11:1.82 500:0.0:0x11:1.82 600:0.0:0x11:1.82 700:0.0:0x11:1.82
+SOAK TR,V20_10,target=0x10,v_start=19.5,vmin=-1.2,vmax=19.2,v_end=0.0,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0x
+0,ipk3=1.85
+SOAK TRTRACE,V20_10,t_ms:v:mode:ipk3 0:19.2:0x10:1.85 101:0.0:0x10:1.85 202:0.0:0x10:1.85 301:0.0:0x10:1.85 
+403:0.0:0x10:1.85 503:0.0:0x10:1.85 604:0.0:0x10:1.85
+SOAK TR,V20_02,target=0x02,v_start=20.2,vmin=-1.2,vmax=20.7,v_end=0.6,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x
+0,ipk3=1.00
+SOAK TRTRACE,V20_02,t_ms:v:mode:ipk3 0:20.7:0x02:0.29 100:-0.7:0x02:1.00 200:0.0:0x02:1.00 301:0.0:0x02:1.00 
+401:0.0:0x02:1.00 501:0.0:0x02:1.00 600:0.0:0x02:1.00
+SOAK TR,V20_01,target=0x01,v_start=18.1,vmin=-4.2,vmax=19.4,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+0,ipk3=0.35
+SOAK TRTRACE,V20_01,t_ms:v:mode:ipk3 0:19.0:0x01:0.35 101:0.0:0x01:0.35 200:0.0:0x01:0.35 301:0.0:0x01:0.35 
+401:0.0:0x01:0.35 501:0.0:0x01:0.35 600:0.0:0x01:0.35 700:0.0:0x01:0.35
+SOAK TR,V20_00,target=0x00,v_start=20.9,vmin=-3.5,vmax=22.4,v_end=0.0,first_mode=0x00,chg_ms=0,mode_end=0x00,s_error=0x
+0,ipk3=0.26
+SOAK TRTRACE,V20_00,t_ms:v:mode:ipk3 0:21.2:0x00:0.26 103:0.0:0x00:0.26 202:0.0:0x00:0.26 301:0.0:0x00:0.26 
+402:0.0:0x00:0.26 502:0.0:0x00:0.26 602:0.0:0x00:0.26
+SOAK TR,V20_80,target=0x80,v_start=20.2,vmin=-4.9,vmax=19.0,v_end=-0.7,first_mode=0x80,chg_ms=0,mode_end=0x80,s_error=0
+x0,ipk3=0.32
+SOAK TRTRACE,V20_80,t_ms:v:mode:ipk3 0:19.0:0x80:0.32 103:0.0:0x80:0.32 201:0.0:0x80:0.32 305:0.0:0x80:0.32 
+403:0.0:0x80:0.32 501:0.0:0x80:0.32 600:0.0:0x80:0.32 700:0.6:0x80:0.32
+SOAK TR,V20_7f,target=0x7f,v_start=20.4,vmin=-4.8,vmax=20.2,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+20,ipk3=0.21
+SOAK TRTRACE,V20_7f,t_ms:v:mode:ipk3 0:20.2:0x01:0.18 100:0.0:0x01:0.21 200:0.0:0x01:0.21 300:0.0:0x01:0.21 
+400:0.0:0x01:0.21 500:0.0:0x01:0.21 600:0.0:0x01:0.21 700:0.0:0x01:0.21
+SOAK TR,V20_12,target=0x12,v_start=19.5,vmin=17.7,vmax=22.4,v_end=20.7,first_mode=none,chg_ms=-1,mode_end=0x12,s_error=
+0x0,ipk3=0.47
+SOAK TRTRACE,V20_12,t_ms:v:mode:ipk3 0:20.1:0x12:0.29 102:17.7:0x12:0.41 202:20.1:0x12:0.41 302:19.5:0x12:0.47 
+404:21.8:0x12:0.47 504:19.5:0x12:0.47 601:18.3:0x12:0.47
+SOAK TR,V20_20,target=0x20,v_start=20.2,vmin=-1.4,vmax=19.3,v_end=0.0,first_mode=0x20,chg_ms=0,mode_end=0x20,s_error=0x
+0,ipk3=2.09
+SOAK TRTRACE,V20_20,t_ms:v:mode:ipk3 0:19.3:0x20:2.09 100:0.0:0x20:2.09 203:0.0:0x20:2.09 304:0.0:0x20:2.09 
+404:0.0:0x20:2.09 502:0.0:0x20:2.09 604:0.0:0x20:2.09
+SOAK TR,V20_21,target=0x21,v_start=18.9,vmin=-0.7,vmax=20.1,v_end=0.0,first_mode=0x21,chg_ms=0,mode_end=0x21,s_error=0x
+0,ipk3=2.35
+SOAK TRTRACE,V20_21,t_ms:v:mode:ipk3 0:20.1:0x21:2.35 103:0.0:0x21:2.35 202:0.0:0x21:2.35 302:0.6:0x21:2.35 
+402:0.0:0x21:2.35 502:0.0:0x21:2.35 600:0.0:0x21:2.35
+SOAK TR,V20_22,target=0x22,v_start=20.8,vmin=-0.7,vmax=19.3,v_end=0.0,first_mode=0x22,chg_ms=0,mode_end=0x22,s_error=0x
+0,ipk3=2.20
+SOAK TRTRACE,V20_22,t_ms:v:mode:ipk3 0:19.3:0x22:2.20 101:0.0:0x22:2.20 201:0.0:0x22:2.20 302:0.6:0x22:2.20 
+403:0.6:0x22:2.20 503:-0.6:0x22:2.20 600:0.0:0x22:2.20 700:0.0:0x22:2.20
+SOAK TR,V30_13,target=0x13,v_start=29.3,vmin=-21.6,vmax=32.7,v_end=-2.9,first_mode=0x13,chg_ms=0,mode_end=0x13,s_error=
+0x0,ipk3=2.61
+SOAK TRTRACE,V30_13,t_ms:v:mode:ipk3 0:30.7:0x13:2.61 104:21.8:0x13:2.61 204:11.2:0x13:2.61 300:0.6:0x13:2.61 
+404:-10.6:0x13:2.61 504:-19.5:0x13:2.61 603:-13.6:0x13:2.61 700:-2.8:0x13:2.61
+SOAK TR,V30_11,target=0x11,v_start=29.5,vmin=-2.8,vmax=29.2,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0x
+0,ipk3=2.91
+SOAK TRTRACE,V30_11,t_ms:v:mode:ipk3 0:29.2:0x11:2.91 101:0.0:0x11:2.91 200:-0.7:0x11:2.91 303:0.6:0x11:2.91 
+402:0.0:0x11:2.91 504:0.0:0x11:2.91 601:0.0:0x11:2.91
+SOAK TR,V30_10,target=0x10,v_start=30.7,vmin=-0.7,vmax=29.7,v_end=0.0,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0x
+0,ipk3=2.85
+SOAK TRTRACE,V30_10,t_ms:v:mode:ipk3 0:29.7:0x10:2.85 100:0.0:0x10:2.85 201:0.0:0x10:2.85 304:0.0:0x10:2.85 
+402:0.0:0x10:2.85 501:0.0:0x10:2.85 603:0.0:0x10:2.85
+SOAK TR,V30_02,target=0x02,v_start=31.0,vmin=-1.8,vmax=30.6,v_end=0.0,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x
+0,ipk3=1.20
+SOAK TRTRACE,V30_02,t_ms:v:mode:ipk3 0:30.6:0x02:0.26 101:0.0:0x02:1.20 200:0.0:0x02:1.20 301:0.0:0x02:1.20 
+400:0.0:0x02:1.20 500:0.0:0x02:1.20 600:0.0:0x02:1.20
+SOAK TREND mode=0x00 err=0x0 v=0.0
+
+

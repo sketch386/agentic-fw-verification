@@ -1,0 +1,45 @@
+
+SOAK SK_START epoch=1793278264104 vbus=21.986 mode=0x00 err=0x0 ticks=115166 csr=0x3c000002
+SOAK SK_MIN 1 actions=35 trips=0 over3=0 resets=0 maxpk=1.73 minpk=1.73 isr_max_us=56.1 isr_n=1763116 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 2 actions=65 trips=0 over3=0 resets=0 maxpk=2.06 minpk=2.06 isr_max_us=56.1 isr_n=2375046 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 3 actions=99 trips=0 over3=0 resets=0 maxpk=2.06 minpk=1.79 isr_max_us=56.1 isr_n=2968238 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 4 actions=136 trips=0 over3=0 resets=0 maxpk=2.06 minpk=1.85 isr_max_us=56.1 isr_n=3560628 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 5 actions=173 trips=0 over3=0 resets=0 maxpk=2.06 minpk=1.88 isr_max_us=56.1 isr_n=4189222 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 6 actions=197 trips=0 over3=0 resets=0 maxpk=2.06 minpk=1.15 isr_max_us=56.1 isr_n=4767316 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 7 actions=233 trips=0 over3=0 resets=0 maxpk=2.06 minpk=1.79 isr_max_us=56.1 isr_n=5381923 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 8 actions=268 trips=0 over3=0 resets=0 maxpk=2.06 minpk=2.03 isr_max_us=56.1 isr_n=5974610 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 9 actions=299 trips=0 over3=0 resets=0 maxpk=2.35 minpk=2.35 isr_max_us=56.1 isr_n=6565363 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 10 actions=328 trips=0 over3=0 resets=0 maxpk=2.35 minpk=1.35 isr_max_us=56.1 isr_n=7165660 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_HIST gap,0 26
+SOAK SK_HIST gap,1 23
+SOAK SK_HIST gap,2 1
+SOAK SK_HIST pos,0 21
+SOAK SK_HIST tq,0 24
+SOAK SK_HIST tq,1 7
+SOAK SK_HIST vel,0 91
+SOAK SK_HIST vel,1 21
+SOAK SK_HIST vel,2 2
+SOAK SK_HIST vel_fast,0 40
+SOAK SK_HIST vel_fast,1 9
+SOAK SK_SPD target=-0.1 samples=374 std=2.047 holds=6
+SOAK SK_SPD target=-0.3 samples=979 std=1.786 holds=11
+SOAK SK_SPD target=-0.7 samples=863 std=1.098 holds=8
+SOAK SK_SPD target=-1.3 samples=909 std=0.884 holds=9
+SOAK SK_SPD target=0.1 samples=879 std=2.126 holds=11
+SOAK SK_SPD target=0.3 samples=549 std=1.461 holds=8
+SOAK SK_SPD target=0.7 samples=364 std=1.044 holds=5
+SOAK SK_SPD target=1.3 samples=594 std=0.817 holds=7
+SOAK SK_END actions=328 trips=0 over3=0 resets=0 maxpk=2.35 hard=0 secs=601 isr_max_us=56.1 mode=0x00 err=0x0 
+csr=0x3c000002
+
+
