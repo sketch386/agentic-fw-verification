@@ -68,7 +68,9 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-29-07 relay-2 power cut while spinning (3 x 10 rad/s, 3 x 30 rad/s), boot check | Pass: 6/6 clean boots, error 0, offsets 2549-2560, entry accepted, config untouched; above 30 rad/s, loaded Not tested | D-FW-2026-10-29-06 |
 | T-2026-10-29-08 energized holds: velocity 0 for 20 min, position hold 7 min, 106 windows | Pass: iq drift < 0.004 A, phase-current mean drift 0.02 A, no error; loaded, hot, longer Not tested | D-FW-2026-10-29-07 |
 | T-2026-10-29-09 offset retry after a 2^31 ms tick jump (hook HOOK_TICK_OFF=2147488648, offsets invalidated over SWD) | Fail before (still invalid after 4 s), Pass after (unsigned elapsed time) | D-FW-2026-10-29-08 |
-| AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
+| T-2026-10-29-10 relay-2 power cut around a FUNC_FLASH store on the ECC-fixed image, 60 trials | Pass: 60/60 boots, 0 hangs, 0 ECC flags (53 complete, 6 erased, 1 torn -> defaults) | D-FW-2026-10-29-09 |
+| T-2026-10-29-11/-12 merged image: forced I2C poll failures at 40/70 rad/s; 30 min combined soak with real heartbeats | Pass: <= 0.70 A; 1020 actions, 0 trips, 0 over 3 A, max 2.44 A, 0 resets | D-FW-2026-10-29-09 |
+| AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items
 HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-002 Partly; HW-012 Partly (above).
@@ -80,3 +82,11 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 - uwTick wrap crossed while energized (D-FW-2026-10-28-11 inconclusive); stack high-water mark (no stack fill pattern in the image); closed-loop entry with the magnet missing on board 1 (board 1 may have a motor attached, unknown to the engineer).
 - Brief power interruptions shorter than 3 s (the relay sketch enforces a 3 s minimum off time); power cut during a calibration's end-of-sequence store; board 1 power cycled while board 2 is energized.
 - HW-001 (KGR-20260830-01), HW-005 gate nodes, OV regen cut under real regen, board 1 HW-002 and HW-003, any loaded run, thermal.
+
+## Not tested (as of 2026-10-29, campaign docs/test_campaign_2026-10-29.md; items above that are not listed here were closed on 2026-10-29)
+- Stall / locked rotor and a frozen encoder angle with a valid status (no stall detection or I2t exists; needs a blocked rotor, outside the 1 A / no-load envelope).
+- A real power cut that leaves a half-programmed config double word (reached only by resets in 160 trials; 100 relay cuts never produced it); a two-page config record (Owner decision).
+- Mode requests above 72 rad/s, from torque-limited saturation, or loaded; the DAMPING / override-mode entry short (by design) at the 100 rad/s limit.
+- The ADC freshness guard against a real ADC fault (the test stops the injected sequences with JADSTP), and with the rotor above 20 rad/s.
+- Real 49.7-day uptime (the tick jump of 2^31 ms was emulated for the offset retry; the encoder poll stop under the 2^32 - 12 s jump is still unexplained).
+- Everything listed under 2026-10-28 that this campaign did not touch: HW-001, HW-005 gate nodes, OV regen under real regen, thermal, loaded runs, board 1 HW-002/HW-003.

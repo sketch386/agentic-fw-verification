@@ -36,7 +36,7 @@ proc send {id size lo hi} {
 proc page {} { set w {}; for {set k 0} {$k < 12} {incr k} { lappend w [format %08x [r1 [expr {0x0801F800 + 4*$k}]]] }; return $w }
 # After a power cut during a FUNC_FLASH store (T-2026-10-28-09): report what the board booted with, then restore gear 15 and store so the page equals the saved copy again.
 sleep 300
-echo [format "SOAK CUT_BOOT,mode=0x%02x,s_error=0x%x,error_param=0x%x,gear_bits=%08x,rxf=%d,page=%s" [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_gear_applied@] [r1 @SYM:s_rx_fault_count@] [page]]
+echo [format "SOAK CUT_BOOT,mode=0x%02x,s_error=0x%x,error_param=0x%x,gear_bits=%08x,rxf=%d,defaulted=%d,ticks=%d,ECCR=%08x,page=%s" [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [r1 @SYM:s_error_param@] [r1 @SYM:s_gear_applied@] [r1 @SYM:s_rx_fault_count@] [r1 @SYM:s_config_defaulted_param@] [r1 @SYM:t_isr_n@] [r1 0x40022018] [page]]
 send 0x601 8 0x1C20 [f2bits 15.0]
 sleep 200
 send 0x681 1 1 0

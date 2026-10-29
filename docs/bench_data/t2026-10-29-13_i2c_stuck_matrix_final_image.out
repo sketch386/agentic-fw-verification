@@ -1,0 +1,16 @@
+PASS  mode=resume  RESULT k=0 slave_stuck=1 fault=0 status=0x67 sda_low=193/300 recoveries=1 released=1
+PASS  mode=resume  RESULT k=1 slave_stuck=1 fault=0 status=0x67 sda_low=188/300 recoveries=1 released=1
+PASS  mode=resume  RESULT k=2 slave_stuck=1 fault=0 status=0x67 sda_low=208/300 recoveries=1 released=1
+PASS  mode=resume  RESULT k=3 slave_stuck=1 fault=0 status=0x67 sda_low=209/300 recoveries=1 released=1
+PASS  mode=resume  RESULT k=4 slave_stuck=1 fault=0 status=0x67 sda_low=207/300 recoveries=0 released=1
+PASS  mode=resume  RESULT k=5 slave_stuck=1 fault=0 status=0x67 sda_low=198/300 recoveries=0 released=1
+PASS  mode=resume  RESULT k=6 slave_stuck=1 fault=0 status=0x67 sda_low=195/300 recoveries=0 released=1
+PASS  mode=resume  RESULT k=7 slave_stuck=1 fault=0 status=0x67 sda_low=193/300 recoveries=0 released=1
+PASS  mode=reset  RESULT k=0 slave_stuck=1 fault=0 status=0x67 sda_low=180/300 recoveries=-19 released=1
+PASS  mode=reset  RESULT k=1 slave_stuck=1 fault=0 status=0x67 sda_low=184/300 recoveries=0 released=1
+PASS  mode=reset  RESULT k=2 slave_stuck=1 fault=0 status=0x67 sda_low=194/300 recoveries=0 released=1
+PASS  mode=reset  RESULT k=3 slave_stuck=1 fault=0 status=0x67 sda_low=195/300 recoveries=0 released=1
+PASS  mode=reset  RESULT k=4 slave_stuck=1 fault=0 status=0x67 sda_low=182/300 recoveries=-1 released=99
+PASS  mode=reset  RESULT k=5 slave_stuck=1 fault=0 status=0x67 sda_low=188/300 recoveries=0 released=99
+PASS  mode=reset  RESULT k=6 slave_stuck=1 fault=0 status=0x67 sda_low=188/300 recoveries=0 released=99
+PASS  mode=reset  RESULT k=7 slave_stuck=1 fault=0 status=0x67 sda_low=173/300 recoveries=0 released=99

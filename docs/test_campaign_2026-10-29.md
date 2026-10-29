@@ -54,3 +54,6 @@ Already safe by inspection (no test needed, recorded so nobody repeats the audit
 T-01, T-02 (no PWM or at rest), T-03 (guard, needs design), T-04, T-05 (spinning), T-08, T-06, T-07 last (long and last-resort risk).
 Fixes go on branches `fix-<name>`, merged after a reproduction, a before/after bench test and a neighbour regression on the
 merged image; tag `known-good-pre-<name>` before each merge; closeout as in campaign 1.
+
+## 5. Outcome (written at the end)
+T-01, T-03, T-04, T-05 and T-08/T-09 (offset retry) each found a defect and were fixed and merged; T-02, T-06, T-07 and the long holds passed. Details, commits and open items: `docs/test_campaign_2026-10-29_report.md`. Not executed as planned: the frozen-encoder / stall item stayed out (envelope); T-06 ran at 10 and 30 rad/s only.
