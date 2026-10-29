@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "motor_hal.h"
+#include "config_store.h"
 /* USER CODE END Includes */
 
 /* External variables --------------------------------------------------------*/
@@ -82,7 +83,17 @@ extern TIM_HandleTypeDef htim1;
 void NMI_Handler(void)
 {
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
-
+  /* D-FW-2026-10-29-01: an uncorrectable flash ECC error inside the config page (a store interrupted while a double word was being programmed) must not hang the boot:
+   * ConfigStore_init() runs before the IWDG is started, so halting here would repeat on every reset until the page is rewritten over SWD. Record it, clear the flag and return;
+   * the load then falls back to the defaults. An ECC error anywhere else (code, anything but the config page) and every other NMI source still halt below. */
+  {
+    uint32_t eccr = FLASH->ECCR;
+    if ((eccr & FLASH_ECCR_ECCD) != 0U && ConfigStore_isConfigFlashAddress(0x08000000UL | (eccr & FLASH_ECCR_ADDR_ECC)) != 0U) {
+      ConfigStore_noteEccError();
+      FLASH->ECCR = eccr | FLASH_ECCR_ECCD;   /* write 1 to clear */
+      return;
+    }
+  }
   /* USER CODE END NonMaskableInt_IRQn 0 */
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
    MotorHAL_faultKillOutputs();
