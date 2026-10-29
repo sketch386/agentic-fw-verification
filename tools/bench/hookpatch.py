@@ -299,6 +299,18 @@ if len(sys.argv) >= 6:
         s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', 'volatile uint32_t t_enc_fail_n = 0;' + nl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
         open(p, 'w', newline='').write(s)
 
+
+# --- frozen encoder angle (T-2026-10-30 P3, as5600.c = 5th file): t_enc_freeze = 0x1000 | angle makes every successful RAW_ANGLE read report that angle (status stays healthy) ---
+if len(sys.argv) >= 6:
+    p = sys.argv[5]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    k = '  uint16_t raw_angle = (uint16_t)(((uint16_t)buf[0] << 8) | buf[1]) & 0x0FFFU;' + nl
+    if k in s and 't_enc_freeze' not in s:
+        s = s.replace(k, k + '  { extern volatile uint32_t t_enc_freeze; if (t_enc_freeze) { raw_angle = (uint16_t)(t_enc_freeze & 0x0FFFU); } }' + nl, 1)
+        s = s.replace('volatile uint32_t t_enc_fail_n = 0;', 'volatile uint32_t t_enc_fail_n = 0;' + nl + 'volatile uint32_t t_enc_freeze = 0;', 1)
+        open(p, 'w', newline='').write(s)
+
 # --- tick offset (T-2026-10-28-13): env HOOK_TICK_OFF=<uint32> makes HAL_GetTick() return uwTick for the first 6 s (boot-time offsets and static initialisers assume a small tick) and uwTick + offset after that (one forward jump at idle), so the 32-bit wrap happens with every consumer's timestamps consistent ---
 import os
 if os.environ.get('HOOK_TICK_OFF'):

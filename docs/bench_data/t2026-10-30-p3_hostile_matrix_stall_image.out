@@ -1,0 +1,402 @@
+
+SOAK T2START vbus=22.011 mode=0x00 err=0x0 page=4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 
+3fa5c602 00001388 00000001 3f7bf488 e6476105
+SOAK T2,A,nan,PASS,bits=7fc00000 before=41700000 after=41700000 rxf=0->1 reason=16
+SOAK T2,A,pinf,PASS,bits=7f800000 before=41700000 after=41700000 rxf=1->2 reason=16
+SOAK T2,A,ninf,PASS,bits=ff800000 before=41700000 after=41700000 rxf=2->3 reason=16
+SOAK T2,A,zero,PASS,bits=00000000 before=41700000 after=41700000 rxf=3->4 reason=16
+SOAK T2,A,negzero,PASS,bits=80000000 before=41700000 after=41700000 rxf=4->5 reason=16
+SOAK T2,A,denorm,PASS,bits=00000001 before=41700000 after=41700000 rxf=5->6 reason=16
+SOAK T2,A,below_min,PASS,bits=3dcc985f before=41700000 after=41700000 rxf=6->7 reason=16
+SOAK T2,A,min,PASS,bits=3dcccccd before=41700000 after=3dcccccd rxf=7->7 reason=16
+SOAK T2,A,neg_min,PASS,bits=bdcccccd before=3dcccccd after=bdcccccd rxf=7->7 reason=16
+SOAK T2,A,max,PASS,bits=447a0000 before=bdcccccd after=447a0000 rxf=7->7 reason=16
+SOAK T2,A,above_max,PASS,bits=447a00a4 before=447a0000 after=447a0000 rxf=7->8 reason=16
+SOAK T2,A,big,PASS,bits=7149f2ca before=447a0000 after=447a0000 rxf=8->9 reason=16
+SOAK T2,A,neg_max,PASS,bits=c47a0000 before=447a0000 after=c47a0000 rxf=9->9 reason=16
+SOAK T2,A,neg_above,PASS,bits=c47a4000 before=c47a0000 after=c47a0000 rxf=9->10 reason=16
+SOAK T2,A,g15,PASS,bits=41700000 before=c47a0000 after=41700000 rxf=10->10 reason=16
+SOAK T2,B,nan,PASS,bits=7fc00000 before=3f7bf488 after=3f7bf488 rxf=10->11
+SOAK T2,B,pinf,PASS,bits=7f800000 before=3f7bf488 after=3f7bf488 rxf=11->12
+SOAK T2,B,zero,PASS,bits=00000000 before=3f7bf488 after=3f7bf488 rxf=12->13
+SOAK T2,B,below,PASS,bits=3f665fd9 before=3f7bf488 after=3f7bf488 rxf=13->14
+SOAK T2,B,lo,PASS,bits=3f666666 before=3f7bf488 after=3f666666 rxf=14->14
+SOAK T2,B,hi,PASS,bits=3f8ccccd before=3f666666 after=3f8ccccd rxf=14->14
+SOAK T2,B,above,PASS,bits=3f8cd014 before=3f8ccccd after=3f8ccccd rxf=14->15
+SOAK T2,B,neg,PASS,bits=bf800000 before=3f8ccccd after=3f8ccccd rxf=15->16
+SOAK T2,B,big,PASS,bits=7149f2ca before=3f8ccccd after=3f8ccccd rxf=16->17
+SOAK T2,B,one,PASS,bits=3f800000 before=3f8ccccd after=3f800000 rxf=17->17
+SOAK T2,C,zero,PASS,val=0 before=0 after=0 rxf=17->17
+SOAK T2,C,one,PASS,val=1 before=0 after=1 rxf=17->17
+SOAK T2,C,two,PASS,val=2 before=1 after=1 rxf=17->18
+SOAK T2,C,ffff,PASS,val=ffffffff before=1 after=1 rxf=18->19
+SOAK T2,C,msb,PASS,val=80000000 before=1 after=1 rxf=19->20
+SOAK T2,C,back0,PASS,val=0 before=1 after=0 rxf=20->20
+SOAK T2,E,w_100,PASS,reason=4 rxf=20->21
+SOAK T2,E,w_240,PASS,reason=4 rxf=21->22
+SOAK T2,E,w_24c,PASS,reason=4 rxf=22->23
+SOAK T2,E,w_234,PASS,reason=4 rxf=23->24
+SOAK T2,E,w_0,PASS,reason=4 rxf=24->25
+SOAK T2,E,w_2ff,PASS,reason=3 rxf=25->26
+SOAK T2,E,w_7ff,PASS,reason=3 rxf=26->27
+SOAK T2,E,w_aa,PASS,reason=3 rxf=27->28
+SOAK T2,E,w_1ff,PASS,reason=3 rxf=28->29
+SOAK T2,D,reset2,PASS,rxf=29->30
+SOAK T2,D,reset1,PASS,rxf=0
+SOAK T2,F,sz0_ccs0,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs1,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs2,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs3,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs4,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs5,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs6,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz0_ccs7,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs0,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs1,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs2,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs3,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs4,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs5,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs6,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz1_ccs7,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs0,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs1,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs2,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs3,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs4,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs5,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs6,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz2_ccs7,PASS,term=0 rxf=+1 reason=2
+SOAK T2,F,sz3_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz3_ccs1,PASS,term=0 rxf=+1 reason=5
+SOAK T2,F,sz3_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz3_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz3_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz3_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz3_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz3_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs1,PASS,term=0 rxf=+1 reason=5
+SOAK T2,F,sz4_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz4_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz4_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs1,PASS,term=0 rxf=+1 reason=5
+SOAK T2,F,sz5_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz5_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz5_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs1,PASS,term=0 rxf=+1 reason=5
+SOAK T2,F,sz6_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz6_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz6_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs1,PASS,term=0 rxf=+1 reason=5
+SOAK T2,F,sz7_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz7_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz7_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs0,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs1,PASS,term=1 rxf=+0 reason=0
+SOAK T2,F,sz8_ccs2,PASS,term=0 rxf=+0 reason=0
+SOAK T2,F,sz8_ccs3,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs4,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs5,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs6,PASS,term=0 rxf=+1 reason=6
+SOAK T2,F,sz8_ccs7,PASS,term=0 rxf=+1 reason=6
+SOAK T2,G,sweep,PASS,ticks=257327->280519 ms=2318 rxfaults=733 mode=0x01
+SOAK T2H,00,mode=0x00,s_error=0x0,ipk3=0.23,vel=0.00
+SOAK T2H,01,mode=0x01,s_error=0x0,ipk3=0.18,vel=0.00
+SOAK T2H,02,mode=0x02,s_error=0x0,ipk3=0.18,vel=0.00
+SOAK T2H,03,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,04,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,06,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,07,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,08,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,09,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,0a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,0b,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,0c,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,0d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,0e,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,0f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,10,mode=0x10,s_error=0x0,ipk3=0.26,vel=0.00
+SOAK T2H,11,mode=0x11,s_error=0x0,ipk3=0.26,vel=0.00
+SOAK T2H,12,mode=0x12,s_error=0x0,ipk3=0.23,vel=0.00
+SOAK T2H,13,mode=0x13,s_error=0x0,ipk3=0.21,vel=0.00
+SOAK T2H,14,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,15,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,16,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,17,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,18,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,19,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,1a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,1b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,1c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,1d,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,1e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,1f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,20,mode=0x20,s_error=0x0,ipk3=0.18,vel=0.00
+SOAK T2H,21,mode=0x21,s_error=0x0,ipk3=0.18,vel=0.00
+SOAK T2H,22,mode=0x22,s_error=0x0,ipk3=0.23,vel=0.00
+SOAK T2H,23,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,24,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,25,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,26,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,27,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,28,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,29,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,2a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,2b,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,2c,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,2d,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,2e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,2f,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,30,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,31,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,32,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,33,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,34,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,35,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,36,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,37,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,38,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,39,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,3a,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,3b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,3c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,3d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,3e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,3f,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,40,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,41,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,42,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,43,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,44,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,45,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,46,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,47,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,48,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,49,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,4a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,4b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,4c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,4d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,4e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,4f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,50,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,51,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,52,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,53,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,54,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,55,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,56,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,57,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,58,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,59,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,5a,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,5b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,5c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,5d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,5e,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,5f,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,60,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,61,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,62,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,63,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,64,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,65,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,66,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,67,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,68,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,69,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,6a,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,6b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,6c,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,6d,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,6e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,6f,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,70,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,71,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,72,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,73,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,74,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,75,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,76,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,77,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,78,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,79,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,7a,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,7b,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,7c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,7d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,7e,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,7f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,80,mode=0x80,s_error=0x0,ipk3=0.21,vel=0.00
+SOAK T2H,81,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,82,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,83,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,84,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,85,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,86,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,87,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,88,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,89,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,8a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,8b,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,8c,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,8d,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,8e,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,8f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,90,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,91,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,92,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,93,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,94,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,95,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,96,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,97,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,98,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,99,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,9a,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,9b,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,9c,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,9d,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,9e,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,9f,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,a0,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a1,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a2,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,a3,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,a4,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a5,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a6,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,a7,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a8,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,a9,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,aa,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,ab,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,ac,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,ad,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,ae,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,af,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,b0,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,b1,mode=0x01,s_error=0x20,ipk3=0.21,vel=-0.70
+SOAK T2H,b2,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,b3,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,b4,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,b5,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,b6,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,b7,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,b8,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,b9,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,ba,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,bb,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,bc,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,bd,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,be,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,bf,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c0,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,c1,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c2,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c3,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,c4,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c5,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c6,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,c7,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,c8,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,c9,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,ca,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,cb,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,cc,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,cd,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,ce,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,cf,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d0,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d1,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d2,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,d3,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d4,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d5,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d6,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,d7,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,d8,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,d9,mode=0x01,s_error=0x20,ipk3=0.23,vel=0.00
+SOAK T2H,da,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,db,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,dc,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,dd,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,de,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,df,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,e0,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,e1,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,e2,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,e3,mode=0x01,s_error=0x20,ipk3=0.15,vel=0.00
+SOAK T2H,e4,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,e5,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,e6,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,e7,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,e8,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,e9,mode=0x01,s_error=0x20,ipk3=0.15,vel=0.00
+SOAK T2H,ea,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,eb,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,ec,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,ed,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,ee,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,ef,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,f0,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,f1,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,f2,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f3,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f4,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,f5,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f6,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f7,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f8,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,f9,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,fa,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,fb,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2H,fc,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,fd,mode=0x01,s_error=0x20,ipk3=0.21,vel=0.00
+SOAK T2H,fe,mode=0x01,s_error=0x20,ipk3=0.15,vel=0.00
+SOAK T2H,ff,mode=0x01,s_error=0x20,ipk3=0.18,vel=0.00
+SOAK T2,I,m10,PASS,to_damping_ms=965 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.32
+SOAK T2,I,m10_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m11,PASS,to_damping_ms=968 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.32
+SOAK T2,I,m11_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m12,PASS,to_damping_ms=967 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.32
+SOAK T2,I,m12_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m13,PASS,to_damping_ms=967 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.35
+SOAK T2,I,m13_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m20,PASS,to_damping_ms=967 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.23
+SOAK T2,I,m20_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m21,PASS,to_damping_ms=963 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.38
+SOAK T2,I,m21_in_damping,PASS,s_error=0x4000
+SOAK T2,I,m22,PASS,to_damping_ms=966 mode=0x02 s_error=0x4040 flash_refused=1 ipk3=0.23
+SOAK T2,I,m22_in_damping,PASS,s_error=0x4000
+SOAK T2,J,p2_nan_vel,PASS,reason=9 vel=0.00 mode=0x12 ipk3=0.26
+SOAK T2,J,p2_inf_vel,PASS,reason=9 vel=0.00 mode=0x12 ipk3=0.29
+SOAK T2,J,p2_ninf_pos,PASS,reason=9 vel=0.00 mode=0x12 ipk3=0.29
+SOAK T2,J,p3_nan_tq,PASS,reason=9 vel=0.00 mode=0x12 ipk3=0.29
+SOAK T2,J,p3_inf_pos,PASS,reason=9 vel=0.00 mode=0x12 ipk3=0.29
+SOAK T2,J,pdo1_size0,PASS,reason=7
+SOAK T2,J,pdo1_size1,PASS,reason=7
+SOAK T2,J,pdo1_size7,PASS,reason=7
+SOAK T2,J,pdo2_size0,PASS,reason=8
+SOAK T2,J,pdo2_size7,PASS,reason=8
+SOAK T2,Z,page_unchanged,PASS,4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 
+00000001 3f7bf488 e6476105
+SOAK T2END fails=0 mode=0x00 err=0x0
+
+

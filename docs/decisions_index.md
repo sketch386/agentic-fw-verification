@@ -220,3 +220,6 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-29-07 | 2026-10-29 | T-2026-10-29-08 long holds: 20 min velocity 0 + 7 min position, 106 windows, iq drift < 0.004 A, phase-offset drift 0.02 A, no error | decisions/2026-10.md |
 | D-FW-2026-10-29-08 | 2026-10-29 | T-2026-10-29-09 serviceCurrentOffsets retry deadline signed compare blocked the retry after 2^31 ms uptime (reproduced with a tick jump); unsigned elapsed time | decisions/2026-10.md |
 | D-FW-2026-10-29-09 | 2026-10-29 | Final regression on the merged image: 60 real power cuts in the store window (0 hangs), forced I2C poll failures <= 0.70 A, 30 min combined soak (1020 actions, 0 trips, max 2.44 A), I2C stuck-bus matrix 16/16 | decisions/2026-10.md |
+| D-FW-2026-10-30-01 | 2026-10-30 | P1 ADC freshness guard at 40/70 rad/s and at entry: trips, peak <= 0.44 A, no change | decisions/2026-10.md |
+| D-FW-2026-10-30-02 | 2026-10-30 | P2 mode requests from TORQUE/CURRENT sources and 60-98 rad/s: <= 1.67 A, one 3.17 A outlier at 98 rad/s, no change | decisions/2026-10.md |
+| D-FW-2026-10-30-03 | 2026-10-30 | P3 stall detection: ERROR_STALL 0x400000, trip after 1 s at the current limit with the rotor under 2 rad/s (FAULT-POLICY); 3/3 trips at 1.09 s, no false trip in a 15 min soak | decisions/2026-10.md |

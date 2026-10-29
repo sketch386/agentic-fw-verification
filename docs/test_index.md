@@ -70,6 +70,9 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-29-09 offset retry after a 2^31 ms tick jump (hook HOOK_TICK_OFF=2147488648, offsets invalidated over SWD) | Fail before (still invalid after 4 s), Pass after (unsigned elapsed time) | D-FW-2026-10-29-08 |
 | T-2026-10-29-10 relay-2 power cut around a FUNC_FLASH store on the ECC-fixed image, 60 trials | Pass: 60/60 boots, 0 hangs, 0 ECC flags (53 complete, 6 erased, 1 torn -> defaults) | D-FW-2026-10-29-09 |
 | T-2026-10-29-11/-12 merged image: forced I2C poll failures at 40/70 rad/s; 30 min combined soak with real heartbeats | Pass: <= 0.70 A; 1020 actions, 0 trips, 0 over 3 A, max 2.44 A, 0 resets | D-FW-2026-10-29-09 |
+| T-2026-10-30-P1 ADC stop at 40/70 rad/s and entry with the ADC stopped | Pass: trips 0x200000, <= 0.44 A | D-FW-2026-10-30-01 |
+| T-2026-10-30-P2 mode requests from TORQUE/CURRENT sources and 60-98 rad/s | Pass with finding: <= 1.67 A, one 3.17 A outlier VELOCITY to CURRENT at 98 rad/s (blip), 12 repeats < 3 A | D-FW-2026-10-30-02 |
+| T-2026-10-30-P3 stall detection (frozen-encoder hook, 0.5 A limit) + controls + 15 min soak | Pass: 3/3 trips at 1.09 s, no false trip, 496 actions 0 trips; real stall, loaded Not tested | D-FW-2026-10-30-03 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items
