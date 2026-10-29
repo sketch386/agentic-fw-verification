@@ -6,7 +6,8 @@ set -e
 SRC="$BENCH_WORK/src"; mkdir -p "$BENCH_WORK"
 rm -rf "$SRC/Core"; mkdir -p "$SRC"
 cp -r "$BENCH_REPO/Core" "$SRC/Core"
-for f in Drivers cmake CMakeLists.txt CMakePresets.json STM32G431xx_FLASH.ld startup_stm32g431xx.s; do
+cp "$BENCH_REPO/STM32G431xx_FLASH.ld" "$SRC/STM32G431xx_FLASH.ld"
+for f in Drivers cmake CMakeLists.txt CMakePresets.json startup_stm32g431xx.s; do
   [ -e "$SRC/$f" ] || cp -r "$BENCH_REPO/$f" "$SRC/$f"
 done
 python "$BENCH_REPO/tools/bench/hookpatch.py" "$SRC/Core/Src/main.c" "$SRC/Core/Src/foc_controller.c" \
