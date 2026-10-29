@@ -109,6 +109,9 @@ typedef enum {
   /* The phase-current ADC samples stopped updating while a commutated mode was running (no injected conversion completed for FOC_CURRENT_SENSE_TRIP_TICKS control ticks):
    * the current loop and the software overcurrent trip would have been working on frozen values. The tick coasts, then trips to IDLE (D-FW-2026-10-29-05). */
   ERROR_CURRENT_SENSE_FAULT      = 0x200000U,
+  /* A closed-loop mode (CURRENT, TORQUE, VELOCITY, POSITION) held the current at its limit with the rotor (nearly) stopped for FOC_STALL_TRIP_TICKS: a blocked rotor or a lost
+   * encoder. The board has no thermal limit, so sustained limit current would only heat the windings (D-FW-2026-10-30-03). Trips to IDLE. */
+  ERROR_STALL                    = 0x400000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */

@@ -1079,6 +1079,13 @@ static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
 static uint32_t s_overcurrent_ticks = 0U;
 
+/* Stall detection (D-FW-2026-10-30-03): demanded vector current >= 90 % of the lesser of the live current limit and the torque limit with the rotor slower than 2 rad/s for 1 s (10600 ticks of 94.1 us). The thresholds are
+ * the engineer's choice, no motor rating exists (KGR-20260830-01); a normal start from rest leaves the window in a few ms. */
+#define FOC_STALL_CURRENT_FRACTION     0.9f
+#define FOC_STALL_SPEED_RAD_S          2.0f
+#define FOC_STALL_TRIP_TICKS           10600U
+static uint32_t s_stall_ticks = 0U;
+
 #define FOC_CURRENT_SENSE_COAST_TICKS  2U   /* ticks in a row without a completed injected sequence: stop driving */
 #define FOC_CURRENT_SENSE_TRIP_TICKS   4U   /* ... and trip to IDLE with ERROR_CURRENT_SENSE_FAULT */
 
@@ -1595,6 +1602,27 @@ void FocController_tick(void) {
       } else {
         s_overcurrent_ticks = 0U;
       }
+    }
+    /* Stall: the current demand is pinned at its limit (the clamped target, not the noisy measurement) with no rotation. Leaky counter: a tick that does not meet the
+     * condition takes 8 back, so encoder-noise on the speed does not restart the timer but a normal start from rest (a few ms at the limit) drains at once. */
+    if ((mode == MODE_CURRENT || mode == MODE_TORQUE || mode == MODE_VELOCITY || mode == MODE_POSITION) && s_pc.velocity_valid && s_cc.i_limit > 0.f) {
+      float lim = s_cc.i_limit;
+      float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
+      if (kt_gr > 1e-6f && s_pc.torque_limit / kt_gr < lim) {
+        lim = s_pc.torque_limit / kt_gr;
+      }
+      float demand = sqrtf(s_cc.i_q_target * s_cc.i_q_target + s_cc.i_d_target * s_cc.i_d_target);
+      if (demand >= FOC_STALL_CURRENT_FRACTION * lim && fabsf(s_pc.velocity_measured) * s_pc.gear_ratio < FOC_STALL_SPEED_RAD_S) {
+        if (++s_stall_ticks >= FOC_STALL_TRIP_TICKS) {
+          s_stall_ticks = 0U;
+          tripToIdle(ERROR_STALL);
+          return;
+        }
+      } else {
+        s_stall_ticks = (s_stall_ticks > 8U) ? (s_stall_ticks - 8U) : 0U;
+      }
+    } else {
+      s_stall_ticks = 0U;
     }
     /* Overspeed (rotor-side speed, from the windowed velocity estimate). */
     if (s_overspeed_trip_rad_s > 0.f && s_pc.velocity_valid
