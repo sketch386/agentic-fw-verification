@@ -78,6 +78,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-L1 2 h combined soak with real heartbeats | Pass: 6308 actions, 0 trips, 0 resets, peak 3.00 A | D-FW-2026-10-30-05 |
 | T-2026-10-30-L2 1 h spin at 20 rad/s with reversals every 120 s | Pass: 0 errors, peak 0.73 A, iq drift 0.001 A | D-FW-2026-10-30-05 |
 | T-2026-10-30-OV energized OV regen cut at 25.8 V, board 2, 10 rad/s braking demands vs control | Pass with finding: cut removes braking demand; ERROR_OVER_VOLTAGE missing at entry above the trip, fixed (FAULT-POLICY); regen bus rise not measurable at no load | D-FW-2026-10-30-06 |
+| T-2026-10-30-S1 stack high-water mark (paint over SWD, hostile matrix + 90 s mode storm, bus 25.4 V) | Pass: 1140 B used of 20.5 KB; calibration sequence not measured | D-FW-2026-10-30-07 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items
@@ -98,3 +99,7 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 - The ADC freshness guard against a real ADC fault (the test stops the injected sequences with JADSTP), and with the rotor above 20 rad/s.
 - Real 49.7-day uptime (the tick jump of 2^31 ms was emulated for the offset retry; the encoder poll stop under the 2^32 - 12 s jump is still unexplained).
 - Everything listed under 2026-10-28 that this campaign did not touch: HW-001, HW-005 gate nodes, OV regen under real regen, thermal, loaded runs, board 1 HW-002/HW-003.
+
+## Not tested (as of 2026-10-30, third pass)
+- Closed since earlier lists: stack high-water (D-FW-2026-10-30-07, calibration sequence excluded), two-page config record, OV regen cut and release.
+- Still not possible on this rig: brief power interruptions under 3 s (relay minimum off time), board 1 cycled while board 2 is energized (shared supply), real stall, loaded runs, HW-001, HW-005, thermal, real regen, 49.7-day uptime, a real ADC or encoder hardware fault. Reasons: D-FW-2026-10-30-08.

@@ -1,0 +1,5 @@
+
+SOAK START vbus=25.438 mode=0x00 flux_stored_deg=74.20 runs=1
+SOAK ABORT bus not 22 V
+
+

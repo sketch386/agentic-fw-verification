@@ -1,0 +1,12 @@
+init
+halt
+set sp [expr {[lindex [reg sp] 2]}]
+set lo @SYM:_end@
+set hi [expr {($sp - 64) & ~3}]
+set blk {}; for {set k 0} {$k < 256} {incr k} { lappend blk 0xA5A5A5A5 }
+# block writes: word-by-word writes took longer than the 1 s watchdog and reset the board mid-paint
+for {set a $lo} {$a + 1024 <= $hi} {incr a 1024} { write_memory $a 32 $blk }
+for {} {$a < $hi} {incr a 4} { mww $a 0xA5A5A5A5 }
+echo [format "SOAK STKPAINT,end=0x%08x,sp=0x%08x,painted_bytes=%d" $lo $sp [expr {$hi - $lo}]]
+resume
+shutdown

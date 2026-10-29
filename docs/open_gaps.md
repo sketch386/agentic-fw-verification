@@ -56,3 +56,4 @@ Full text: `open_gaps_archive.md`, same heading + [full text, condensed 2026-09-
 - **Watchdog in current mode at speed:** the SWD-written iq barely accelerates the rotor (friction), so host silence was only tested at 12 to 20 rad/s in current mode (D-FW-2026-10-28-09); torque mode was tested at 62 to 93 rad/s.
 - **Stall detection (D-FW-2026-10-30-03):** added and merged 2026-10-30 (ERROR_STALL, 1 s), thresholds are the engineer's choice and it was tested with a frozen-encoder hook, not a real stall; the earlier 'no stall detection' gap above is closed by it.
 - **Two-page config record:** merged 2026-10-30 (D-FW-2026-10-30-04): 300 resets and 40 power cuts in the store window lost nothing. The old single-page loss gap is closed.
+- **Stack (D-FW-2026-10-30-07):** high-water 1140 B under the hostile matrix and a mode storm (20.1 KB free); the calibration sequence's depth was not measured (needs 22 V).

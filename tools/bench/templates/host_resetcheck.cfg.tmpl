@@ -1,0 +1,20 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc s32 {w} { if {$w & 0x80000000} { return [expr {$w - 4294967296}] } else { return $w } }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+# Reset, then rig check (no CAN, no mode change, no CAN, no mode change): mode, error word, bus voltage, config page words, slot info (works on the plain image).
+reset run
+sleep 1500
+echo [format "SOAK RIG,mode=0x%02x,s_error=0x%x,vbus=%.3f,cfg63=%08x,cfg62=%08x,defaulted=%d" [curmode] [r1 @SYM:s_error@] [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] [r1 0x0801F800] [r1 0x0801F000] [r1 @SYM:s_config_defaulted_param@]]
+shutdown

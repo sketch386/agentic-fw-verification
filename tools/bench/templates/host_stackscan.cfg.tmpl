@@ -1,0 +1,18 @@
+init
+halt
+# Stack high-water: find the lowest address still holding the 0xA5A5A5A5 paint (host_stackpaint). Block reads: word reads were slower than the 1 s watchdog, which is not frozen by a halt.
+set lo @SYM:_end@
+set top 0x20008000
+set a $lo
+set done 0
+while {$a < $top && !$done} {
+  set n 128; if {$a + 512 > $top} { set n [expr {($top - $a) / 4}] }
+  set blk [read_memory $a 32 $n]
+  for {set k 0} {$k < $n} {incr k} {
+    if {[lindex $blk $k] != 0xA5A5A5A5} { set done 1; break }
+    incr a 4
+  }
+}
+echo [format "SOAK STKSCAN,end=0x%08x,first_dirty=0x%08x,max_stack_bytes=%d,free_below_bytes=%d" $lo $a [expr {$top - $a}] [expr {$a - $lo}]]
+resume
+shutdown

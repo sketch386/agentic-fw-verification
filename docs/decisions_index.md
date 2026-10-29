@@ -226,3 +226,5 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-04 | 2026-10-30 | P4 two-page config record (pages 63/62, sequence trailer): 300 resets + 40 real power cuts in the store window, 0 lost calibrations, 0 hangs (FAULT-POLICY) | decisions/2026-10.md |
 | D-FW-2026-10-30-05 | 2026-10-30 | Regression on the merged image: 20 cold starts, 2 h soak (6308 actions, 0 trips, peak 3.00 A) and 1 h spin at 20 rad/s (iq drift 0.001 A) clean | decisions/2026-10.md |
 | D-FW-2026-10-30-06 | 2026-10-30 | Energized OV regen cut at 25.8 V on board 2: braking demand removed (0 negative targets vs control negative); ERROR_OVER_VOLTAGE now raised when energized above the trip (FAULT-POLICY); bus rise from real regen not measurable | decisions/2026-10.md |
+| D-FW-2026-10-30-07 | 2026-10-30 | T-2026-10-30-S1 stack high-water: 1140 B under the hostile matrix + 90 s mode storm, 20.1 KB free below; no change | decisions/2026-10.md |
+| D-FW-2026-10-30-08 | 2026-10-30 | Third-pass candidate review: remaining items dropped with reasons; MODE_CURRENT without CAN path and the 0x400 latch decided as keep | decisions/2026-10.md |

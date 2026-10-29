@@ -19,3 +19,8 @@ No test below needs a different current limit: calibration peaks (2.6 A phase) a
 
 ## 2. Not planned
 Frozen encoder with a valid status and a real stall (outside the envelope: needs a blocked rotor); loaded runs, thermal under load, HW-005; a real ADC fault; the real 49.7-day uptime.
+
+## 3. Third pass (same day, after the OV tests; written before the tests ran)
+Already tested (D-IDs): power cuts (D-FW-2026-10-28-01, -10-29-06, -10-30-04), bus-off (-10-24-11, -10-28-02), Rx FIFO (-10-24-12/-13/-14), heavy frames (-10-28-03), hostile matrix (-10-29-02), mode requests (-10-29-03/-04, -10-30-02), ADC guard (-10-29-05, -10-30-01), stall (-10-30-03), config store (-10-29-01, -10-30-04), OV (-10-30-06), soaks (-10-28-07, -10-30-05). Untested per index (test_index.md and open_gaps.md at master aad42d9): stack high-water, items dropped in D-FW-2026-10-30-08.
+Ranked candidates: S1 stack high-water (humanoid reason: a stack overflow into .bss during a rare interrupt nesting is silent corruption of the control state; weakness: no margin measured; method: paint free RAM over SWD, run the hostile matrix and a mode storm, scan; proposed pass: at least 4 KB free; yield: closes a "Not tested" item). Everything else was dropped or decided in D-FW-2026-10-30-08.
+Rig note: the supply was left at about 25.4 V by the OV check and nobody can change it, so only tests that do not need 22 V ran (calibration refuses to start unless the bus is about 22 V).
