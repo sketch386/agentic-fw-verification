@@ -157,6 +157,8 @@ static void applyToSubsystems(const ConfigStore_Data *cfg) {
    * than this pass covers -- flagged, not solved. */
 }
 
+static uint8_t s_defaulted = 0U;   /* 1 = the last load found no valid flash record and used the defaults (D-FW-2026-10-28-12) */
+
 static void loadOrDefault(ConfigStore_Data *cfg) {
   const ConfigStore_Data *flash_ptr = (const ConfigStore_Data *)CONFIG_STORE_FLASH_ADDRESS;
   /* *** FIX (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: was
@@ -164,10 +166,16 @@ static void loadOrDefault(ConfigStore_Data *cfg) {
    * -- see isConfigDataValid()'s own doc comment for why magic+version alone cannot detect a torn
    * write, and what the CRC32 + semantic-range checks add. */
   if (isConfigDataValid(flash_ptr)) {
+    s_defaulted = 0U;
     *cfg = *flash_ptr;
   } else {
     applyDefaults(cfg);
+    s_defaulted = 1U;
   }
+}
+
+uint8_t ConfigStore_wasDefaulted(void) {
+  return s_defaulted;
 }
 
 void ConfigStore_init(void) {
@@ -283,6 +291,9 @@ HAL_StatusTypeDef ConfigStore_save(void) {
   HAL_StatusTypeDef lock_status = HAL_FLASH_Lock();
   if (status == HAL_OK) {
     status = lock_status;
+  }
+  if (status == HAL_OK) {
+    s_defaulted = 0U;   /* the page now holds a valid record */
   }
   return status;
 }

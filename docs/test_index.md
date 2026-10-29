@@ -57,6 +57,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-28-10 host silence while spinning, torque and current mode, 6 trials | Pass: DAMPING 0x40 at 996-998 ms, rotor stops; current mode only reached 12-20 rad/s | D-FW-2026-10-28-09 |
 | T-2026-10-28-11 FUNC_FLASH store/load while spinning (20, 70 rad/s) and in IDLE | Pass: 6/6 refused 0x4000, page unchanged, no tick gap; current and damping modes Not tested | D-FW-2026-10-28-10 |
 | T-2026-10-28-13 uwTick wrap with a tick-offset hook image | Inconclusive: Pass after the wrap; crossing while energized Not shown (poll stops after the forward jump, cause open) | D-FW-2026-10-28-11 |
+| T-2026-10-28-09 relay-2 power cut at -30..+30 ms around a FUNC_FLASH store, 40 trials, boot state read back | Pass with finding: 0 torn records accepted, 14/40 erased page -> defaults silently (reporting added: SDO 0x24C); exact cut instant inside the store Not measured; test restore flaw (page rewritten with defaults after trial 5, restored from backup) | D-FW-2026-10-28-12 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items

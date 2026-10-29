@@ -114,6 +114,10 @@ typedef struct {
  * startup, after ModeStateMachine_init() and MotorHAL_init(). */
 void ConfigStore_init(void);
 
+/* 1 when the last ConfigStore_init()/ConfigStore_load() found no valid flash record (erased page, torn store, bad CRC) and the defaults are in use: gear ratio 1.0,
+ * bus gain 1.0, calibration invalid (closed-loop modes refuse entry). Cleared by a successful load of a valid record or a successful save. SDO 0x24C. */
+uint8_t ConfigStore_wasDefaulted(void);
+
 /* Read-only access to the live in-RAM config (already loaded/defaulted by ConfigStore_init()).
  * Safe to read from anywhere; not safe to write through this pointer without going through
  * ConfigStore_save() afterward if persistence is desired. */
