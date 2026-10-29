@@ -100,9 +100,20 @@ catch {
     if {$abort != ""} { break }
     trial [format "V20_%02x" $t] 1.3333 $t
   }
-  foreach t {0x13 0x11 0x10 0x02 0x01 0x00 0x80 0x7F 0x12} {
+  foreach t {0x13 0x11 0x10 0x02} {
     if {$abort != ""} { break }
-    trial [format "V70_%02x" $t] 4.6667 $t
+    trial [format "V30_%02x" $t] 2.0 $t
+  }
+  # @SECS@ = 1: faster steps (after the continuity fix; before it the 3 A bench abort ends the series at the first one)
+  if {@SECS@ == 1} {
+    foreach t {0x13 0x11 0x10} {
+      if {$abort != ""} { break }
+      trial [format "V50_%02x" $t] 3.3333 $t
+    }
+    foreach t {0x13 0x11 0x10 0x02 0x01 0x12} {
+      if {$abort != ""} { break }
+      trial [format "V70_%02x" $t] 4.6667 $t
+    }
   }
 }
 if {$abort != ""} { echo "SOAK TRABORT $abort" }

@@ -1,0 +1,103 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+set abort ""
+# T-2026-10-29-03: the injected ADC conversions of the current sense stop (JADSTP on ADC1 and ADC2) for a short window while energized. @SECS@ = rotor rad/s (0 = standstill, velocity mode target 0).
+# The window is the time between the two SWD writes plus @@gap ms; it is re-armed with JADSTART afterwards. Reports mode, s_error and the frozen sample count (adc_reading_raw) each ms.
+# Before the guard: expected NOT detected (mode and error unchanged). After: coast and trip within a few ticks.
+# Aborts (NMT IDLE) on ipk3 3 A (during spin/hold), vbus out of 21.5..25 V.
+proc adc_stop {} { mww 0x50000008 [expr {[r1 0x50000008] | 0x20}]; mww 0x50000108 [expr {[r1 0x50000108] | 0x20}] }
+proc adc_start {} {
+  for {set k 0} {$k < 100} {incr k} { if {([r1 0x50000008] & 0x20) == 0 && ([r1 0x50000108] & 0x20) == 0} { break } }
+  mww 0x50000008 [expr {[r1 0x50000008] | 0x8}]; mww 0x50000108 [expr {[r1 0x50000108] | 0x8}]
+}
+proc raw {} { return [format "%d,%d,%d" [r1 [expr {@SYM:s_current_sense@ + 8}]] [r1 [expr {@SYM:s_current_sense@ + 12}]] [r1 [expr {@SYM:s_current_sense@ + 16}]]] }
+proc trial {tag hv gap} {
+  global abort
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set want [expr {abs($hv) * 15.0}]
+  if {$want > 0.0} {
+    set t0 [clock milliseconds]
+    while {1} {
+      send 0x301 8 0 [f2bits $hv]
+      if {abs([vel]) >= 0.93 * $want} { break }
+      if {[ipk3] > 3.0 || ([clock milliseconds] - $t0) > 5000 || [curmode] != 0x12} { set abort "spin-up $tag v=[vel] ipk3=[ipk3] mode=[curmode]"; return }
+    }
+  } else {
+    send 0x301 8 0 0; sleep 200
+  }
+  set t1 [clock milliseconds]
+  while {([clock milliseconds] - $t1) < 300} { send 0x301 8 0 [f2bits $hv]; if {[ipk3] > 3.0} { set abort "hold $tag ipk3=[ipk3]"; return } }
+  mww @SYM:t_ipk3@ 0
+  set n0 [r1 @SYM:t_isr_n@]
+  set r0 [raw]
+  adc_stop
+  set ta [clock milliseconds]
+  if {$gap > 0} { sleep $gap }
+  set m1 [curmode]; set e1 [r1 @SYM:s_error@]; set r1_ [raw]; set n1 [r1 @SYM:t_isr_n@]
+  set tb [clock milliseconds]
+  adc_start
+  sleep 40
+  set m2 [curmode]; set e2 [r1 @SYM:s_error@]
+  echo [format "SOAK AS,%s,v=%.1f,window_ms=%d,ticks_in_window=%d,mode_in=0x%02x,err_in=0x%x,mode_after=0x%02x,err_after=0x%x,raw_before=%s,raw_in_window=%s,ipk3=%.2f" $tag [vel] [expr {$tb - $ta}] [expr {$n1 - $n0}] $m1 $e1 $m2 $e2 $r0 $r1_ [ipk3]]
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK ASSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK ASABORT start state"; shutdown }
+catch {
+  nmt 0x01; sleep 300
+  foreach g {0 3 8} {
+    if {$abort != ""} { break }
+    trial [format "rest_gap%d" $g] 0.0 $g
+  }
+  if {@SECS@ > 0} {
+    foreach g {0 3} {
+      if {$abort != ""} { break }
+      trial [format "spin@SECS@_gap%d" $g] [expr {@SECS@ / 15.0}] $g
+    }
+  }
+}
+if {$abort != ""} { echo "SOAK ASABORT $abort" }
+catch { adc_start }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK ASEND mode=0x%02x err=0x%x" [curmode] [r1 @SYM:s_error@]]
+shutdown
