@@ -53,6 +53,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-28-05 phase current at speed, 10 kHz capture ring in torque mode at 37 to 83 rad/s (6 captures) | Pass (finding explained): id std 0.20 to 0.85 A from angle steps at encoder updates, +-0.24 rad; cause inside the sensor/timing not separated; above 90 rad/s and velocity mode Not tested | D-FW-2026-10-28-05 |
 | T-2026-10-28-06 alpha-beta tracked encoder angle (branch, not merged): gain sweep, velocity holds 5..70 rad/s, reversals, torque spin into the limiter, encoder gaps 4/6/9 ms at 70 rad/s | Pass with open points: peak phase current at 70 rad/s down 55-65%, limiter spin without abort; gap tail rate and long soak Not tested/inconclusive | D-FW-2026-10-28-06 |
 | T-2026-10-28-07 soak 32 min x2, merged master (tracker) vs pre-merge master, scripted profile with real heartbeats and SDO polls | Pass: 0 vs 91 events over 3 A, 0 resets/trips; S6 (<=50 us) failed on both images (hook build 56 us), criterion mis-specified; failed-poll restart, loaded runs, longer than 32 min Not tested | D-FW-2026-10-28-07 |
+| T-2026-10-28-08 forced I2C poll failures (1/2/3) at 40 and 70 rad/s, ring capture, fix on branch, gap/hold/10-min-soak regression | Fail before fix (A and B: 5.6-11.3 A, trip at 70 rad/s), Pass after (48/48 under 1 A); failures over 3 ms, stuck-slave matrix on the fix not re-run | D-FW-2026-10-28-08 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items

@@ -1,0 +1,100 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+# Capture ring around forced I2C poll failures at 40 rad/s (T-2026-10-28-08, trigger 1.8 A): t_enc_fail_n polls fail, ring dumped when frozen.
+# for 0/2/4/6/9 ms (t_enc_pause_req) and the worst 3-tick peak phase current, speed and mode are read 150 ms later. Aborts: ipk3 above 3 A, |v| above 125 rad/s, bus outside 21.5..25.0 V, abort.flag.
+set abort ""
+proc rest {} { set t1 [expr {[clock milliseconds] + 6000}]; while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }; return 0 }
+proc watch {hv ms} {
+  global abort
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < $ms} {
+    send 0x301 8 0 [f2bits $hv]
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; return }
+    if {abs([vel]) > 125.0} { set abort "speed [vel]"; return }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; return }
+    if {[file exists abort.flag]} { set abort "abort.flag"; return }
+    if {[curmode] != 0x12} { return }
+  }
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK EGSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK EGABORT start state"; shutdown }
+if {[catch {
+  foreach {hv} {2.6667} {
+    if {$abort != ""} { break }
+    foreach pause {1 1 2 3} {
+      if {$abort != ""} { break }
+      if {![rest]} { echo "SOAK EGSKIP not at rest"; continue }
+      nmt 0x01
+      sleep 150
+      mww @SYM:s_error@ 0
+      mww @SYM:t_ipk3@ 0
+      nmt 0x12
+      sleep 100
+      watch $hv 900
+      if {$abort != "" || [curmode] != 0x12} { echo "SOAK EGLEFT before pause"; break }
+      mww @SYM:t_ipk3@ 0
+      mww @SYM:t_cap_arm@ 0; mww @SYM:t_cap_frozen@ 0; mww @SYM:t_cap_post@ 0; mww @SYM:t_cap_idx@ 0
+      mww @SYM:t_cap_thr@ [f2bits 1.8]
+      mww @SYM:t_cap_arm@ 1
+      set vb4 [vel]
+      if {$pause > 0} { mww @SYM:t_enc_fail_n@ $pause }
+      watch $hv 150
+      echo [format "SOAK EG,%s,pause=%d,v_before=%.1f,v_after=%.1f,ipk3=%.2f,s_error=0x%x,mode=0x%02x" [expr {$hv * 15.0}] $pause $vb4 [vel] [ipk3] [r1 @SYM:s_error@] [curmode]]
+      mww @SYM:t_cap_arm@ 0
+      set idx [r1 @SYM:t_cap_idx@]
+      echo "SOAK CAPSUM,pause=$pause,frozen=[r1 @SYM:t_cap_frozen@],idx=$idx"
+      if {[r1 @SYM:t_cap_frozen@] != 0} { for {set j 0} {$j < 128} {incr j} {
+        set e [expr {($idx + $j) & 127}]
+        set a [expr {@SYM:t_cap@ + $e*64}]
+        set vv {}
+        for {set q 0} {$q < 16} {incr q} { lappend vv [format %.3f [f32 [r1 [expr {$a + 4*$q}]]]] }
+        echo "SOAK CAP,p$pause,$j,[join $vv ,]"
+      } }
+      nmt 0x01
+      sleep 200
+      if {[r1 @SYM:t_cap_frozen@] != 0} { break }
+    }
+  }
+} err]} { echo "SOAK EGERR $err" }
+if {$abort != ""} { echo "SOAK EGABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK EGEND mode=0x%02x err=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

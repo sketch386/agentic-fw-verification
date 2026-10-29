@@ -1,0 +1,101 @@
+
+SOAK EGSTART epoch=1793246481033 vbus=22.011 mode=0x00 err=0x0
+SOAK EGOVER3 ipk3=5.962703228
+SOAK EG,40.0005,fails=1,v_before=38.4,v_after=0.0,ipk3=5.96,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=5.66897392273
+SOAK EG,40.0005,fails=2,v_before=40.2,v_after=0.0,ipk3=5.67,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=5.93333053589
+SOAK EG,40.0005,fails=3,v_before=41.9,v_after=0.0,ipk3=5.93,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.52078914642
+SOAK EG,40.0005,fails=1,v_before=37.0,v_after=-0.7,ipk3=6.52,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.66765356064
+SOAK EG,40.0005,fails=2,v_before=38.9,v_after=0.0,ipk3=6.67,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=5.63960123062
+SOAK EG,40.0005,fails=3,v_before=39.5,v_after=0.0,ipk3=5.64,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=7.10824728012
+SOAK EG,40.0005,fails=1,v_before=39.8,v_after=0.0,ipk3=7.11,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.40329742432
+SOAK EG,40.0005,fails=2,v_before=40.5,v_after=0.0,ipk3=6.40,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.10956811905
+SOAK EG,40.0005,fails=3,v_before=38.4,v_after=0.0,ipk3=6.11,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.22705984116
+SOAK EG,40.0005,fails=1,v_before=40.9,v_after=0.6,ipk3=6.23,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.37392425537
+SOAK EG,40.0005,fails=2,v_before=37.7,v_after=0.0,ipk3=6.37,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.90263700485
+SOAK EG,40.0005,fails=3,v_before=41.8,v_after=0.0,ipk3=6.90,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.37392425537
+SOAK EG,40.0005,fails=1,v_before=40.4,v_after=0.0,ipk3=6.37,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.52078914642
+SOAK EG,40.0005,fails=2,v_before=41.3,v_after=0.0,ipk3=6.52,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.25643253326
+SOAK EG,40.0005,fails=3,v_before=40.5,v_after=0.0,ipk3=6.26,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=7.19636631012
+SOAK EG,40.0005,fails=1,v_before=39.1,v_after=0.0,ipk3=7.20,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.78514528275
+SOAK EG,40.0005,fails=2,v_before=41.9,v_after=0.7,ipk3=6.79,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.46204328537
+SOAK EG,40.0005,fails=3,v_before=39.9,v_after=0.0,ipk3=6.46,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.66765356064
+SOAK EG,40.0005,fails=1,v_before=40.1,v_after=0.0,ipk3=6.67,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=5.63960123062
+SOAK EG,40.0005,fails=2,v_before=40.5,v_after=0.0,ipk3=5.64,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.0801949501
+SOAK EG,40.0005,fails=3,v_before=40.2,v_after=0.0,ipk3=6.08,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.78514528275
+SOAK EG,40.0005,fails=1,v_before=40.7,v_after=0.0,ipk3=6.79,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.43267011642
+SOAK EG,40.0005,fails=2,v_before=39.5,v_after=0.0,ipk3=6.43,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=6.19768667221
+SOAK EG,40.0005,fails=3,v_before=38.5,v_after=0.0,ipk3=6.20,s_error=0x0,mode=0x01
+SOAK EGOVER3 ipk3=7.69570589066
+SOAK EG,70.0005,fails=1,v_before=72.6,v_after=0.0,ipk3=7.70,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=9.9574213028
+SOAK EG,70.0005,fails=2,v_before=70.1,v_after=0.0,ipk3=9.96,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.69570589066
+SOAK EG,70.0005,fails=3,v_before=72.7,v_after=0.0,ipk3=7.70,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=8.54752063751
+SOAK EG,70.0005,fails=1,v_before=69.9,v_after=0.0,ipk3=8.55,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.66633272171
+SOAK EG,70.0005,fails=2,v_before=69.7,v_after=-0.6,ipk3=7.67,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=10.3980150223
+SOAK EG,70.0005,fails=3,v_before=71.9,v_after=0.0,ipk3=10.40,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=8.45940208435
+SOAK EG,70.0005,fails=1,v_before=72.5,v_after=0.0,ipk3=8.46,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=9.25247097015
+SOAK EG,70.0005,fails=2,v_before=71.3,v_after=-0.6,ipk3=9.25,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.81319761276
+SOAK EG,70.0005,fails=3,v_before=69.3,v_after=0.0,ipk3=7.81,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.98943519592
+SOAK EG,70.0005,fails=1,v_before=65.9,v_after=0.0,ipk3=7.99,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.93068933487
+SOAK EG,70.0005,fails=2,v_before=70.8,v_after=0.0,ipk3=7.93,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=9.31121635437
+SOAK EG,70.0005,fails=3,v_before=70.3,v_after=0.0,ipk3=9.31,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=8.43002891541
+SOAK EG,70.0005,fails=1,v_before=69.2,v_after=0.0,ipk3=8.43,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=9.1056060791
+SOAK EG,70.0005,fails=2,v_before=72.8,v_after=0.0,ipk3=9.11,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=8.01880836487
+SOAK EG,70.0005,fails=3,v_before=65.5,v_after=0.0,ipk3=8.02,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.72507858276
+SOAK EG,70.0005,fails=1,v_before=70.4,v_after=0.0,ipk3=7.73,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=10.9854736328
+SOAK EG,70.0005,fails=2,v_before=67.8,v_after=0.0,ipk3=10.99,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.87194347382
+SOAK EG,70.0005,fails=3,v_before=69.7,v_after=0.0,ipk3=7.87,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=11.2498292923
+SOAK EG,70.0005,fails=1,v_before=72.1,v_after=0.0,ipk3=11.25,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.69570589066
+SOAK EG,70.0005,fails=2,v_before=72.6,v_after=0.0,ipk3=7.70,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=11.2792024612
+SOAK EG,70.0005,fails=3,v_before=71.3,v_after=0.0,ipk3=11.28,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=11.3085756302
+SOAK EG,70.0005,fails=1,v_before=68.5,v_after=0.0,ipk3=11.31,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.90131616592
+SOAK EG,70.0005,fails=2,v_before=65.6,v_after=0.0,ipk3=7.90,s_error=0x100,mode=0x01
+SOAK EGOVER3 ipk3=7.98943519592
+SOAK EG,70.0005,fails=3,v_before=70.9,v_after=0.0,ipk3=7.99,s_error=0x100,mode=0x01
+SOAK EGEND mode=0x00 err=0x100 v=0.0 over3=48
+
+
