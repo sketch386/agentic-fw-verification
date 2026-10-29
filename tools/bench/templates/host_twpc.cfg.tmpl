@@ -1,0 +1,12 @@
+init
+reset run
+sleep 9000
+for {set k 0} {$k < 40} {incr k} {
+  halt
+  set pc [reg pc]
+  set xp [reg xpsr]
+  echo "SOAK TWPC,$k,$pc,$xp"
+  resume
+  sleep 20
+}
+shutdown

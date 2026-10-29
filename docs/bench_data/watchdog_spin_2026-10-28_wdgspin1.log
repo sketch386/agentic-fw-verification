@@ -1,0 +1,33 @@
+
+SOAK WGSTART epoch=1793247653153 vbus=22.019 mode=0x00 err=0x0
+SOAK WG,T1,v_start=62.1,vmax=101.7,v_end=97.0,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.68,mode_end=0x11,
+s_error=0x0,iqt_end=0.244
+SOAK WGTRACE,T1,t_ms:v:mode:ipk3 0:64.9:0x11:0.32 252:78.1:0x11:0.50 500:85.1:0x11:0.68 752:91.3:0x11:0.68 
+1003:91.4:0x11:0.68 1250:94.8:0x11:0.68 1500:97.3:0x11:0.68 1750:91.6:0x11:0.68 2001:94.7:0x11:0.68 2252:91.1:0x11:0.68
+SOAK WG,T2,v_start=-66.6,vmax=96.9,v_end=-93.3,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.76,mode_end=0x11
+,s_error=0x0,iqt_end=-0.244
+SOAK WGTRACE,T2,t_ms:v:mode:ipk3 0:-63.1:0x11:0.38 250:-71.7:0x11:0.56 500:-82.3:0x11:0.56 750:-87.8:0x11:0.62 
+1000:-89.4:0x11:0.62 1251:-85.5:0x11:0.70 1500:-89.7:0x11:0.70 1750:-87.9:0x11:0.76 2000:-87.9:0x11:0.76 
+2251:-92.8:0x11:0.76
+SOAK WG,C1,v_start=11.9,vmax=12.6,v_end=0.7,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.44,mode_end=0x10,s_
+error=0x0,iqt_end=0.150
+SOAK WGTRACE,C1,t_ms:v:mode:ipk3 0:12.6:0x10:0.32 250:5.9:0x10:0.41 500:0.0:0x10:0.41 751:0.7:0x10:0.41 
+1000:0.0:0x10:0.41 1250:0.0:0x10:0.41 1500:0.0:0x10:0.41 1750:0.0:0x10:0.41 2000:0.0:0x10:0.41 2250:0.7:0x10:0.41
+SOAK WG,C2,v_start=-15.3,vmax=16.7,v_end=0.0,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.41,mode_end=0x10,s
+_error=0x0,iqt_end=-0.150
+SOAK WGTRACE,C2,t_ms:v:mode:ipk3 0:-15.9:0x10:0.23 251:0.0:0x10:0.38 501:0.0:0x10:0.38 750:0.0:0x10:0.38 
+1000:0.0:0x10:0.38 1251:0.7:0x10:0.38 1500:-0.7:0x10:0.41 1751:0.0:0x10:0.41 2000:0.0:0x10:0.41 2252:0.0:0x10:0.41 
+2500:0.0:0x10:0.41
+SOAK WG,T3,v_start=64.9,vmax=100.9,v_end=94.9,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.70,mode_end=0x11,
+s_error=0x0,iqt_end=0.244
+SOAK WGTRACE,T3,t_ms:v:mode:ipk3 0:68.4:0x11:0.32 251:73.2:0x11:0.53 501:86.5:0x11:0.59 750:84.5:0x11:0.59 
+1001:93.9:0x11:0.62 1250:93.3:0x11:0.65 1500:95.0:0x11:0.65 1751:99.1:0x11:0.65 2000:92.1:0x11:0.70 
+2250:98.7:0x11:0.70 2500:94.4:0x11:0.70
+SOAK WG,C3,v_start=20.2,vmax=20.6,v_end=-0.7,mode_change_ms=-1,first_mode=none,err_at_change=,ipk3=0.44,mode_end=0x10,s
+_error=0x0,iqt_end=0.150
+SOAK WGTRACE,C3,t_ms:v:mode:ipk3 0:20.2:0x10:0.23 250:0.0:0x10:0.44 500:0.6:0x10:0.44 751:-0.7:0x10:0.44 
+1000:0.0:0x10:0.44 1251:0.0:0x10:0.44 1500:0.0:0x10:0.44 1751:0.7:0x10:0.44 2000:0.0:0x10:0.44 2250:-0.6:0x10:0.44 
+2500:0.0:0x10:0.44
+SOAK WGEND mode=0x00 err=0x0 v=0.0
+
+

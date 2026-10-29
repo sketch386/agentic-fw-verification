@@ -1,0 +1,9 @@
+
+SOAK TWSTART epoch=1793248157708 vbus=22.019 mode=0x00 err=0x0 gt=1785
+SOAK TW,a_hold,gt_start=2202,gt_now=4207,wrapped=1,v=20.1,ipk3=0.59,mode=0x12,s_error=0x0
+SOAK TW,b_entry,gt=7650,v=18.9,ipk3=0.62,mode=0x12,s_error=0x0
+SOAK 
+TW,c_wdg,gt_at_silence=2218,gt_at_change=3112,gt_now=4621,mode_change_ms=892,mode=0x02,s_error=0x40,v=0.0,ipk3=0.32
+SOAK TWEND mode=0x00 err=0x40 v=0.0 gt=5241
+
+

@@ -1,0 +1,121 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+set abort ""
+# Tick wrap (T-2026-10-28-13): image built with HOOK_TICK_OFF=4294954995: HAL_GetTick() = uwTick for 6 s, then uwTick + 4294954995 (one forward jump at idle; the 32-bit wrap comes 12.3 s after a reset). The script resets the board, waits for the wrap, and checks across it:
+# (a) velocity hold at 20 rad/s with PDO traffic, (b) offset measurement and mode entry after the wrap, (c) the watchdog still drops to DAMPING (0x02/0x40) about 1 s after the last traffic when the silence starts before the wrap.
+# Aborts: ipk3 3 A, |v| 125, bus 21.5..25.0 V. uwTick is read through s_tick (HAL_GetTick = uwTick + offset; the offset is subtracted back).
+proc gt {} { set u [r1 @SYM:uwTick@]; if {$u < 6000} { return $u }; return [expr {($u + 4294954995) & 0xFFFFFFFF}] }
+proc watch {hv ms} {
+  global abort
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < $ms} {
+    send 0x301 8 0 [f2bits $hv]
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; return }
+    if {abs([vel]) > 125.0} { set abort "speed [vel]"; return }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; return }
+    if {[file exists abort.flag]} { set abort "abort.flag"; return }
+    if {[curmode] != 0x12} { return }
+  }
+}
+proc rest {} { set t1 [expr {[clock milliseconds] + 8000}]; while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }; return 0 }
+proc waitwrap {} { set t1 [expr {[clock milliseconds] + 30000}]; while {[clock milliseconds] < $t1} { if {[gt] < 0x10000000 && [gt] > 0} { return 1 }; sleep 100 }; return 0 }
+proc cycle {} {
+  # reset the board and let it run to idle
+  reset run
+  sleep 1500
+}
+set trial_cmd {}
+# --- part 1: wrap during hold and mode entry
+reset run
+sleep 14000
+set v0 [vbus]
+echo [format "SOAK TWSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x gt=%u" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@] [gt]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK TWABORT start state"; shutdown }
+catch {
+  nmt 0x01
+  sleep 300
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set g0 [gt]
+  # hold until the wrap is passed plus 2 s of traffic
+  set t0 [clock milliseconds]
+  while {[gt] > 0x10000000 && ([clock milliseconds] - $t0) < 12000 && $abort == "" && [curmode] == 0x12} { watch 1.3333 200 }
+  set wrapped [expr {[gt] < 0x10000000}]
+  watch 1.3333 2000
+  echo [format "SOAK TW,a_hold,gt_start=%u,gt_now=%u,wrapped=%d,v=%.1f,ipk3=%.2f,mode=0x%02x,s_error=0x%x" $g0 [gt] $wrapped [vel] [ipk3] [curmode] [r1 @SYM:s_error@]]
+  nmt 0x01; sleep 300
+  # (b) mode entry after the wrap: idle, then velocity request
+  if {$abort == "" && [rest]} {
+    mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+    nmt 0x00; sleep 300
+    nmt 0x01; sleep 1200
+    nmt 0x12; sleep 100
+    watch 1.3333 1500
+    echo [format "SOAK TW,b_entry,gt=%u,v=%.1f,ipk3=%.2f,mode=0x%02x,s_error=0x%x" [gt] [vel] [ipk3] [curmode] [r1 @SYM:s_error@]]
+    nmt 0x01; sleep 300
+  }
+}
+if {$abort != ""} { echo "SOAK TWABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+# --- part 2: the watchdog drop across the wrap (second reset): traffic until about 600 ms before the wrap, then silence
+catch {
+  reset run
+  sleep 14000
+  nmt 0x01; sleep 300
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set t0 [clock milliseconds]
+  # traffic until gt is within 500 ms of the wrap
+  while {([clock milliseconds] - $t0) < 14000 && $abort == "" && [curmode] == 0x12} {
+    set g [gt]
+    if {$g > 0xFFFFFE00 || $g < 0x10000000} { break }
+    watch 1.3333 100
+  }
+  set gs [gt]
+  set ts [clock milliseconds]; set td -1; set gd 0
+  while {([clock milliseconds] - $ts) < 2400} {
+    if {$td < 0 && [curmode] != 0x12} { set td [expr {[clock milliseconds] - $ts}]; set gd [gt] }
+    if {[ipk3] > 3.0 || abs([vel]) > 125.0} { set abort "silence ipk3 [ipk3]"; break }
+  }
+  echo [format "SOAK TW,c_wdg,gt_at_silence=%u,gt_at_change=%u,gt_now=%u,mode_change_ms=%d,mode=0x%02x,s_error=0x%x,v=%.1f,ipk3=%.2f" $gs $gd [gt] $td [curmode] [r1 @SYM:s_error@] [vel] [ipk3]]
+}
+if {$abort != ""} { echo "SOAK TWABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK TWEND mode=0x%02x err=0x%x v=%.1f gt=%u" [curmode] [r1 @SYM:s_error@] [vel] [gt]]
+shutdown

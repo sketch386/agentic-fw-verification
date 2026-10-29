@@ -1,0 +1,15 @@
+
+SOAK FSSTART epoch=1793247780277 vbus=22.003 mode=0x00 err=0x40 page=4d435347 00000002 00000001 000003e8 41700000 
+47450000 0000000e 3fa5c602 00001388 00000001 3f7bf488 e6476105
+SOAK FS,S20,op=1,v_before=18.8,v_after=18.8,ipk3=0.59,ticks_per_ms=10.028,s_error=0x4000,mode=0x12,page_same=1
+SOAK FS,S70,op=1,v_before=70.3,v_after=67.7,ipk3=0.68,ticks_per_ms=10.002,s_error=0x4000,mode=0x12,page_same=1
+SOAK FS,L20,op=2,v_before=19.5,v_after=19.6,ipk3=0.47,ticks_per_ms=10.006,s_error=0x4000,mode=0x12,page_same=1
+SOAK FS,L70,op=2,v_before=73.2,v_after=71.7,ipk3=0.62,ticks_per_ms=10.028,s_error=0x4000,mode=0x12,page_same=1
+SOAK FS,S70b,op=1,v_before=66.2,v_after=70.2,ipk3=0.68,ticks_per_ms=10.024,s_error=0x4000,mode=0x12,page_same=1
+SOAK FS,L70b,op=2,v_before=72.6,v_after=69.2,ipk3=0.65,ticks_per_ms=10.010,s_error=0x4000,mode=0x12,page_same=1
+SOAK FSIDLE,IDLE_store,op=1,mode=0x01,s_error=0x0,page_same=1
+SOAK FSIDLE,IDLE_load,op=2,mode=0x01,s_error=0x0,page_same=1
+SOAK FSEND mode=0x00 err=0x0 page=4d435347 00000002 00000001 000003e8 41700000 47450000 0000000e 3fa5c602 00001388 
+00000001 3f7bf488 e6476105
+
+

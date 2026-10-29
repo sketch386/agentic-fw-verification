@@ -1,0 +1,47 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# Read-only board state (D-FW-2026-10-28-01), no halt, no reset, nothing written: one SOAK STATE row. Use with -Elf of the image the board runs.
+# Row: SOAK STATE,mode,s_error,error_param,dispatch_flags,rx-fault reason/count,encoder raw/status/fault,vbus,termination,config word
+proc r8 {a} { return [lindex [read_memory $a 8 1] 0] }
+proc r16 {a} { return [lindex [read_memory $a 16 1] 0] }
+set enc @SYM:s_encoder@
+reset run
+for {set k 0} {$k < 30} {incr k} {
+  sleep 500
+  echo [format "SOAK TWDIAG,k=%d,uwTick=%u,mode=0x%02x,s_error=0x%x,enc_raw=0x%04x,enc_status=0x%02x,enc_fault=%d,vbus=%.3f" $k [r1 @SYM:uwTick@] [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@] [r16 [expr {$enc + 4}]] [r8 [expr {$enc + 6}]] [r8 [expr {$enc + 7}]] [vbus]]
+}
+shutdown

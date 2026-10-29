@@ -1,0 +1,100 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+set abort ""
+# FUNC_FLASH store (data 1) and load (data 2) requested over the injected CAN path while the rotor spins in velocity mode (T-2026-10-28-11): the request must be refused (ERROR_FLASH_FAULT 0x4000),
+# the config page (12 words at 0x0801F800) unchanged, the control tick count not interrupted (t_isr_n delta against the elapsed time), mode kept. Then the same in IDLE at rest (accepted: no 0x4000 added).
+proc page {} { set w {}; for {set k 0} {$k < 12} {incr k} { lappend w [format %08x [r1 [expr {0x0801F800 + 4*$k}]]] }; return $w }
+proc watch {hv ms} {
+  global abort
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < $ms} {
+    send 0x301 8 0 [f2bits $hv]
+    if {[ipk3] > 3.0} { set abort "ipk3 [ipk3] A"; return }
+    if {abs([vel]) > 125.0} { set abort "speed [vel]"; return }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; return }
+    if {[file exists abort.flag]} { set abort "abort.flag"; return }
+    if {[curmode] != 0x12} { return }
+  }
+}
+proc rest {} { set t1 [expr {[clock milliseconds] + 8000}]; while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }; return 0 }
+proc trial {tag hv op} {
+  global abort
+  if {![rest]} { echo "SOAK FSSKIP $tag"; return }
+  nmt 0x01; sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12
+  sleep 100
+  watch $hv 900
+  if {$abort != "" || [curmode] != 0x12} { echo "SOAK FSLEFT $tag $abort"; return }
+  set p0 [page]
+  mww @SYM:t_ipk3@ 0
+  set n0 [r1 @SYM:t_isr_n@]; set tm0 [clock milliseconds]; set v0 [vel]
+  send 0x681 1 $op 0
+  watch $hv 500
+  set n1 [r1 @SYM:t_isr_n@]; set tm1 [clock milliseconds]
+  set rate [expr {($n1 - $n0) / double($tm1 - $tm0)}]
+  set p1 [page]
+  echo [format "SOAK FS,%s,op=%d,v_before=%.1f,v_after=%.1f,ipk3=%.2f,ticks_per_ms=%.3f,s_error=0x%x,mode=0x%02x,page_same=%d" $tag $op $v0 [vel] [ipk3] $rate [r1 @SYM:s_error@] [curmode] [expr {$p0 == $p1}]]
+  nmt 0x01; sleep 300
+}
+proc idle_trial {tag op} {
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0
+  set p0 [page]
+  send 0x681 1 $op 0
+  sleep 300
+  set p1 [page]
+  echo [format "SOAK FSIDLE,%s,op=%d,mode=0x%02x,s_error=0x%x,page_same=%d" $tag $op [curmode] [r1 @SYM:s_error@] [expr {$p0 == $p1}]]
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK FSSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x page=%s" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@] [page]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK FSABORT start state"; shutdown }
+catch {
+  foreach s {{S20 1.3333 1} {S70 4.6667 1} {L20 1.3333 2} {L70 4.6667 2} {S70b 4.6667 1} {L70b 4.6667 2}} {
+    if {$abort != ""} { break }
+    trial [lindex $s 0] [lindex $s 1] [lindex $s 2]
+  }
+}
+if {$abort != ""} { echo "SOAK FSABORT $abort" }
+catch { idle_trial IDLE_store 1; idle_trial IDLE_load 2 }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK FSEND mode=0x%02x err=0x%x page=%s" [curmode] [r1 @SYM:s_error@] [page]]
+shutdown

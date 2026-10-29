@@ -1,0 +1,110 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc cc {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# Host silence while spinning in torque and current mode (T-2026-10-28-10, watchdog 1 s). Spin up to ~40 rad/s with traffic, hold it 300 ms at a lower command, then send nothing (no PDO, no heartbeat, no SWD target writes)
+# and sample mode, error, speed, ipk3 every ~20 ms for 2.5 s. Aborts as in host_spin (ipk3 3 A, |v| 125, bus 21.5..25.0 V, abort.flag); the abort sends NMT IDLE.
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 8000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc traffic {kind val} {
+  if {$kind == "torque"} { send 0x401 8 0 [f2bits $val] } else { mww [expr {@SYM:s_cc@ + 44}] [f2bits $val]; mww [expr {@SYM:s_cc@ + 48}] 0; hb }
+}
+proc trial {tag kind hi lo} {
+  global abort
+  if {![waitrest]} { echo "SOAK WGSKIP $tag not at rest v=[vel]"; return }
+  nmt 0x01
+  sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  if {$kind == "torque"} { set emode 17; nmt 0x11 } else { set emode 16; nmt 0x10 }
+  sleep 120
+  set t0 [clock milliseconds]
+  while {1} {
+    traffic $kind $hi
+    if {abs([vel]) >= 40.0} { break }
+    if {[ipk3] > 3.0 || abs([vel]) > 125.0 || ([clock milliseconds] - $t0) > 4000 || [curmode] != $emode} { set abort "spin-up $tag v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+  }
+  if {$abort == ""} {
+    set t1 [clock milliseconds]
+    while {([clock milliseconds] - $t1) < 300} {
+      traffic $kind $lo
+      if {[ipk3] > 3.0 || abs([vel]) > 125.0 || [curmode] != $emode} { set abort "hold $tag v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+    }
+  }
+  if {$abort != ""} { nmt 0x01; sleep 200; return }
+  mww @SYM:t_ipk3@ 0
+  set v_start [vel]
+  set ts [clock milliseconds]
+  set tdamp -1; set tnext 0; set trace {}; set vmax [expr {abs($v_start)}]; set err_first ""
+  while {1} {
+    set t [expr {[clock milliseconds] - $ts}]
+    if {$t > 2500} { break }
+    set m [curmode]; set v [vel]
+    if {abs($v) > $vmax} { set vmax [expr {abs($v)}] }
+    if {$tdamp < 0 && $m != $emode} { set tdamp $t; set err_first [format "0x%x" [r1 @SYM:s_error@]]; set m_first [format "0x%02x" $m] }
+    if {$t >= $tnext} { lappend trace [format "%d:%.1f:0x%02x:%.2f" $t $v $m [ipk3]]; incr tnext 250 }
+    if {[ipk3] > 3.0 || abs($v) > 125.0 || [file exists abort.flag]} { set abort "silence $tag t=$t v=$v ipk3=[ipk3]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  if {$tdamp < 0} { set m_first "none" }
+  echo [format "SOAK WG,%s,v_start=%.1f,vmax=%.1f,v_end=%.1f,mode_change_ms=%d,first_mode=%s,err_at_change=%s,ipk3=%.2f,mode_end=0x%02x,s_error=0x%x,iqt_end=%.3f" $tag $v_start $vmax [vel] $tdamp $m_first $err_first [ipk3] [curmode] [r1 @SYM:s_error@] [cc 44]]
+  echo "SOAK WGTRACE,$tag,t_ms:v:mode:ipk3 [join $trace { }]"
+  nmt 0x01
+  sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK WGSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK WGABORT start state"; shutdown }
+catch {
+  nmt 0x01
+  sleep 300
+  foreach s {{T1 torque 0.6 0.3} {T2 torque -0.6 -0.3} {C1 current 0.30 0.15} {C2 current -0.30 -0.15} {T3 torque 0.6 0.3} {C3 current 0.30 0.15}} {
+    if {$abort != ""} { break }
+    trial [lindex $s 0] [lindex $s 1] [lindex $s 2] [lindex $s 3]
+  }
+}
+if {$abort != ""} { echo "SOAK WGABORT $abort" }
+catch { mww [expr {@SYM:s_cc@ + 44}] 0; nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK WGEND mode=0x%02x err=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

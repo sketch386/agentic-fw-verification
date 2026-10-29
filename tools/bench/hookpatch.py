@@ -298,3 +298,14 @@ if len(sys.argv) >= 6:
         s = s.replace(k, k + '  if (t_enc_fail_n) { t_enc_fail_n--; status = HAL_ERROR; }' + nl, 1)
         s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', 'volatile uint32_t t_enc_fail_n = 0;' + nl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
         open(p, 'w', newline='').write(s)
+
+# --- tick offset (T-2026-10-28-13): env HOOK_TICK_OFF=<uint32> makes HAL_GetTick() return uwTick for the first 6 s (boot-time offsets and static initialisers assume a small tick) and uwTick + offset after that (one forward jump at idle), so the 32-bit wrap happens with every consumer's timestamps consistent ---
+import os
+if os.environ.get('HOOK_TICK_OFF'):
+    p = sys.argv[1]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    a = s.index('/* USER CODE BEGIN PV */'); a = s.index('\n', a) + 1
+    if 'HAL_GetTick' not in s[a:a + 400]:
+        s = s[:a] + 'uint32_t HAL_GetTick(void) { return (uwTick < 6000UL) ? uwTick : (uwTick + ' + os.environ['HOOK_TICK_OFF'] + 'UL); }' + nl + s[a:]
+        open(p, 'w', newline='').write(s)
