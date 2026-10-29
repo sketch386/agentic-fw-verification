@@ -285,3 +285,16 @@ if len(sys.argv) >= 6:
         s = s.replace(a, 'volatile float t_filt_alpha = 0.12f;' + nl + 'volatile float t_filt_beta = 0.008f;' + nl + '#define AS5600_FILT_ALPHA             t_filt_alpha', 1)
         s = s.replace(b, '#define AS5600_FILT_BETA              t_filt_beta', 1)
         open(p, 'w', newline='').write(s)
+
+# --- forced I2C poll failures (T-2026-10-28-08, as5600.c = 5th file): t_enc_fail_n > 0 makes the next AS5600_update() RAW_ANGLE reads report HAL_ERROR (one per poll) ---
+if len(sys.argv) >= 6:
+    p = sys.argv[5]
+    s = open(p, newline='').read()
+    nl = '\r\n' if '\r\n' in s else '\n'
+    a = '  HAL_StatusTypeDef status;' + nl
+    k = '                             I2C_MEMADD_SIZE_8BIT, buf, 2, AS5600_I2C_TIMEOUT_MS);' + nl
+    if a in s and s.count(k) == 1 and 't_enc_fail_n' not in s:
+        s = s.replace(a, a + 'extern volatile uint32_t t_enc_fail_n;' + nl, 1)
+        s = s.replace(k, k + '  if (t_enc_fail_n) { t_enc_fail_n--; status = HAL_ERROR; }' + nl, 1)
+        s = s.replace('#define AS5600_I2C_TIMEOUT_MS   10U', 'volatile uint32_t t_enc_fail_n = 0;' + nl + '#define AS5600_I2C_TIMEOUT_MS   10U', 1)
+        open(p, 'w', newline='').write(s)

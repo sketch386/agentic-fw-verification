@@ -1,0 +1,174 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc pos {} { return [pcf 72] }
+proc sqrtn {x} { if {$x <= 0.0} { return 0.0 }; set g [expr {$x > 1.0 ? $x : 1.0}]; for {set i 0} {$i < 30} {incr i} { set g [expr {0.5 * ($g + $x / $g)}] }; return $g }
+# Scripted soak profile (T-2026-10-28-07 series): random actions from a fixed-seed generator so two images see the same sequence: velocity steps (+-2..95 rad/s rotor), torque runs (stop at 85 rad/s),
+# position moves, mode-change bursts, velocity steps with a random encoder pause (1..9 ms). Real heartbeats and SDO polls come from board 1; targets are injected over SWD. Arg = seconds.
+# 3-tick peak phase current above 3 A: count it, PWM off at once (NMT IDLE), carry on (the soak measures the rate); more than 25 events or a bus outside 21.5..25 V or abort.flag ends the soak.
+set rs 12345
+proc rnd {n} { global rs; set rs [expr {($rs * 1103515245 + 12345) & 0x7fffffff}]; return [expr {($rs >> 8) % $n}] }
+set hard 0; set actions 0; set trips 0; set over3 0; set maxpk 0.0; set lastmin 0; set mpk 0.0
+array set hist {}
+array set spd {}
+proc bin {key v} {
+  global hist
+  if {$v < 1.0} { set b 0 } elseif {$v < 2.0} { set b 1 } elseif {$v < 3.0} { set b 2 } else { set b 3 }
+  if {[info exists hist($key,$b)]} { incr hist($key,$b) } else { set hist($key,$b) 1 }
+}
+proc quiet_stop {} { nmt 0x01; sleep 120 }
+proc rest {} { set t1 [expr {[clock milliseconds] + 5000}]; while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 40 }; return 0 }
+proc enter {m} {
+  nmt 0x01
+  sleep 100
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt $m
+  sleep 70
+}
+# run one monitored hold; kind: vel pos tq ; returns peak ipk3. exp = expected mode.
+proc hold {tag kind val ms exp pause_ms} {
+  global hard trips over3 maxpk mpk spd
+  set t0 [clock milliseconds]
+  set paused 0
+  set n 0; set sv 0.0; set sv2 0.0
+  while {([clock milliseconds] - $t0) < $ms} {
+    set t [expr {[clock milliseconds] - $t0}]
+    if {$kind == "vel"} { send 0x301 8 0 [f2bits $val] } elseif {$kind == "pos"} { send 0x301 8 [f2bits $val] 0 } else { send 0x401 8 0 [f2bits $val] }
+    if {$pause_ms > 0 && !$paused && $t > 350} { mww @SYM:t_enc_pause_req@ $pause_ms; set paused 1 }
+    set v [vel]
+    if {$kind == "vel" && $t > 500 && abs($val) <= 1.4} { incr n; set sv [expr {$sv + $v}]; set sv2 [expr {$sv2 + $v*$v}] }
+    set ip [ipk3]
+    if {$ip > 3.0} {
+      incr over3
+      echo [format "SOAK OVER3 %s ipk3=%.2f v=%.1f t=%d mode=0x%02x err=0x%x" $tag $ip $v $t [curmode] [r1 @SYM:s_error@]]
+      quiet_stop
+      break
+    }
+    if {abs($v) > 125.0} { echo "SOAK OVERSPEED $tag v=$v"; quiet_stop; incr over3; break }
+    if {$kind == "tq" && abs($v) >= 85.0} { break }
+    if {[expr {$t % 40}] < 8} {
+      set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set hard "vbus $vb"; break }
+      if {[file exists abort.flag]} { set hard "abort.flag"; break }
+    }
+    if {[curmode] != $exp} { incr trips; echo [format "SOAK MODELOST %s mode=0x%02x err=0x%x t=%d" $tag [curmode] [r1 @SYM:s_error@] $t]; break }
+  }
+  set pk [ipk3]
+  if {$n > 20} {
+    set m [expr {$sv/$n}]
+    set key [format "%.1f" $val]
+    if {[info exists spd($key)]} { lassign $spd($key) a b c; set spd($key) [list [expr {$a+$n}] [expr {$b+$sv2 - 2*$m*$sv + $n*$m*$m}] [expr {$c+1}]] } else { set spd($key) [list $n [expr {$sv2 - 2*$m*$sv + $n*$m*$m}] 1] }
+  }
+  if {$pk > $maxpk} { set maxpk $pk }
+  if {$pk > $mpk} { set mpk $pk }
+  return $pk
+}
+proc act {} {
+  global actions
+  incr actions
+  set k [rnd 100]
+  if {$k < 35} {
+    set tgts {2 5 10 20 40 70 95}
+    set r [lindex $tgts [rnd 7]]; if {[rnd 2]} { set r [expr {-$r}] }
+    set hv [expr {$r / 15.0}]
+    enter 0x12
+    set pk [hold "vel$r" vel $hv [expr {600 + [rnd 600]}] 18 0]
+    bin "vel" $pk
+    if {abs($r) >= 40} { bin "vel_fast" $pk }
+  } elseif {$k < 55} {
+    if {![rest]} { quiet_stop; return }
+    set tq [expr {([rnd 2] ? 1 : -1) * (0.6 + 0.1 * [rnd 4])}]
+    enter 0x11
+    set pk [hold "tq$tq" tq $tq 1200 17 0]
+    bin "tq" $pk
+  } elseif {$k < 70} {
+    if {![rest]} { quiet_stop; return }
+    set cur [expr {[pos] / 15.0}]
+    set tgt [expr {$cur + ([rnd 2] ? 1 : -1) * (0.05 + 0.01 * [rnd 25])}]
+    enter 0x13
+    set pk [hold "pos" pos $tgt 900 19 0]
+    bin "pos" $pk
+  } elseif {$k < 85} {
+    set cnt [expr {3 + [rnd 4]}]
+    for {set i 0} {$i < $cnt} {incr i} {
+      set modes {1 18 17 19 1}
+      set m [lindex $modes [rnd 5]]
+      nmt $m
+      sleep [expr {60 + [rnd 120]}]
+      send 0x701 1 0 0
+    }
+    set st [curmode]
+    nmt 0x01
+    sleep 150
+  } else {
+    set r [lindex {40 70 95} [rnd 3]]; if {[rnd 2]} { set r [expr {-$r}] }
+    enter 0x12
+    set pause [expr {1 + [rnd 9]}]
+    set pk [hold "gap$r/$pause" vel [expr {$r / 15.0}] 1000 18 $pause]
+    bin "gap" $pk
+  }
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK SK_START epoch=%d vbus=%.3f mode=0x%02x err=0x%x ticks=%d csr=0x%08x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@] [r1 @SYM:uwTick@] [r1 0x40021094]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK SK_ABORT start state"; shutdown }
+set tstart [clock milliseconds]
+set lasttick [r1 @SYM:uwTick@]
+set resets 0
+mww @SYM:t_isr_max_cyc@ 0
+if {[catch {
+  nmt 0x01
+  sleep 300
+  while {$hard == 0 && $over3 <= 300 && ([clock milliseconds] - $tstart) < (@SECS@ * 1000)} {
+    act
+    set tk [r1 @SYM:uwTick@]
+    if {$tk < $lasttick} { incr resets; echo "SOAK RESET uwTick $lasttick -> $tk" }
+    set lasttick $tk
+    set minute [expr {([clock milliseconds] - $tstart) / 60000}]
+    if {$minute > $lastmin} {
+      set lastmin $minute
+      echo [format "SOAK SK_MIN %d actions=%d trips=%d over3=%d resets=%d maxpk=%.2f minpk=%.2f isr_max_us=%.1f isr_n=%d vbus=%.2f err=0x%x flags=0x%x rxf=%d/%d" $minute $actions $trips $over3 $resets $maxpk $mpk [expr {[r1 @SYM:t_isr_max_cyc@] / 170.0}] [r1 @SYM:t_isr_n@] [vbus] [r1 @SYM:s_error@] [r1 @SYM:s_error_flags@] [r1 @SYM:s_rx_fault_reason@] [r1 @SYM:s_rx_fault_count@]]
+      set mpk 0.0
+    }
+  }
+} err]} { echo "SOAK SK_ERR $err" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+foreach key [lsort [array names hist]] { echo "SOAK SK_HIST $key $hist($key)" }
+foreach key [lsort [array names spd]] { lassign $spd($key) a b c; echo [format "SOAK SK_SPD target=%s samples=%d std=%.3f holds=%d" $key $a [sqrtn [expr {$b / $a}]] $c] }
+echo [format "SOAK SK_END actions=%d trips=%d over3=%d resets=%d maxpk=%.2f hard=%s secs=%d isr_max_us=%.1f mode=0x%02x err=0x%x csr=0x%08x" $actions $trips $over3 $resets $maxpk $hard [expr {([clock milliseconds] - $tstart)/1000}] [expr {[r1 @SYM:t_isr_max_cyc@] / 170.0}] [curmode] [r1 @SYM:s_error@] [r1 0x40021094]]
+shutdown

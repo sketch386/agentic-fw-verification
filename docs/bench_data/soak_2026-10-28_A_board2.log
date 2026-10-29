@@ -1,0 +1,185 @@
+
+SOAK SK_START epoch=1793242437487 vbus=22.003 mode=0x00 err=0x0 ticks=245752 csr=0x0c000002
+SOAK OVER3 gap95/9 ipk3=3.67 v=93.8 t=935 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.23 v=95.0 t=910 mode=0x12 err=0x0
+SOAK OVER3 gap-95/5 ipk3=3.35 v=-84.7 t=883 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.17 v=96.2 t=932 mode=0x12 err=0x0
+SOAK SK_MIN 1 actions=44 trips=0 over3=4 resets=0 maxpk=3.67 minpk=3.67 isr_max_us=55.4 isr_n=3059758 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/8 ipk3=3.05 v=-90.3 t=918 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.05 v=94.5 t=930 mode=0x12 err=0x0
+SOAK SK_MIN 2 actions=77 trips=0 over3=6 resets=0 maxpk=3.67 minpk=3.05 isr_max_us=55.4 isr_n=3663795 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/8 ipk3=3.29 v=-87.2 t=988 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.41 v=88.0 t=916 mode=0x12 err=0x0
+SOAK OVER3 tq-0.9 ipk3=3.05 v=-92.0 t=95 mode=0x11 err=0x0
+SOAK OVER3 gap-95/8 ipk3=3.91 v=-92.8 t=931 mode=0x12 err=0x0
+SOAK OVER3 gap-95/8 ipk3=3.05 v=-89.2 t=927 mode=0x12 err=0x0
+SOAK SK_MIN 3 actions=121 trips=0 over3=11 resets=0 maxpk=3.91 minpk=3.91 isr_max_us=55.4 isr_n=4308722 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 4 actions=157 trips=0 over3=11 resets=0 maxpk=3.91 minpk=2.79 isr_max_us=55.4 isr_n=4902930 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.32 v=-96.7 t=974 mode=0x12 err=0x0
+SOAK OVER3 gap95/9 ipk3=3.29 v=96.8 t=925 mode=0x12 err=0x0
+SOAK SK_MIN 5 actions=186 trips=0 over3=13 resets=0 maxpk=3.91 minpk=3.32 isr_max_us=55.4 isr_n=5481029 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel95 ipk3=3.20 v=95.6 t=918 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.11 v=-93.4 t=915 mode=0x12 err=0x0
+SOAK OVER3 gap-95/2 ipk3=3.11 v=-97.1 t=946 mode=0x12 err=0x0
+SOAK SK_MIN 6 actions=223 trips=0 over3=16 resets=0 maxpk=3.91 minpk=3.20 isr_max_us=55.4 isr_n=6067299 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel95 ipk3=3.20 v=90.9 t=887 mode=0x12 err=0x0
+SOAK OVER3 gap95/2 ipk3=3.11 v=92.6 t=900 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.08 v=85.1 t=885 mode=0x12 err=0x0
+SOAK OVER3 gap95/1 ipk3=3.26 v=94.2 t=914 mode=0x12 err=0x0
+SOAK SK_MIN 7 actions=253 trips=0 over3=20 resets=0 maxpk=3.91 minpk=3.26 isr_max_us=55.4 isr_n=6664719 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 tq-0.8 ipk3=3.08 v=-88.0 t=108 mode=0x11 err=0x0
+SOAK OVER3 vel95 ipk3=3.03 v=87.4 t=895 mode=0x12 err=0x0
+SOAK OVER3 gap-95/9 ipk3=3.20 v=-92.3 t=761 mode=0x12 err=0x0
+SOAK SK_MIN 8 actions=293 trips=0 over3=23 resets=0 maxpk=3.91 minpk=3.20 isr_max_us=56.2 isr_n=7269024 vbus=21.96 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/8 ipk3=3.23 v=-97.9 t=940 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.03 v=94.8 t=913 mode=0x12 err=0x0
+SOAK OVER3 gap95/2 ipk3=3.76 v=94.3 t=916 mode=0x12 err=0x0
+SOAK OVER3 gap-95/1 ipk3=3.20 v=-86.0 t=919 mode=0x12 err=0x0
+SOAK SK_MIN 9 actions=329 trips=0 over3=27 resets=0 maxpk=3.91 minpk=3.76 isr_max_us=56.2 isr_n=7870994 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 tq0.9 ipk3=3.05 v=86.5 t=81 mode=0x11 err=0x0
+SOAK OVER3 gap-95/6 ipk3=3.11 v=-91.6 t=935 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.05 v=97.4 t=1002 mode=0x12 err=0x0
+SOAK OVER3 gap-95/2 ipk3=3.11 v=-93.9 t=913 mode=0x12 err=0x0
+SOAK OVER3 gap-95/7 ipk3=3.03 v=-92.0 t=779 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.44 v=100.5 t=874 mode=0x12 err=0x0
+SOAK SK_MIN 10 actions=375 trips=0 over3=33 resets=0 maxpk=3.91 minpk=3.44 isr_max_us=56.2 isr_n=8477426 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.05 v=-88.6 t=886 mode=0x12 err=0x0
+SOAK OVER3 gap95/8 ipk3=3.29 v=94.9 t=920 mode=0x12 err=0x0
+SOAK OVER3 gap95/4 ipk3=3.50 v=92.8 t=957 mode=0x12 err=0x0
+SOAK SK_MIN 11 actions=405 trips=0 over3=36 resets=0 maxpk=3.91 minpk=3.50 isr_max_us=56.2 isr_n=9069623 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/5 ipk3=3.44 v=-95.3 t=906 mode=0x12 err=0x0
+SOAK OVER3 gap95/8 ipk3=3.61 v=96.7 t=929 mode=0x12 err=0x0
+SOAK OVER3 gap-95/9 ipk3=3.08 v=-91.8 t=766 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.38 v=-97.4 t=926 mode=0x12 err=0x0
+SOAK SK_MIN 12 actions=438 trips=0 over3=40 resets=0 maxpk=3.91 minpk=3.61 isr_max_us=56.2 isr_n=9677895 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/4 ipk3=3.58 v=-95.6 t=924 mode=0x12 err=0x0
+SOAK SK_MIN 13 actions=477 trips=0 over3=41 resets=0 maxpk=3.91 minpk=3.58 isr_max_us=56.2 isr_n=10275045 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/6 ipk3=3.23 v=93.5 t=965 mode=0x12 err=0x0
+SOAK OVER3 gap95/5 ipk3=3.11 v=96.5 t=925 mode=0x12 err=0x0
+SOAK SK_MIN 14 actions=517 trips=0 over3=43 resets=0 maxpk=3.91 minpk=3.23 isr_max_us=56.2 isr_n=10909832 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/7 ipk3=3.08 v=99.1 t=957 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.32 v=95.7 t=926 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.73 v=93.5 t=902 mode=0x12 err=0x0
+SOAK SK_MIN 15 actions=551 trips=0 over3=46 resets=0 maxpk=3.91 minpk=3.73 isr_max_us=56.2 isr_n=11471583 vbus=22.09 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/7 ipk3=3.08 v=89.0 t=891 mode=0x12 err=0x0
+SOAK SK_MIN 16 actions=588 trips=0 over3=47 resets=0 maxpk=3.91 minpk=3.08 isr_max_us=56.2 isr_n=12116592 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/4 ipk3=3.08 v=93.4 t=935 mode=0x12 err=0x0
+SOAK OVER3 gap95/7 ipk3=3.20 v=88.9 t=860 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.50 v=94.5 t=984 mode=0x12 err=0x0
+SOAK SK_MIN 17 actions=625 trips=0 over3=50 resets=0 maxpk=3.91 minpk=3.50 isr_max_us=56.2 isr_n=12684437 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/4 ipk3=3.32 v=-96.2 t=916 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.55 v=-92.0 t=918 mode=0x12 err=0x0
+SOAK OVER3 gap95/8 ipk3=3.03 v=90.7 t=878 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.23 v=-93.5 t=913 mode=0x12 err=0x0
+SOAK OVER3 vel95 ipk3=3.47 v=91.7 t=887 mode=0x12 err=0x0
+SOAK SK_MIN 18 actions=665 trips=0 over3=55 resets=0 maxpk=3.91 minpk=3.55 isr_max_us=56.2 isr_n=13279433 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/2 ipk3=3.17 v=-92.8 t=891 mode=0x12 err=0x0
+SOAK SK_MIN 19 actions=704 trips=0 over3=56 resets=0 maxpk=3.91 minpk=3.17 isr_max_us=56.2 isr_n=13922707 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel95 ipk3=3.20 v=94.8 t=911 mode=0x12 err=0x0
+SOAK SK_MIN 20 actions=737 trips=0 over3=57 resets=0 maxpk=3.91 minpk=3.20 isr_max_us=56.2 isr_n=14475279 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel95 ipk3=3.17 v=90.7 t=872 mode=0x12 err=0x0
+SOAK OVER3 gap95/6 ipk3=3.50 v=94.8 t=914 mode=0x12 err=0x0
+SOAK OVER3 gap95/4 ipk3=3.03 v=91.9 t=908 mode=0x12 err=0x0
+SOAK SK_MIN 21 actions=775 trips=0 over3=60 resets=0 maxpk=3.91 minpk=3.50 isr_max_us=56.2 isr_n=15084767 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.23 v=-98.7 t=954 mode=0x12 err=0x0
+SOAK OVER3 gap95/6 ipk3=3.14 v=96.3 t=930 mode=0x12 err=0x0
+SOAK OVER3 gap-95/4 ipk3=3.50 v=-87.7 t=760 mode=0x12 err=0x0
+SOAK OVER3 gap-95/1 ipk3=3.11 v=-92.8 t=907 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.67 v=-95.1 t=928 mode=0x12 err=0x0
+SOAK SK_MIN 22 actions=822 trips=0 over3=65 resets=0 maxpk=3.91 minpk=3.67 isr_max_us=56.3 isr_n=15677369 vbus=21.93 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/6 ipk3=3.03 v=89.9 t=958 mode=0x12 err=0x0
+SOAK OVER3 gap-95/6 ipk3=3.26 v=-100.4 t=996 mode=0x12 err=0x0
+SOAK OVER3 gap95/5 ipk3=3.47 v=99.7 t=988 mode=0x12 err=0x0
+SOAK SK_MIN 23 actions=861 trips=0 over3=68 resets=0 maxpk=3.91 minpk=3.47 isr_max_us=56.3 isr_n=16285873 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel95 ipk3=3.20 v=93.3 t=952 mode=0x12 err=0x0
+SOAK OVER3 gap-95/1 ipk3=3.50 v=-96.4 t=765 mode=0x12 err=0x0
+SOAK OVER3 gap-95/2 ipk3=3.08 v=-97.9 t=959 mode=0x12 err=0x0
+SOAK OVER3 gap-95/4 ipk3=3.55 v=-96.8 t=933 mode=0x12 err=0x0
+SOAK SK_MIN 24 actions=909 trips=0 over3=72 resets=0 maxpk=3.91 minpk=3.55 isr_max_us=56.3 isr_n=16889276 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.26 v=-91.4 t=959 mode=0x12 err=0x0
+SOAK OVER3 gap95/6 ipk3=3.08 v=97.4 t=938 mode=0x12 err=0x0
+SOAK OVER3 gap-95/9 ipk3=3.08 v=-94.2 t=960 mode=0x12 err=0x0
+SOAK SK_MIN 25 actions=951 trips=0 over3=75 resets=0 maxpk=3.91 minpk=3.26 isr_max_us=56.3 isr_n=17482462 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap-95/2 ipk3=3.11 v=-92.7 t=892 mode=0x12 err=0x0
+SOAK OVER3 gap-95/4 ipk3=3.17 v=-86.1 t=939 mode=0x12 err=0x0
+SOAK OVER3 gap-95/2 ipk3=3.70 v=-98.0 t=930 mode=0x12 err=0x0
+SOAK SK_MIN 26 actions=985 trips=0 over3=78 resets=0 maxpk=3.91 minpk=3.70 isr_max_us=56.3 isr_n=18084105 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/7 ipk3=3.20 v=92.1 t=928 mode=0x12 err=0x0
+SOAK OVER3 gap-95/8 ipk3=3.08 v=-99.6 t=981 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.32 v=-94.1 t=1076 mode=0x12 err=0x0
+SOAK OVER3 gap95/9 ipk3=3.11 v=92.7 t=897 mode=0x12 err=0x0
+SOAK SK_MIN 27 actions=1017 trips=0 over3=82 resets=0 maxpk=3.91 minpk=3.32 isr_max_us=56.3 isr_n=18690203 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 gap95/9 ipk3=3.32 v=94.4 t=915 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.03 v=-97.1 t=926 mode=0x12 err=0x0
+SOAK OVER3 gap95/4 ipk3=3.17 v=94.3 t=918 mode=0x12 err=0x0
+SOAK OVER3 gap-95/2 ipk3=3.79 v=-92.2 t=947 mode=0x12 err=0x0
+SOAK SK_MIN 28 actions=1057 trips=0 over3=86 resets=0 maxpk=3.91 minpk=3.79 isr_max_us=56.3 isr_n=19328945 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.41 v=-99.8 t=953 mode=0x12 err=0x0
+SOAK OVER3 gap95/3 ipk3=3.03 v=97.1 t=944 mode=0x12 err=0x0
+SOAK SK_MIN 29 actions=1088 trips=0 over3=88 resets=0 maxpk=3.91 minpk=3.41 isr_max_us=56.3 isr_n=19888856 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK OVER3 vel-95 ipk3=3.03 v=-93.8 t=922 mode=0x12 err=0x0
+SOAK OVER3 vel-95 ipk3=3.14 v=-90.9 t=918 mode=0x12 err=0x0
+SOAK OVER3 gap95/3 ipk3=3.61 v=93.5 t=962 mode=0x12 err=0x0
+SOAK SK_MIN 30 actions=1118 trips=0 over3=91 resets=0 maxpk=3.91 minpk=3.61 isr_max_us=56.3 isr_n=20508699 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 31 actions=1146 trips=0 over3=91 resets=0 maxpk=3.91 minpk=2.85 isr_max_us=56.3 isr_n=21093782 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 32 actions=1180 trips=0 over3=91 resets=0 maxpk=3.91 minpk=2.85 isr_max_us=56.3 isr_n=21689464 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_HIST gap,0 42
+SOAK SK_HIST gap,1 65
+SOAK SK_HIST gap,2 7
+SOAK SK_HIST gap,3 56
+SOAK SK_HIST pos,0 92
+SOAK SK_HIST tq,1 7
+SOAK SK_HIST tq,2 135
+SOAK SK_HIST tq,3 3
+SOAK SK_HIST vel,0 260
+SOAK SK_HIST vel,1 104
+SOAK SK_HIST vel,2 19
+SOAK SK_HIST vel,3 32
+SOAK SK_HIST vel_fast,0 46
+SOAK SK_HIST vel_fast,1 80
+SOAK SK_HIST vel_fast,2 19
+SOAK SK_HIST vel_fast,3 32
+SOAK SK_SPD target=-0.1 samples=1755 std=2.158 holds=19
+SOAK SK_SPD target=-0.3 samples=2590 std=1.867 holds=31
+SOAK SK_SPD target=-0.7 samples=3441 std=1.200 holds=36
+SOAK SK_SPD target=-1.3 samples=2605 std=0.991 holds=28
+SOAK SK_SPD target=0.1 samples=3190 std=2.298 holds=34
+SOAK SK_SPD target=0.3 samples=2208 std=1.666 holds=25
+SOAK SK_SPD target=0.7 samples=3077 std=1.167 holds=35
+SOAK SK_SPD target=1.3 samples=2788 std=0.989 holds=30
+SOAK SK_END actions=1180 trips=0 over3=91 resets=0 maxpk=3.91 hard=0 secs=1920 isr_max_us=56.3 mode=0x00 err=0x0 
+csr=0x0c000002
+
+

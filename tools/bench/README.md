@@ -56,6 +56,7 @@ Foreground tool calls time out at 2 minutes in the agent shell: run long soaks i
 | host_spin_lim | 0 | host_spin without the 85 rad/s cap, torque steps only: the speed limiter engages at 100 rad/s (aborts on ipk3 3 A) |
 | host_encgap2, host_encgap3 | 0 | encoder poll pauses (t_enc_pause_req) in host units: 2 speeds x 0/2/4/6/9 ms, or 18 trials of 4/6/9 ms at 70 rad/s, 3-tick peak per trial (replaces host_encgap, which predates the gear ratio) |
 | host_gapcap, host_gapcap2 | 0 | capture ring around an encoder gap at 70 rad/s (threshold 1.1 / 1.8 A), dumps the ring when frozen |
+| host_soak2 | 0 | scripted soak (fixed-seed profile: velocity steps, torque runs, position moves, mode bursts, encoder pauses), histograms per category, speed std at low targets; driven by tools/bench/soak_run.ps1 (D-FW-2026-10-28-07; hook build, aborts on ipk3 3 A, counts over3) |
 | host_safe_idle | 0 | emergency: NMT IDLE then DISABLED over SWD and termination off, use after an aborted energized script |
 | host_coldstate | 0 | read-only board state, one SOAK STATE row (mode, error words, RX fault, encoder, bus voltage, termination, config word); used by coldstart.ps1 |
 | host_entry | max entries | repeated IDLE to velocity-0 entries from an SWD-injected host with the 10 kHz capture ring armed; dumps 128 ticks for 2 normal and up to 2 entries over 1.2 A (hook build) |
