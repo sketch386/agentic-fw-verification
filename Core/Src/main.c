@@ -95,6 +95,7 @@ static uint32_t s_rxf_reason_param;       /* PARAM_CAN_RX_FAULT_REASON (D-FW-202
 static uint32_t s_rxf_count_param;        /* PARAM_CAN_RX_FAULT_COUNT */
 static uint32_t s_rxf_frame_param;        /* PARAM_CAN_RX_FAULT_FRAME */
 static uint32_t s_config_defaulted_param; /* PARAM_CONFIG_DEFAULTED, D-FW-2026-10-28-12 */
+static uint32_t s_config_slot_param;      /* PARAM_CONFIG_SLOT, D-FW-2026-10-30-04 */
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -148,6 +149,7 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_CAN_RX_FAULT_COUNT,              &s_rxf_count_param,            0 },
   { PARAM_CAN_RX_FAULT_FRAME,              &s_rxf_frame_param,            0 },
   { PARAM_CONFIG_DEFAULTED,                &s_config_defaulted_param,     0 },
+  { PARAM_CONFIG_SLOT,                     &s_config_slot_param,          0 },
 };
 
 /* USER CODE END PV */
@@ -810,6 +812,7 @@ int main(void)
     s_rxf_count_param = CANDispatch_getRxFaultCount();
     s_rxf_frame_param = CANDispatch_getRxFaultFrame();
     s_config_defaulted_param = ConfigStore_wasDefaulted();
+    s_config_slot_param = ConfigStore_getSlotInfo();
 
     /* Bus-voltage / phase-current / encoder feedback snapshot for SDO polling (current-sense
      * stays SDO-poll-only, no proactive broadcast, matching D-2026-09-07-19). The Motor Controls

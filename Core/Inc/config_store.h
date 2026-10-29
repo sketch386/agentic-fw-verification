@@ -122,8 +122,12 @@ uint8_t ConfigStore_wasDefaulted(void);
 /* Uncorrectable flash ECC error handling (D-FW-2026-10-29-01). An interrupted store can leave a half-programmed double word in the config page; reading it raises an NMI (FLASH_ECCR.ECCD).
  * NMI_Handler asks whether the failing address (0x08000000 | ECCR.ADDR_ECC) is inside the config page and, if so, records the event and returns instead of halting, so the boot
  * continues with the defaults. Any other NMI keeps the old behavior (outputs off, halt). */
-uint8_t ConfigStore_isConfigFlashAddress(uint32_t address);
-void ConfigStore_noteEccError(void);
+uint8_t ConfigStore_isConfigFlashAddress(uint32_t address);   /* either config page */
+void ConfigStore_noteEccError(uint32_t address);
+
+/* Two-page record (D-FW-2026-10-30-04), SDO 0x250: bits 0..23 sequence of the record in use (0 = legacy single-page record), bit 24 = slot 1 (page 62) in use, bit 25 = no valid record,
+ * bits 28 and 29 = an ECC error was read in slot 0 / slot 1 during the last load. */
+uint32_t ConfigStore_getSlotInfo(void);
 
 /* Read-only access to the live in-RAM config (already loaded/defaulted by ConfigStore_init()).
  * Safe to read from anywhere; not safe to write through this pointer without going through

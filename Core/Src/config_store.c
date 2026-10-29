@@ -158,40 +158,81 @@ static void applyToSubsystems(const ConfigStore_Data *cfg) {
 }
 
 static uint8_t s_defaulted = 0U;   /* 1 = the last load found no valid flash record and used the defaults (D-FW-2026-10-28-12) */
-static volatile uint8_t s_ecc_seen = 0U;   /* set by NMI_Handler when the page raised an uncorrectable ECC error (D-FW-2026-10-29-01) */
+static volatile uint8_t s_ecc_mask = 0U;   /* bit 0 = page 63, bit 1 = page 62 raised an uncorrectable ECC error in the last load (D-FW-2026-10-29-01) */
 
+/* Two-page record (D-FW-2026-10-30-04). Slot 0 = page 63 (0x0801F800, the single page of all earlier images), slot 1 = page 62 (0x0801F000). A record is the 48 byte ConfigStore_Data
+ * (unchanged, version 2, CRC32) followed by a trailer {seq, ~seq}. The newest valid record wins; every store erases and programs the OTHER slot, so a reset or power cut during a store
+ * leaves the previous record intact. A record whose trailer is still erased (0xFFFFFFFF both) is a legacy single-page record, sequence 0; a trailer that is neither erased nor
+ * consistent makes the record invalid (a store cut between the struct and the trailer, or a half-programmed double word). */
 #define CONFIG_STORE_PAGE_BYTES  2048UL
+static const uint32_t s_slot_addr[2] = { 0x0801F800UL, 0x0801F000UL };
+static const uint32_t s_slot_page[2] = { 63U, 62U };
+static uint8_t s_active_slot = 0xFFU;   /* slot holding the record in use, 0xFF = none (defaults) */
+static uint32_t s_active_seq = 0U;
 
 uint8_t ConfigStore_isConfigFlashAddress(uint32_t address) {
-  return (address >= CONFIG_STORE_FLASH_ADDRESS && address < (CONFIG_STORE_FLASH_ADDRESS + CONFIG_STORE_PAGE_BYTES)) ? 1U : 0U;
+  return (address >= s_slot_addr[1] && address < (s_slot_addr[0] + CONFIG_STORE_PAGE_BYTES)) ? 1U : 0U;
 }
 
-void ConfigStore_noteEccError(void) {
-  s_ecc_seen = 1U;
+void ConfigStore_noteEccError(uint32_t address) {
+  s_ecc_mask = (uint8_t)(s_ecc_mask | ((address >= s_slot_addr[0]) ? 1U : 2U));
+}
+
+/* 1 if slot holds a valid record, with its sequence number in *seq. */
+static uint8_t slotRecord(uint8_t slot, uint32_t *seq) {
+  const ConfigStore_Data *rec = (const ConfigStore_Data *)s_slot_addr[slot];
+  const volatile uint32_t *tr = (const volatile uint32_t *)(s_slot_addr[slot] + sizeof(ConfigStore_Data));
+  uint8_t valid = isConfigDataValid(rec);
+  uint32_t t0 = tr[0];
+  uint32_t t1 = tr[1];
+  if ((s_ecc_mask & (1U << slot)) != 0U) {
+    return 0U;   /* an uncorrectable ECC error was taken while reading this page: whatever the words said, do not trust them */
+  }
+  if (!valid) {
+    return 0U;
+  }
+  if (t0 == 0xFFFFFFFFUL && t1 == 0xFFFFFFFFUL) {
+    *seq = 0U;           /* legacy record without a trailer */
+  } else if (t1 == (uint32_t)~t0) {
+    *seq = t0;
+  } else {
+    return 0U;           /* trailer half written */
+  }
+  return 1U;
 }
 
 static void loadOrDefault(ConfigStore_Data *cfg) {
-  const ConfigStore_Data *flash_ptr = (const ConfigStore_Data *)CONFIG_STORE_FLASH_ADDRESS;
-  /* *** FIX (2026-09-11, independent verification finding #11, see docs/decisions.md) ***: was
-   * `flash_ptr->magic == CONFIG_STORE_MAGIC && flash_ptr->struct_version == CONFIG_STORE_VERSION`
-   * -- see isConfigDataValid()'s own doc comment for why magic+version alone cannot detect a torn
-   * write, and what the CRC32 + semantic-range checks add. */
-  s_ecc_seen = 0U;
-  uint8_t valid = isConfigDataValid(flash_ptr);
-  if (s_ecc_seen) {
-    valid = 0U;   /* an uncorrectable ECC error was taken while reading the page: whatever the words said, do not trust them */
+  s_ecc_mask = 0U;
+  uint32_t seq[2] = { 0U, 0U };
+  uint8_t ok0 = slotRecord(0U, &seq[0]);
+  uint8_t ok1 = slotRecord(1U, &seq[1]);
+  uint8_t use = 0xFFU;
+  if (ok0 && ok1) {
+    use = ((int32_t)(seq[1] - seq[0]) > 0) ? 1U : 0U;
+  } else if (ok0) {
+    use = 0U;
+  } else if (ok1) {
+    use = 1U;
   }
-  if (valid) {
+  if (use != 0xFFU) {
     s_defaulted = 0U;
-    *cfg = *flash_ptr;
+    s_active_slot = use;
+    s_active_seq = seq[use];
+    *cfg = *(const ConfigStore_Data *)s_slot_addr[use];
   } else {
     applyDefaults(cfg);
     s_defaulted = 1U;
+    s_active_slot = 0xFFU;
+    s_active_seq = 0U;
   }
 }
 
 uint8_t ConfigStore_wasDefaulted(void) {
-  return s_defaulted ? (s_ecc_seen ? 2U : 1U) : 0U;
+  return s_defaulted ? ((s_ecc_mask != 0U) ? 2U : 1U) : 0U;
+}
+
+uint32_t ConfigStore_getSlotInfo(void) {
+  return (s_active_seq & 0x00FFFFFFUL) | (((s_active_slot == 1U) ? 1UL : 0UL) << 24) | (((s_active_slot == 0xFFU) ? 1UL : 0UL) << 25) | ((uint32_t)(s_ecc_mask & 3U) << 28);
 }
 
 void ConfigStore_init(void) {
@@ -268,6 +309,10 @@ HAL_StatusTypeDef ConfigStore_save(void) {
    * isConfigDataValid() checks this on every future load. */
   s_config.crc32 = computeConfigCrc(&s_config);
 
+  /* The other slot than the one in use (slot 0 when none is valid); sequence = in-use sequence + 1. */
+  uint8_t target = (s_active_slot == 0U) ? 1U : 0U;
+  uint32_t new_seq = s_active_seq + 1U;
+
   HAL_StatusTypeDef status = HAL_FLASH_Unlock();
   if (status != HAL_OK) {
     return status;
@@ -276,7 +321,7 @@ HAL_StatusTypeDef ConfigStore_save(void) {
   FLASH_EraseInitTypeDef erase_init;
   erase_init.TypeErase = FLASH_TYPEERASE_PAGES;
   erase_init.Banks = FLASH_BANK_1;
-  erase_init.Page = CONFIG_STORE_FLASH_PAGE;
+  erase_init.Page = s_slot_page[target];
   erase_init.NbPages = 1U;
 
   uint32_t page_error = 0U;
@@ -286,16 +331,18 @@ HAL_StatusTypeDef ConfigStore_save(void) {
     return status;
   }
 
-  /* Program in 64-bit double-words, matching this MCU's minimum flash-program granularity. */
+  /* Program in 64-bit double-words, matching this MCU's minimum flash-program granularity: the struct first, the trailer last. */
   const uint64_t *src = (const uint64_t *)&s_config;
   uint32_t n_doublewords = sizeof(s_config) / sizeof(uint64_t);
   for (uint32_t i = 0; i < n_doublewords; i++) {
-    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD,
-                                CONFIG_STORE_FLASH_ADDRESS + (i * sizeof(uint64_t)),
-                                src[i]);
+    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, s_slot_addr[target] + (i * sizeof(uint64_t)), src[i]);
     if (status != HAL_OK) {
       break;
     }
+  }
+  if (status == HAL_OK) {
+    uint64_t trailer = (uint64_t)new_seq | ((uint64_t)(uint32_t)~new_seq << 32);
+    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, s_slot_addr[target] + sizeof(s_config), trailer);
   }
 
   /* *** FIX (2026-09-12, independent verification finding #9, see docs/decisions.md) ***: capture
@@ -309,8 +356,10 @@ HAL_StatusTypeDef ConfigStore_save(void) {
     status = lock_status;
   }
   if (status == HAL_OK) {
-    s_defaulted = 0U;   /* the page now holds a valid record */
-    s_ecc_seen = 0U;    /* the erase removed any half-programmed double word */
+    s_defaulted = 0U;   /* the slot now holds a valid record */
+    s_active_slot = target;
+    s_active_seq = new_seq;
+    s_ecc_mask = (uint8_t)(s_ecc_mask & ~(1U << target));   /* the erase removed any half-programmed double word in that slot */
   }
   return status;
 }
