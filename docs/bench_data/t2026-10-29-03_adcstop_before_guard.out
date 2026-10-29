@@ -1,0 +1,8 @@
+SOAK ASSTART vbus=22.373 mode=0x00 err=0x0
+SOAK AS,rest_gap0,v=0.0,window_ms=3,ticks_in_window=55,mode_in=0x12,err_in=0x0,mode_after=0x12,err_after=0x0,raw_before
+=2556,2546,2559,raw_in_window=2543,2554,2559,ipk3=0.73
+SOAK AS,rest_gap3,v=0.0,window_ms=8,ticks_in_window=100,mode_in=0x12,err_in=0x0,mode_after=0x12,err_after=0x0,raw_befor
+e=2548,2552,2559,raw_in_window=2554,2553,2556,ipk3=0.35
+SOAK AS,rest_gap8,v=0.0,window_ms=23,ticks_in_window=271,mode_in=0x12,err_in=0x0,mode_after=0x12,err_after=0x0,raw_befo
+re=2547,2552,2565,raw_in_window=2559,2551,2554,ipk3=6.11
+SOAK ASEND mode=0x00 err=0x0

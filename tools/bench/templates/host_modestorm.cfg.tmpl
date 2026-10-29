@@ -1,0 +1,84 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# T-2026-10-29-06: random mode storm with the rotor turning. For @SECS@ seconds every 20..80 ms: a random mode request among CURRENT / TORQUE / VELOCITY / POSITION (50 %), DAMPING (12 %), IDLE (12 %),
+# or a velocity target change (+-20 / +-30 rad/s rotor, 26 %), with heartbeats. Each action resets the 3-tick peak first; the peak is recorded per action kind. Aborts (NMT IDLE) on ipk3 3 A, |v| 125, bus out of 21.5..25 V, abort.flag.
+sleep 300
+set v0 [vbus]
+echo [format "SOAK MSSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK MSABORT start state"; shutdown }
+array set cnt {}; array set pk {}
+set targets {-2.0 -1.3333 1.3333 2.0}
+set hv 1.3333
+catch {
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0
+  nmt 0x12; sleep 100
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < 3000} { send 0x301 8 0 [f2bits $hv]; if {abs([vel]) > 10.0} { break } }
+  set tstart [clock milliseconds]
+  set nref 0
+  while {([clock milliseconds] - $tstart) < (@SECS@ * 1000)} {
+    set r [expr {int(rand() * 100)}]
+    mww @SYM:t_ipk3@ 0
+    if {$r < 50} {
+      set kind m[format %02x [lindex {0x10 0x11 0x12 0x13} [expr {int(rand() * 4)}]]]
+      nmt 0x[string range $kind 1 end]
+    } elseif {$r < 62} { set kind damping; nmt 0x02
+    } elseif {$r < 74} { set kind idle; nmt 0x01
+    } else { set kind vtarget; set hv [lindex $targets [expr {int(rand() * 4)}]] }
+    # an energized mode needs a fresh velocity target in velocity / position mode; send it every action
+    send 0x301 8 0 [f2bits $hv]
+    sleep [expr {20 + int(rand() * 60)}]
+    hb
+    set ip [ipk3]
+    if {![info exists cnt($kind)]} { set cnt($kind) 0; set pk($kind) 0.0 }
+    incr cnt($kind)
+    if {$ip > $pk($kind)} { set pk($kind) $ip }
+    if {$ip > 3.0 || abs([vel]) > 125.0 || [file exists abort.flag]} { set abort "kind=$kind ip=$ip v=[vel] mode=[curmode]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+    # keep the rotor turning: from IDLE / DAMPING / low speed re-enter velocity mode at the current target after a while
+    if {abs([vel]) < 5.0 && ($kind == "idle" || $kind == "damping") && rand() < 0.5} { nmt 0x12; send 0x301 8 0 [f2bits $hv] }
+  }
+}
+if {$abort != ""} { echo "SOAK MSABORT $abort" }
+foreach k [lsort [array names cnt]] { echo [format "SOAK MS,%s,n=%d,peak3=%.2f" $k $cnt($k) $pk($k)] }
+echo [format "SOAK MSEND mode=0x%02x s_error=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+shutdown

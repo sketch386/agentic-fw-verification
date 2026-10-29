@@ -1,0 +1,35 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc s32 {w} { if {$w & 0x80000000} { return [expr {$w - 4294967296}] } else { return $w } }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+# Boot check after a power cut (T-2026-10-29-07): state, current offsets, idle phase currents, config word, bus voltage, encoder status; then a closed-loop entry (velocity, target 0) and back to IDLE.
+sleep 200
+set o0 [s32 [r1 [expr {@SYM:s_current_sense@ + 20}]]]; set o1 [s32 [r1 [expr {@SYM:s_current_sense@ + 24}]]]; set o2 [s32 [r1 [expr {@SYM:s_current_sense@ + 28}]]]
+set pre [format "mode=0x%02x,s_error=0x%x,offsets=%d/%d/%d,idle_i=%.3f/%.3f/%.3f,vbus=%.3f,cfg=%08x,defaulted=%d,enc_status=0x%x,v=%.2f" [curmode] [r1 @SYM:s_error@] $o0 $o1 $o2 [f32 [r1 @SYM:s_feedback@]] [f32 [r1 [expr {@SYM:s_feedback@ + 4}]]] [f32 [r1 [expr {@SYM:s_feedback@ + 8}]]] [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] [r1 0x0801F800] [r1 @SYM:s_config_defaulted_param@] [r1 @SYM:s_enc_status_param@] [f32 [r1 [expr {@SYM:s_pc@ + 68}]]]]
+nmt 0x01; sleep 200
+mww @SYM:s_error@ 0
+nmt 0x12; sleep 400
+set ent [format "entry_mode=0x%02x,entry_err=0x%x" [curmode] [r1 @SYM:s_error@]]
+nmt 0x01; sleep 200; nmt 0x00
+echo "SOAK BOOT,$pre,$ent"
+shutdown
