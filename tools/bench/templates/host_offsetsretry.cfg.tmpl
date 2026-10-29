@@ -1,0 +1,12 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+# T-2026-10-29-09: the current-offset retry deadline across a tick jump of 2^31 ms (image built with HOOK_TICK_OFF=2147488648: HAL_GetTick() = uwTick until 6 s, then uwTick + 2147488648).
+# Reset, wait past the jump, invalidate the offsets (as a failed re-calibration would) and see whether serviceCurrentOffsets() measures them again within 4 s.
+reset run
+sleep 9000
+set before [r1 @SYM:s_current_offsets_valid@]
+mww @SYM:s_current_offsets_valid@ 0
+sleep 4000
+set after [r1 @SYM:s_current_offsets_valid@]
+echo [format "SOAK OR,uwTick=%d,valid_before=%d,valid_after_4s=%d,mode=0x%02x,s_error=0x%x" [r1 @SYM:uwTick@] [expr {$before & 0xff}] [expr {$after & 0xff}] [expr {[r1 @SYM:s_mode@] & 0xff}] [r1 @SYM:s_error@]]
+shutdown

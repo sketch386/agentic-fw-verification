@@ -1,0 +1,2 @@
+SOAK OR,uwTick=13117,valid_before=1,valid_after_4s=0,mode=0x00,s_error=0x0
+SOAK OR,uwTick=13123,valid_before=1,valid_after_4s=1,mode=0x00,s_error=0x0

@@ -66,6 +66,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-29-03 injected current-sense ADC conversions stopped (JADSTP) for 2-23 ms while energized, at rest and at 20 rad/s | Fail before (23 ms: 6.11 A, no trip, no error), Pass after the freshness guard (trip 0x200000, 0.21-0.32 A; 12 min soak 0 false trips); a real ADC fault, fast rotor Not tested | D-FW-2026-10-29-05 |
 | T-2026-10-29-06 random mode storm with the rotor turning at 20-30 rad/s, 90 s, 1318 actions | Pass: closed-loop request peaks 0.62-0.88 A, DAMPING 1.97 A (by design), no errors | D-FW-2026-10-29-06 |
 | T-2026-10-29-07 relay-2 power cut while spinning (3 x 10 rad/s, 3 x 30 rad/s), boot check | Pass: 6/6 clean boots, error 0, offsets 2549-2560, entry accepted, config untouched; above 30 rad/s, loaded Not tested | D-FW-2026-10-29-06 |
+| T-2026-10-29-08 energized holds: velocity 0 for 20 min, position hold 7 min, 106 windows | Pass: iq drift < 0.004 A, phase-current mean drift 0.02 A, no error; loaded, hot, longer Not tested | D-FW-2026-10-29-07 |
+| T-2026-10-29-09 offset retry after a 2^31 ms tick jump (hook HOOK_TICK_OFF=2147488648, offsets invalidated over SWD) | Fail before (still invalid after 4 s), Pass after (unsigned elapsed time) | D-FW-2026-10-29-08 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
