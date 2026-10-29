@@ -45,6 +45,11 @@ typedef struct {
   float i_a_measured;
   float i_b_measured;
   float i_c_measured;
+
+  /* Run-time freshness of the injected conversions (D-FW-2026-10-29-05), maintained by CurrentSense_checkFresh() from the control tick only:
+   * conv_seen counts ticks in which both ADCs completed an injected sequence since the previous tick, stale_ticks counts the ticks in a row without. */
+  volatile uint32_t conv_seen;
+  volatile uint8_t stale_ticks;
 } CurrentSense;
 
 void CurrentSense_init(CurrentSense *cs, ADC_HandleTypeDef *hadc1, ADC_HandleTypeDef *hadc2);
@@ -76,6 +81,11 @@ uint8_t CurrentSense_calibrateOffset(CurrentSense *cs);
  * current_sense.c). Polls the injected ADC registers directly (HAL_ADCEx_InjectedGetValue), no
  * interrupt needed -- see file header. */
 void CurrentSense_update(CurrentSense *cs);
+
+/* Call exactly once per control tick (TIM1 update interrupt), before the samples are used. Reads and clears the JEOS flag of both ADCs: a tick without it means no
+ * injected conversion completed in the last tick period (the sampled values are older than one period). The flag is owned by this function; other code (the offset
+ * calibration) uses conv_seen instead of the flag. */
+void CurrentSense_checkFresh(CurrentSense *cs);
 
 #ifdef __cplusplus
 }
