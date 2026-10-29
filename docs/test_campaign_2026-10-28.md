@@ -43,5 +43,13 @@ Dropped: SDO writes lost in the 3-deep FIFO (D-FW-2026-10-28-03: only when the R
 Energized bench series and fixes up to D-FW-2026-10-09-37 (soak 305 s/28 min, CAN fuzz, config corruption, speed limit, encoder gaps 2..9 ms at 50/90 rad/s, gear units, CAN term); CAN burst and two-node bus (-10-07/-08, HW-011); HW-012 velocity/position/torque race (-10-09/-11); watchdog phase at entry (-21-05, -24-02, -24-04); calibration quality (-21-01); I2C stuck bus (-21-06); SDO from a real host (-24-05); RX-fault reason 13 (-24-06) and 14/19/20 (-24-10/-12/-13); encoder-fault bit policy (-24-07/-08/-09); Rx FIFO fix modes and jitter (-24-14/-15/-16); cold starts via relay (-28-01); CAN short bus-off DISABLED and energized (-28-02); heavy frames in the Rx drain (-28-03); torque and current modes spinning (-28-04); phase current at speed cause (-28-05); tracker trial on the branch (-28-06).
 Code changed since these: `as5600.c`, `as5600.h`, `motor_hal.c` (tracker, 0e3b271). Re-run candidates: encoder-gap tests (-09-36/-37) and the I2C stuck matrix, because they exercise the changed path.
 
-## 5. Untested per index (checked at master 0e3b271)
-To be filled in after the soak (see the report).
+## 5. Untested per index (checked at master de6c0ee, 2026-10-29)
+Indexes read: `docs/test_index.md` ("Not tested" list and the rows), `docs/hardware_validation_issues_index.md` (HW-001 to HW-012), `docs/open_gaps.md` (live firmware gaps), `docs/decisions_index.md` (D-FW-2026-10-28-*), `tools/bench/README.md` (templates). Not read by the engineer in this session: the library STATE.md and `bench_test_plan_2026-10-26.md` beyond what section 0 records.
+Remaining after the campaign (each with the reason it was not run):
+- HW-001 (motor current rating), HW-005 (gate node timing), OV regen cut under real regen, any loaded run, thermal: outside the envelope (no loaded runs; instruments missing).
+- Current and damping modes under the HW-012 race and FUNC_FLASH timing: no CAN target path for MODE_CURRENT; the spinning refusal itself was done (-10).
+- DAMPING release window per mode (HW-005 path): needs a gate-node probe.
+- uwTick wrap crossed energized: only a real 49.7-day soak is faithful (-11).
+- Power interruptions shorter than 3 s: the relay sketch's minimum off time; power cut inside a calibration's end-of-sequence store.
+- Board 1: HW-002/HW-003 (magnet absent, motor unknown), board 1 power cycled while board 2 energized (standing rule).
+- Stack high-water mark (T-14), magnet-missing entry (T-16): see D-FW-2026-10-28-13.

@@ -58,13 +58,16 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-28-11 FUNC_FLASH store/load while spinning (20, 70 rad/s) and in IDLE | Pass: 6/6 refused 0x4000, page unchanged, no tick gap; current and damping modes Not tested | D-FW-2026-10-28-10 |
 | T-2026-10-28-13 uwTick wrap with a tick-offset hook image | Inconclusive: Pass after the wrap; crossing while energized Not shown (poll stops after the forward jump, cause open) | D-FW-2026-10-28-11 |
 | T-2026-10-28-09 relay-2 power cut at -30..+30 ms around a FUNC_FLASH store, 40 trials, boot state read back | Pass with finding: 0 torn records accepted, 14/40 erased page -> defaults silently (reporting added: SDO 0x24C); exact cut instant inside the store Not measured; test restore flaw (page rewritten with defaults after trial 5, restored from backup) | D-FW-2026-10-28-12 |
+| T-2026-10-28-15 40 relay-driven cold starts of board 2, plain merged master, off 3.2/7/12/20 s | Pass: 40/40 mode 0, error 0, STATUS 0x67, config valid; interruptions under 3 s Not testable (relay sketch minimum) | D-FW-2026-10-28-13 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion) | D-FW-2026-10-21-06 |
 
 ## Other HW items
 HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-002 Partly; HW-012 Partly (above).
 
-## Not tested (as of 2026-10-23)
-- Watchdog trip in torque and current modes; DAMPING release window per mode.
-- HW-012 in current and damping modes and under FUNC_FLASH load.
+## Not tested (as of 2026-10-28, campaign docs/test_campaign_2026-10-28.md)
+- Watchdog trip: DAMPING release window per mode; current mode at speed (D-FW-2026-10-28-09 covered torque at 62-93 rad/s and current mode at 12-20 rad/s only).
+- HW-012 in current and damping modes (the spinning FUNC_FLASH refusal is done, D-FW-2026-10-28-10).
 - RX-fault reason 14 with a real HAL error (forced by a state override: D-FW-2026-10-24-10); reason 13 done (D-FW-2026-10-24-06).
+- uwTick wrap crossed while energized (D-FW-2026-10-28-11 inconclusive); stack high-water mark (no stack fill pattern in the image); closed-loop entry with the magnet missing on board 1 (board 1 may have a motor attached, unknown to the engineer).
+- Brief power interruptions shorter than 3 s (the relay sketch enforces a 3 s minimum off time); power cut during a calibration's end-of-sequence store; board 1 power cycled while board 2 is energized.
 - HW-001 (KGR-20260830-01), HW-005 gate nodes, OV regen cut under real regen, board 1 HW-002 and HW-003, any loaded run, thermal.
