@@ -1,0 +1,11 @@
+
+SOAK CSSTART vbus=22.028 mode=0x01 err=0x0 offsets=0x9fa 0x9f7 0x9fe idle_i=0.000 0.000 0.088 valid=0
+SOAK CSSPIN v=9.5 ipk3=0.44 offsets=0x9fa 0x9f7 0x9fe
+SOAK CSMODE t=0 mode=0x05 v=10.4 ipk3=0.85 offsets=0x9fa 0x9f7 0x9fe s_error=0x0
+SOAK CSMODE t=3954 mode=0x01 v=-8.4 ipk3=2.67 offsets=0x9fa 0x9f6 0x9fe s_error=0x0
+SOAK CSTRACE t_ms:v:mode:ipk3 0:11.1:0x05:0.85 500:10.4:0x05:0.85 1001:10.4:0x05:1.64 1500:10.4:0x05:2.67 
+2000:8.4:0x05:2.67 2500:8.2:0x05:2.67 3000:8.2:0x05:2.67 3500:-8.3:0x05:2.67
+SOAK CSEND mode=0x01 s_error=0x0 offsets=0x9fa 0x9f6 0x9fe idle_i_abc=0.147 0.029 -0.147 v=0.00 resultant=0.823 
+excursion=6.249 cfgword=4d435347
+
+
