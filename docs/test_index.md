@@ -73,6 +73,10 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-P1 ADC stop at 40/70 rad/s and entry with the ADC stopped | Pass: trips 0x200000, <= 0.44 A | D-FW-2026-10-30-01 |
 | T-2026-10-30-P2 mode requests from TORQUE/CURRENT sources and 60-98 rad/s | Pass with finding: <= 1.67 A, one 3.17 A outlier VELOCITY to CURRENT at 98 rad/s (blip), 12 repeats < 3 A | D-FW-2026-10-30-02 |
 | T-2026-10-30-P3 stall detection (frozen-encoder hook, 0.5 A limit) + controls + 15 min soak | Pass: 3/3 trips at 1.09 s, no false trip, 496 actions 0 trips; real stall, loaded Not tested | D-FW-2026-10-30-03 |
+| T-2026-10-30-P4 two-page config record: 300 resets in the store window (3 start states), 40 real power cuts, hostile matrix | Pass: 0 defaulted, 0 hangs (old code 14/40 defaulted); 397 checks 0 failures | D-FW-2026-10-30-04 |
+| T-2026-10-30-P5 20 cold starts on the merged image | Pass: 20/20 | D-FW-2026-10-30-05 |
+| T-2026-10-30-L1 2 h combined soak with real heartbeats | Pass: 6308 actions, 0 trips, 0 resets, peak 3.00 A | D-FW-2026-10-30-05 |
+| T-2026-10-30-L2 1 h spin at 20 rad/s with reversals every 120 s | Pass: 0 errors, peak 0.73 A, iq drift 0.001 A | D-FW-2026-10-30-05 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items

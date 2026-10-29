@@ -1,0 +1,84 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc sqrtf {x} { if {$x <= 0.0} { return 0.0 }; set r $x; for {set k 0} {$k < 30} {incr k} { set r [expr {0.5 * ($r + $x / $r)}] }; return $r }
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# T-2026-10-30-L2: 20 rad/s rotor-side velocity (host 1.3333, gear 15) for @SECS@ seconds, direction reversed every 120 s (8 windows of 15 s). Derived from host_hold. Heartbeats plus a zero PDO every ~200 ms. One row per 15 s window:
+# mean / std of iq and id, mean phase currents, speed mean / peak, 3-tick peak, bus voltage, mode, s_error. Drift of the iq / phase-current means over the run is the result. Aborts (NMT IDLE) on ipk3 3 A,
+# |v| 60 rad/s, bus out of 21.5..25 V, mode change, s_error, abort.flag.
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc window {tag secs mode hv} {
+  global abort
+  set t0 [clock milliseconds]; set n 0
+  set siq 0.0; set siq2 0.0; set sid 0.0; set sid2 0.0; set sa 0.0; set sb 0.0; set sc 0.0; set sv 0.0; set vpk 0.0
+  mww @SYM:t_ipk3@ 0
+  set last 0
+  while {([clock milliseconds] - $t0) < ($secs * 1000)} {
+    set iq [ccf 36]; set id [ccf 40]; set v [vel]
+    set siq [expr {$siq + $iq}]; set siq2 [expr {$siq2 + $iq*$iq}]; set sid [expr {$sid + $id}]; set sid2 [expr {$sid2 + $id*$id}]
+    set sa [expr {$sa + [ccf 16]}]; set sb [expr {$sb + [ccf 20]}]; set sc [expr {$sc + [ccf 24]}]; set sv [expr {$sv + $v}]
+    if {abs($v) > $vpk} { set vpk [expr {abs($v)}] }
+    incr n
+    if {([clock milliseconds] - $last) > 200} { set last [clock milliseconds]; hb; if {$mode == 0x12} { send 0x301 8 0 [f2bits $hv] } }
+    if {[ipk3] > 3.0 || abs($v) > 70.0 || [curmode] != $mode || [r1 @SYM:s_error@] != 0 || [file exists abort.flag]} { set abort [format "%s mode=0x%02x err=0x%x ipk3=%.2f v=%.1f" $tag [curmode] [r1 @SYM:s_error@] [ipk3] $v]; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  if {$n < 2} { return }
+  set miq [expr {$siq / $n}]; set mid [expr {$sid / $n}]
+  set viq [expr {$siq2 / $n - $miq*$miq}]; if {$viq < 0.0} { set viq 0.0 }
+  set vid [expr {$sid2 / $n - $mid*$mid}]; if {$vid < 0.0} { set vid 0.0 }
+  echo [format "SOAK HD,%s,t=%d,n=%d,iq_mean=%.4f,iq_std=%.4f,id_mean=%.4f,id_std=%.4f,ia=%.4f,ib=%.4f,ic=%.4f,v_mean=%.3f,v_peak=%.2f,ipk3=%.2f,vbus=%.3f,mode=0x%02x,s_error=0x%x" \
+    $tag [expr {([clock milliseconds] - $::tstart) / 1000}] $n $miq [sqrtf $viq] $mid [sqrtf $vid] [expr {$sa/$n}] [expr {$sb/$n}] [expr {$sc/$n}] [expr {$sv/$n}] $vpk [ipk3] [vbus] [curmode] [r1 @SYM:s_error@]]
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK HDSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] != 0} { echo "SOAK HDABORT start state"; shutdown }
+set tstart [clock milliseconds]
+catch {
+  nmt 0x01; sleep 300
+  mww @SYM:s_error@ 0
+  nmt 0x12; sleep 300
+  set total [expr {@SECS@ / 15}]
+  for {set w 0} {$w < $total && $abort == ""} {incr w} { set hv 1.3333; if {(($w / 8) % 2) == 1} { set hv -1.3333 }; window spin20 15 0x12 $hv }
+} cerr
+if {$cerr != ""} { echo "SOAK HDERR $cerr" }
+if {$abort != ""} { echo "SOAK HDABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK HDEND mode=0x%02x err=0x%x" [curmode] [r1 @SYM:s_error@]]
+shutdown

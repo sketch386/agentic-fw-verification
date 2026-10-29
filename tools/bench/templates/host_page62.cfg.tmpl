@@ -1,0 +1,7 @@
+init
+halt
+set w {}
+for {set k 0} {$k < 14} {incr k} { lappend w [format %08x [lindex [read_memory [expr {0x0801F000 + 4*$k}] 32 1] 0]] }
+echo "SOAK PAGE62,[join $w { }]"
+resume
+shutdown

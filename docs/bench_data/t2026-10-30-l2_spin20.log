@@ -1,0 +1,485 @@
+
+SOAK HDSTART epoch=1793303058546 vbus=22.052 mode=0x00 err=0x0
+SOAK HD,spin20,t=15,n=2236,iq_mean=0.1851,iq_std=0.1070,id_mean=-0.0042,id_std=0.0889,ia=0.0263,ib=0.0358,ic=0.0500,v_m
+ean=19.887,v_peak=22.33,ipk3=0.56,vbus=22.028,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=30,n=2247,iq_mean=0.1842,iq_std=0.1054,id_mean=0.0015,id_std=0.0884,ia=0.0361,ib=0.0401,ic=0.0477,v_me
+an=19.997,v_peak=22.37,ipk3=0.53,vbus=22.019,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=45,n=2270,iq_mean=0.1866,iq_std=0.1024,id_mean=-0.0000,id_std=0.0874,ia=0.0243,ib=0.0426,ic=0.0498,v_m
+ean=19.993,v_peak=22.97,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=60,n=2254,iq_mean=0.1853,iq_std=0.1065,id_mean=-0.0004,id_std=0.0874,ia=0.0268,ib=0.0364,ic=0.0485,v_m
+ean=19.995,v_peak=22.33,ipk3=0.56,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=75,n=2268,iq_mean=0.1836,iq_std=0.1058,id_mean=0.0009,id_std=0.0870,ia=0.0324,ib=0.0379,ic=0.0461,v_me
+an=20.003,v_peak=22.32,ipk3=0.50,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=90,n=2271,iq_mean=0.1869,iq_std=0.1054,id_mean=-0.0024,id_std=0.0897,ia=0.0256,ib=0.0385,ic=0.0498,v_m
+ean=20.022,v_peak=22.32,ipk3=0.56,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=105,n=2259,iq_mean=0.1851,iq_std=0.1038,id_mean=-0.0014,id_std=0.0876,ia=0.0296,ib=0.0451,ic=0.0558,v_
+mean=19.995,v_peak=22.29,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=120,n=2276,iq_mean=0.1832,iq_std=0.1063,id_mean=-0.0016,id_std=0.0848,ia=0.0303,ib=0.0476,ic=0.0531,v_
+mean=19.999,v_peak=22.42,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=135,n=2261,iq_mean=-0.1779,iq_std=0.1128,id_mean=0.0001,id_std=0.0895,ia=0.0347,ib=0.0351,ic=0.0543,v_
+mean=-19.477,v_peak=22.43,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=150,n=2189,iq_mean=-0.1888,iq_std=0.1025,id_mean=0.0013,id_std=0.0883,ia=0.0425,ib=0.0357,ic=0.0616,v_
+mean=-19.997,v_peak=22.95,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=165,n=2257,iq_mean=-0.1873,iq_std=0.1023,id_mean=-0.0016,id_std=0.0906,ia=0.0403,ib=0.0390,ic=0.0605,v
+_mean=-19.994,v_peak=22.82,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=180,n=2258,iq_mean=-0.1883,iq_std=0.1043,id_mean=-0.0008,id_std=0.0875,ia=0.0440,ib=0.0390,ic=0.0609,v
+_mean=-19.987,v_peak=22.47,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=195,n=2266,iq_mean=-0.1850,iq_std=0.1038,id_mean=-0.0006,id_std=0.0881,ia=0.0390,ib=0.0395,ic=0.0667,v
+_mean=-19.992,v_peak=22.36,ipk3=0.59,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=210,n=2259,iq_mean=-0.1905,iq_std=0.1015,id_mean=-0.0022,id_std=0.0890,ia=0.0383,ib=0.0384,ic=0.0610,v
+_mean=-20.001,v_peak=23.01,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=225,n=2270,iq_mean=-0.1868,iq_std=0.1051,id_mean=-0.0007,id_std=0.0890,ia=0.0472,ib=0.0434,ic=0.0674,v
+_mean=-20.002,v_peak=22.92,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=240,n=2263,iq_mean=-0.1910,iq_std=0.1024,id_mean=0.0004,id_std=0.0883,ia=0.0380,ib=0.0438,ic=0.0619,v_
+mean=-20.010,v_peak=23.01,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=255,n=2268,iq_mean=0.1778,iq_std=0.1146,id_mean=-0.0008,id_std=0.0900,ia=0.0323,ib=0.0436,ic=0.0500,v_
+mean=19.499,v_peak=22.71,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=270,n=2269,iq_mean=0.1832,iq_std=0.1039,id_mean=-0.0011,id_std=0.0865,ia=0.0306,ib=0.0451,ic=0.0561,v_
+mean=20.005,v_peak=22.95,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=285,n=2266,iq_mean=0.1816,iq_std=0.1055,id_mean=-0.0043,id_std=0.0886,ia=0.0257,ib=0.0432,ic=0.0517,v_
+mean=20.015,v_peak=22.91,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=300,n=2258,iq_mean=0.1849,iq_std=0.1034,id_mean=0.0021,id_std=0.0866,ia=0.0288,ib=0.0436,ic=0.0549,v_m
+ean=20.012,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=315,n=2266,iq_mean=0.1829,iq_std=0.1033,id_mean=-0.0004,id_std=0.0865,ia=0.0409,ib=0.0536,ic=0.0562,v_
+mean=19.993,v_peak=22.32,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=330,n=2269,iq_mean=0.1819,iq_std=0.1026,id_mean=-0.0012,id_std=0.0858,ia=0.0373,ib=0.0532,ic=0.0594,v_
+mean=19.976,v_peak=23.02,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=345,n=2258,iq_mean=0.1801,iq_std=0.1064,id_mean=-0.0043,id_std=0.0884,ia=0.0419,ib=0.0515,ic=0.0570,v_
+mean=20.005,v_peak=22.44,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=360,n=2263,iq_mean=0.1863,iq_std=0.1043,id_mean=-0.0005,id_std=0.0895,ia=0.0369,ib=0.0499,ic=0.0559,v_
+mean=20.011,v_peak=22.90,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=375,n=2268,iq_mean=-0.1808,iq_std=0.1138,id_mean=0.0011,id_std=0.0876,ia=0.0375,ib=0.0457,ic=0.0605,v_
+mean=-19.477,v_peak=22.97,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=390,n=2271,iq_mean=-0.1873,iq_std=0.1063,id_mean=0.0011,id_std=0.0873,ia=0.0383,ib=0.0461,ic=0.0600,v_
+mean=-20.010,v_peak=22.37,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=405,n=2269,iq_mean=-0.1861,iq_std=0.1041,id_mean=0.0036,id_std=0.0901,ia=0.0385,ib=0.0447,ic=0.0581,v_
+mean=-19.993,v_peak=22.43,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=420,n=2262,iq_mean=-0.1882,iq_std=0.1029,id_mean=-0.0023,id_std=0.0853,ia=0.0419,ib=0.0421,ic=0.0622,v
+_mean=-20.008,v_peak=22.42,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=435,n=2262,iq_mean=-0.1838,iq_std=0.1031,id_mean=-0.0032,id_std=0.0877,ia=0.0470,ib=0.0503,ic=0.0715,v
+_mean=-20.005,v_peak=22.98,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=450,n=2269,iq_mean=-0.1868,iq_std=0.1042,id_mean=-0.0001,id_std=0.0897,ia=0.0444,ib=0.0479,ic=0.0641,v
+_mean=-20.001,v_peak=22.47,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=465,n=2264,iq_mean=-0.1830,iq_std=0.1020,id_mean=-0.0003,id_std=0.0901,ia=0.0406,ib=0.0429,ic=0.0665,v
+_mean=-19.987,v_peak=22.97,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=480,n=2273,iq_mean=-0.1876,iq_std=0.1023,id_mean=0.0002,id_std=0.0900,ia=0.0387,ib=0.0465,ic=0.0620,v_
+mean=-20.002,v_peak=22.43,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=495,n=2262,iq_mean=0.1781,iq_std=0.1116,id_mean=0.0003,id_std=0.0887,ia=0.0379,ib=0.0540,ic=0.0590,v_m
+ean=19.484,v_peak=22.44,ipk3=0.59,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=510,n=2272,iq_mean=0.1823,iq_std=0.1065,id_mean=0.0021,id_std=0.0869,ia=0.0350,ib=0.0474,ic=0.0566,v_m
+ean=19.979,v_peak=22.47,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=525,n=2265,iq_mean=0.1834,iq_std=0.1056,id_mean=-0.0014,id_std=0.0874,ia=0.0409,ib=0.0559,ic=0.0579,v_
+mean=20.030,v_peak=22.96,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=540,n=2264,iq_mean=0.1849,iq_std=0.1060,id_mean=-0.0004,id_std=0.0883,ia=0.0331,ib=0.0514,ic=0.0600,v_
+mean=20.027,v_peak=22.43,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=555,n=2267,iq_mean=0.1821,iq_std=0.1055,id_mean=-0.0006,id_std=0.0885,ia=0.0422,ib=0.0540,ic=0.0614,v_
+mean=19.999,v_peak=22.32,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=570,n=2261,iq_mean=0.1800,iq_std=0.1023,id_mean=-0.0028,id_std=0.0894,ia=0.0343,ib=0.0543,ic=0.0586,v_
+mean=20.011,v_peak=22.40,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=585,n=2266,iq_mean=0.1815,iq_std=0.1062,id_mean=-0.0007,id_std=0.0871,ia=0.0391,ib=0.0516,ic=0.0598,v_
+mean=20.008,v_peak=22.43,ipk3=0.50,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=600,n=2258,iq_mean=0.1847,iq_std=0.1073,id_mean=-0.0018,id_std=0.0875,ia=0.0391,ib=0.0562,ic=0.0598,v_
+mean=20.008,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=615,n=2269,iq_mean=-0.1811,iq_std=0.1116,id_mean=0.0008,id_std=0.0899,ia=0.0417,ib=0.0458,ic=0.0652,v_
+mean=-19.496,v_peak=22.42,ipk3=0.56,vbus=22.085,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=630,n=2225,iq_mean=-0.1857,iq_std=0.1033,id_mean=-0.0017,id_std=0.0849,ia=0.0495,ib=0.0521,ic=0.0661,v
+_mean=-19.999,v_peak=22.97,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=645,n=2262,iq_mean=-0.1890,iq_std=0.1050,id_mean=-0.0007,id_std=0.0877,ia=0.0458,ib=0.0450,ic=0.0614,v
+_mean=-20.019,v_peak=22.34,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=660,n=2258,iq_mean=-0.1873,iq_std=0.1042,id_mean=0.0005,id_std=0.0914,ia=0.0365,ib=0.0392,ic=0.0543,v_
+mean=-19.995,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=675,n=2275,iq_mean=-0.1856,iq_std=0.1047,id_mean=-0.0010,id_std=0.0870,ia=0.0384,ib=0.0444,ic=0.0630,v
+_mean=-19.986,v_peak=22.43,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=690,n=2260,iq_mean=-0.1851,iq_std=0.1047,id_mean=-0.0023,id_std=0.0911,ia=0.0427,ib=0.0448,ic=0.0591,v
+_mean=-20.001,v_peak=22.46,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=705,n=2275,iq_mean=-0.1857,iq_std=0.1045,id_mean=-0.0010,id_std=0.0884,ia=0.0390,ib=0.0421,ic=0.0571,v
+_mean=-20.004,v_peak=22.96,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=720,n=2274,iq_mean=-0.1865,iq_std=0.1054,id_mean=-0.0014,id_std=0.0891,ia=0.0458,ib=0.0473,ic=0.0649,v
+_mean=-20.011,v_peak=22.43,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=735,n=2276,iq_mean=0.1830,iq_std=0.1103,id_mean=-0.0005,id_std=0.0877,ia=0.0420,ib=0.0522,ic=0.0587,v_
+mean=19.487,v_peak=22.32,ipk3=0.68,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=750,n=2266,iq_mean=0.1788,iq_std=0.1043,id_mean=-0.0010,id_std=0.0871,ia=0.0325,ib=0.0428,ic=0.0584,v_
+mean=20.004,v_peak=22.43,ipk3=0.50,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=765,n=2256,iq_mean=0.1823,iq_std=0.1034,id_mean=0.0019,id_std=0.0872,ia=0.0373,ib=0.0528,ic=0.0594,v_m
+ean=20.013,v_peak=22.31,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=780,n=2262,iq_mean=0.1818,iq_std=0.1033,id_mean=-0.0013,id_std=0.0868,ia=0.0424,ib=0.0533,ic=0.0618,v_
+mean=20.002,v_peak=22.38,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=795,n=2268,iq_mean=0.1825,iq_std=0.1052,id_mean=-0.0015,id_std=0.0884,ia=0.0371,ib=0.0525,ic=0.0625,v_
+mean=20.014,v_peak=22.44,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=810,n=2271,iq_mean=0.1827,iq_std=0.1054,id_mean=0.0027,id_std=0.0891,ia=0.0395,ib=0.0506,ic=0.0619,v_m
+ean=20.013,v_peak=22.41,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=825,n=2272,iq_mean=0.1811,iq_std=0.1058,id_mean=-0.0000,id_std=0.0858,ia=0.0440,ib=0.0490,ic=0.0613,v_
+mean=20.000,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=840,n=2257,iq_mean=0.1804,iq_std=0.1035,id_mean=-0.0008,id_std=0.0863,ia=0.0403,ib=0.0520,ic=0.0583,v_
+mean=19.996,v_peak=22.43,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=855,n=2273,iq_mean=-0.1804,iq_std=0.1112,id_mean=-0.0014,id_std=0.0882,ia=0.0436,ib=0.0445,ic=0.0676,v
+_mean=-19.470,v_peak=22.96,ipk3=0.59,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=870,n=2256,iq_mean=-0.1873,iq_std=0.1043,id_mean=0.0002,id_std=0.0895,ia=0.0441,ib=0.0421,ic=0.0608,v_
+mean=-19.997,v_peak=22.39,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=885,n=2261,iq_mean=-0.1887,iq_std=0.1032,id_mean=0.0012,id_std=0.0879,ia=0.0457,ib=0.0472,ic=0.0698,v_
+mean=-20.004,v_peak=22.35,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=900,n=2272,iq_mean=-0.1865,iq_std=0.1024,id_mean=-0.0006,id_std=0.0883,ia=0.0525,ib=0.0492,ic=0.0674,v
+_mean=-20.005,v_peak=22.42,ipk3=0.56,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=915,n=2262,iq_mean=-0.1875,iq_std=0.1048,id_mean=-0.0011,id_std=0.0895,ia=0.0467,ib=0.0458,ic=0.0677,v
+_mean=-20.004,v_peak=23.02,ipk3=0.53,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=930,n=2269,iq_mean=-0.1844,iq_std=0.1003,id_mean=0.0003,id_std=0.0864,ia=0.0433,ib=0.0435,ic=0.0599,v_
+mean=-20.010,v_peak=22.94,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=945,n=2267,iq_mean=-0.1823,iq_std=0.1054,id_mean=0.0002,id_std=0.0884,ia=0.0459,ib=0.0466,ic=0.0577,v_
+mean=-20.012,v_peak=22.32,ipk3=0.53,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=960,n=2259,iq_mean=-0.1851,iq_std=0.1025,id_mean=-0.0014,id_std=0.0890,ia=0.0411,ib=0.0454,ic=0.0631,v
+_mean=-19.988,v_peak=22.42,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=975,n=2288,iq_mean=0.1801,iq_std=0.1113,id_mean=-0.0014,id_std=0.0860,ia=0.0386,ib=0.0539,ic=0.0579,v_
+mean=19.494,v_peak=22.94,ipk3=0.62,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=991,n=2275,iq_mean=0.1830,iq_std=0.1063,id_mean=0.0003,id_std=0.0894,ia=0.0417,ib=0.0544,ic=0.0654,v_m
+ean=19.983,v_peak=22.32,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1006,n=2256,iq_mean=0.1819,iq_std=0.1043,id_mean=0.0003,id_std=0.0882,ia=0.0398,ib=0.0551,ic=0.0635,v_
+mean=20.027,v_peak=22.32,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1021,n=2262,iq_mean=0.1828,iq_std=0.1044,id_mean=-0.0026,id_std=0.0887,ia=0.0435,ib=0.0526,ic=0.0623,v
+_mean=20.002,v_peak=22.42,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1036,n=2268,iq_mean=0.1841,iq_std=0.1045,id_mean=-0.0029,id_std=0.0872,ia=0.0376,ib=0.0563,ic=0.0598,v
+_mean=20.014,v_peak=22.32,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1051,n=2270,iq_mean=0.1847,iq_std=0.1018,id_mean=-0.0004,id_std=0.0885,ia=0.0339,ib=0.0500,ic=0.0622,v
+_mean=20.006,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1066,n=2257,iq_mean=0.1825,iq_std=0.1036,id_mean=0.0012,id_std=0.0874,ia=0.0325,ib=0.0493,ic=0.0556,v_
+mean=20.015,v_peak=22.43,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1081,n=2272,iq_mean=0.1826,iq_std=0.1038,id_mean=-0.0001,id_std=0.0878,ia=0.0378,ib=0.0554,ic=0.0584,v
+_mean=20.003,v_peak=22.38,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1096,n=2261,iq_mean=-0.1803,iq_std=0.1104,id_mean=-0.0021,id_std=0.0893,ia=0.0403,ib=0.0379,ic=0.0620,
+v_mean=-19.530,v_peak=22.96,ipk3=0.59,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1111,n=2281,iq_mean=-0.1829,iq_std=0.1054,id_mean=0.0010,id_std=0.0866,ia=0.0388,ib=0.0357,ic=0.0570,v
+_mean=-19.998,v_peak=23.01,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1126,n=2261,iq_mean=-0.1852,iq_std=0.1037,id_mean=0.0008,id_std=0.0896,ia=0.0351,ib=0.0417,ic=0.0597,v
+_mean=-19.980,v_peak=22.43,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1141,n=2270,iq_mean=-0.1879,iq_std=0.1062,id_mean=0.0000,id_std=0.0910,ia=0.0394,ib=0.0392,ic=0.0624,v
+_mean=-19.988,v_peak=22.42,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1156,n=2264,iq_mean=-0.1884,iq_std=0.1027,id_mean=-0.0019,id_std=0.0893,ia=0.0394,ib=0.0407,ic=0.0569,
+v_mean=-20.024,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1171,n=2266,iq_mean=-0.1845,iq_std=0.1056,id_mean=-0.0024,id_std=0.0907,ia=0.0406,ib=0.0382,ic=0.0570,
+v_mean=-20.000,v_peak=22.41,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1186,n=2261,iq_mean=-0.1864,iq_std=0.1052,id_mean=-0.0021,id_std=0.0887,ia=0.0371,ib=0.0381,ic=0.0534,
+v_mean=-19.994,v_peak=22.96,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1201,n=2267,iq_mean=-0.1857,iq_std=0.1039,id_mean=0.0013,id_std=0.0886,ia=0.0457,ib=0.0372,ic=0.0584,v
+_mean=-19.995,v_peak=23.01,ipk3=0.56,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1216,n=2264,iq_mean=0.1820,iq_std=0.1119,id_mean=0.0021,id_std=0.0886,ia=0.0365,ib=0.0458,ic=0.0527,v_
+mean=19.480,v_peak=22.95,ipk3=0.62,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1231,n=2270,iq_mean=0.1833,iq_std=0.1066,id_mean=-0.0018,id_std=0.0870,ia=0.0382,ib=0.0437,ic=0.0513,v
+_mean=20.011,v_peak=22.33,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1246,n=2262,iq_mean=0.1830,iq_std=0.1044,id_mean=-0.0015,id_std=0.0877,ia=0.0314,ib=0.0425,ic=0.0545,v
+_mean=19.993,v_peak=22.96,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1261,n=2276,iq_mean=0.1843,iq_std=0.1029,id_mean=0.0014,id_std=0.0869,ia=0.0274,ib=0.0532,ic=0.0594,v_
+mean=19.994,v_peak=22.32,ipk3=0.53,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1276,n=2269,iq_mean=0.1803,iq_std=0.1040,id_mean=-0.0004,id_std=0.0866,ia=0.0407,ib=0.0561,ic=0.0624,v
+_mean=19.993,v_peak=22.36,ipk3=0.50,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1291,n=2265,iq_mean=0.1842,iq_std=0.1032,id_mean=-0.0009,id_std=0.0868,ia=0.0320,ib=0.0550,ic=0.0603,v
+_mean=20.002,v_peak=22.42,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1306,n=2262,iq_mean=0.1859,iq_std=0.1044,id_mean=0.0026,id_std=0.0850,ia=0.0372,ib=0.0550,ic=0.0620,v_
+mean=19.993,v_peak=22.38,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1321,n=2263,iq_mean=0.1865,iq_std=0.1018,id_mean=0.0013,id_std=0.0874,ia=0.0367,ib=0.0509,ic=0.0601,v_
+mean=20.037,v_peak=22.36,ipk3=0.56,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1336,n=2270,iq_mean=-0.1836,iq_std=0.1103,id_mean=-0.0029,id_std=0.0874,ia=0.0441,ib=0.0474,ic=0.0678,
+v_mean=-19.508,v_peak=22.96,ipk3=0.56,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1351,n=2271,iq_mean=-0.1876,iq_std=0.1019,id_mean=0.0036,id_std=0.0899,ia=0.0457,ib=0.0457,ic=0.0712,v
+_mean=-19.991,v_peak=23.01,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1366,n=2267,iq_mean=-0.1849,iq_std=0.1011,id_mean=-0.0003,id_std=0.0896,ia=0.0399,ib=0.0457,ic=0.0687,
+v_mean=-20.004,v_peak=22.43,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1381,n=2274,iq_mean=-0.1862,iq_std=0.1021,id_mean=-0.0009,id_std=0.0887,ia=0.0409,ib=0.0474,ic=0.0672,
+v_mean=-19.999,v_peak=22.94,ipk3=0.53,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1396,n=2269,iq_mean=-0.1842,iq_std=0.1028,id_mean=-0.0001,id_std=0.0894,ia=0.0495,ib=0.0471,ic=0.0723,
+v_mean=-19.991,v_peak=22.44,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1411,n=2274,iq_mean=-0.1884,iq_std=0.1036,id_mean=0.0012,id_std=0.0867,ia=0.0429,ib=0.0402,ic=0.0676,v
+_mean=-20.008,v_peak=22.96,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1426,n=2272,iq_mean=-0.1858,iq_std=0.1046,id_mean=-0.0030,id_std=0.0905,ia=0.0435,ib=0.0431,ic=0.0680,
+v_mean=-19.989,v_peak=22.44,ipk3=0.50,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1441,n=2284,iq_mean=-0.1856,iq_std=0.1036,id_mean=0.0009,id_std=0.0906,ia=0.0397,ib=0.0444,ic=0.0622,v
+_mean=-19.989,v_peak=22.97,ipk3=0.56,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1456,n=2281,iq_mean=0.1783,iq_std=0.1132,id_mean=0.0010,id_std=0.0887,ia=0.0331,ib=0.0472,ic=0.0558,v_
+mean=19.489,v_peak=22.94,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1471,n=2266,iq_mean=0.1800,iq_std=0.1042,id_mean=0.0009,id_std=0.0844,ia=0.0414,ib=0.0486,ic=0.0573,v_
+mean=19.985,v_peak=22.31,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1486,n=2268,iq_mean=0.1850,iq_std=0.1052,id_mean=0.0030,id_std=0.0880,ia=0.0345,ib=0.0521,ic=0.0582,v_
+mean=20.004,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1501,n=2268,iq_mean=0.1823,iq_std=0.1069,id_mean=-0.0011,id_std=0.0874,ia=0.0403,ib=0.0553,ic=0.0609,v
+_mean=20.002,v_peak=22.42,ipk3=0.56,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1516,n=2256,iq_mean=0.1832,iq_std=0.1063,id_mean=-0.0001,id_std=0.0849,ia=0.0370,ib=0.0511,ic=0.0561,v
+_mean=20.013,v_peak=22.38,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1531,n=2270,iq_mean=0.1813,iq_std=0.1067,id_mean=-0.0009,id_std=0.0881,ia=0.0350,ib=0.0551,ic=0.0599,v
+_mean=20.004,v_peak=22.44,ipk3=0.50,vbus=22.028,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1546,n=2262,iq_mean=0.1823,iq_std=0.1026,id_mean=0.0026,id_std=0.0871,ia=0.0374,ib=0.0560,ic=0.0654,v_
+mean=19.990,v_peak=22.94,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1561,n=2269,iq_mean=0.1837,iq_std=0.1028,id_mean=-0.0005,id_std=0.0896,ia=0.0418,ib=0.0557,ic=0.0624,v
+_mean=19.998,v_peak=22.36,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1576,n=2267,iq_mean=-0.1817,iq_std=0.1116,id_mean=-0.0016,id_std=0.0883,ia=0.0406,ib=0.0426,ic=0.0666,
+v_mean=-19.493,v_peak=23.02,ipk3=0.56,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1591,n=2270,iq_mean=-0.1891,iq_std=0.1066,id_mean=-0.0018,id_std=0.0886,ia=0.0378,ib=0.0463,ic=0.0658,
+v_mean=-20.003,v_peak=22.98,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1606,n=2259,iq_mean=-0.1907,iq_std=0.1040,id_mean=0.0004,id_std=0.0873,ia=0.0452,ib=0.0446,ic=0.0645,v
+_mean=-20.000,v_peak=22.42,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1621,n=2253,iq_mean=-0.1881,iq_std=0.1035,id_mean=0.0006,id_std=0.0884,ia=0.0424,ib=0.0445,ic=0.0605,v
+_mean=-19.993,v_peak=22.94,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1636,n=2275,iq_mean=-0.1890,iq_std=0.1041,id_mean=0.0009,id_std=0.0884,ia=0.0365,ib=0.0384,ic=0.0591,v
+_mean=-19.994,v_peak=22.96,ipk3=0.53,vbus=22.028,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1651,n=2256,iq_mean=-0.1903,iq_std=0.1035,id_mean=0.0034,id_std=0.0897,ia=0.0371,ib=0.0352,ic=0.0529,v
+_mean=-20.003,v_peak=22.33,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1666,n=2265,iq_mean=-0.1877,iq_std=0.1073,id_mean=0.0025,id_std=0.0894,ia=0.0393,ib=0.0399,ic=0.0578,v
+_mean=-19.990,v_peak=22.32,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1681,n=2263,iq_mean=-0.1903,iq_std=0.1033,id_mean=0.0016,id_std=0.0866,ia=0.0333,ib=0.0435,ic=0.0548,v
+_mean=-20.008,v_peak=22.96,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1696,n=2263,iq_mean=0.1804,iq_std=0.1143,id_mean=-0.0003,id_std=0.0894,ia=0.0339,ib=0.0531,ic=0.0561,v
+_mean=19.482,v_peak=22.48,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1711,n=2266,iq_mean=0.1837,iq_std=0.1041,id_mean=-0.0001,id_std=0.0877,ia=0.0408,ib=0.0552,ic=0.0593,v
+_mean=20.021,v_peak=22.43,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1726,n=2267,iq_mean=0.1836,iq_std=0.1054,id_mean=-0.0003,id_std=0.0858,ia=0.0271,ib=0.0498,ic=0.0529,v
+_mean=19.995,v_peak=22.39,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1741,n=2254,iq_mean=0.1826,iq_std=0.1037,id_mean=-0.0004,id_std=0.0857,ia=0.0308,ib=0.0508,ic=0.0504,v
+_mean=20.010,v_peak=22.40,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1756,n=2270,iq_mean=0.1839,iq_std=0.1052,id_mean=0.0021,id_std=0.0856,ia=0.0292,ib=0.0522,ic=0.0545,v_
+mean=19.986,v_peak=22.42,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1771,n=2260,iq_mean=0.1846,iq_std=0.1052,id_mean=0.0010,id_std=0.0872,ia=0.0290,ib=0.0490,ic=0.0588,v_
+mean=20.000,v_peak=22.31,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1786,n=2272,iq_mean=0.1852,iq_std=0.1021,id_mean=0.0015,id_std=0.0872,ia=0.0359,ib=0.0534,ic=0.0599,v_
+mean=19.987,v_peak=22.32,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1801,n=2262,iq_mean=0.1841,iq_std=0.1067,id_mean=-0.0008,id_std=0.0873,ia=0.0289,ib=0.0457,ic=0.0541,v
+_mean=20.024,v_peak=22.31,ipk3=0.50,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1816,n=2271,iq_mean=-0.1835,iq_std=0.1110,id_mean=-0.0006,id_std=0.0927,ia=0.0303,ib=0.0380,ic=0.0532,
+v_mean=-19.518,v_peak=22.99,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1831,n=2267,iq_mean=-0.1856,iq_std=0.1052,id_mean=0.0003,id_std=0.0879,ia=0.0339,ib=0.0346,ic=0.0501,v
+_mean=-20.001,v_peak=22.43,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1846,n=2261,iq_mean=-0.1864,iq_std=0.1051,id_mean=0.0017,id_std=0.0879,ia=0.0337,ib=0.0365,ic=0.0569,v
+_mean=-19.984,v_peak=22.93,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1861,n=2253,iq_mean=-0.1881,iq_std=0.1051,id_mean=-0.0020,id_std=0.0887,ia=0.0285,ib=0.0372,ic=0.0537,
+v_mean=-19.989,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1876,n=2271,iq_mean=-0.1864,iq_std=0.1036,id_mean=-0.0013,id_std=0.0875,ia=0.0381,ib=0.0428,ic=0.0622,
+v_mean=-20.008,v_peak=23.00,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1891,n=2268,iq_mean=-0.1881,iq_std=0.1071,id_mean=-0.0001,id_std=0.0908,ia=0.0394,ib=0.0401,ic=0.0575,
+v_mean=-20.013,v_peak=22.96,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1906,n=2270,iq_mean=-0.1871,iq_std=0.1055,id_mean=0.0016,id_std=0.0913,ia=0.0355,ib=0.0448,ic=0.0629,v
+_mean=-20.000,v_peak=22.44,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1921,n=2270,iq_mean=-0.1877,iq_std=0.1030,id_mean=-0.0008,id_std=0.0886,ia=0.0316,ib=0.0403,ic=0.0572,
+v_mean=-20.014,v_peak=22.43,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1936,n=2272,iq_mean=0.1816,iq_std=0.1138,id_mean=-0.0011,id_std=0.0883,ia=0.0296,ib=0.0470,ic=0.0469,v
+_mean=19.511,v_peak=22.96,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1951,n=2264,iq_mean=0.1845,iq_std=0.1041,id_mean=0.0024,id_std=0.0864,ia=0.0336,ib=0.0531,ic=0.0576,v_
+mean=19.996,v_peak=22.32,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1966,n=2256,iq_mean=0.1854,iq_std=0.1027,id_mean=0.0010,id_std=0.0871,ia=0.0329,ib=0.0494,ic=0.0528,v_
+mean=20.007,v_peak=22.42,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1981,n=2276,iq_mean=0.1849,iq_std=0.1041,id_mean=-0.0042,id_std=0.0894,ia=0.0361,ib=0.0486,ic=0.0573,v
+_mean=20.010,v_peak=22.31,ipk3=0.50,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=1996,n=2265,iq_mean=0.1817,iq_std=0.1038,id_mean=-0.0034,id_std=0.0886,ia=0.0393,ib=0.0535,ic=0.0561,v
+_mean=19.999,v_peak=22.28,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2011,n=2266,iq_mean=0.1835,iq_std=0.1010,id_mean=-0.0005,id_std=0.0873,ia=0.0280,ib=0.0516,ic=0.0565,v
+_mean=19.991,v_peak=22.94,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2026,n=2266,iq_mean=0.1840,iq_std=0.1033,id_mean=0.0008,id_std=0.0878,ia=0.0302,ib=0.0500,ic=0.0553,v_
+mean=19.992,v_peak=22.40,ipk3=0.56,vbus=22.085,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2041,n=2273,iq_mean=0.1802,iq_std=0.1036,id_mean=-0.0007,id_std=0.0883,ia=0.0288,ib=0.0484,ic=0.0492,v
+_mean=19.998,v_peak=22.43,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2056,n=2266,iq_mean=-0.1799,iq_std=0.1109,id_mean=-0.0041,id_std=0.0887,ia=0.0390,ib=0.0371,ic=0.0565,
+v_mean=-19.457,v_peak=22.73,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2071,n=2278,iq_mean=-0.1866,iq_std=0.1033,id_mean=-0.0003,id_std=0.0916,ia=0.0378,ib=0.0436,ic=0.0595,
+v_mean=-19.988,v_peak=22.43,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2086,n=2266,iq_mean=-0.1855,iq_std=0.1016,id_mean=-0.0009,id_std=0.0859,ia=0.0386,ib=0.0429,ic=0.0603,
+v_mean=-19.990,v_peak=22.43,ipk3=0.53,vbus=22.085,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2101,n=2262,iq_mean=-0.1842,iq_std=0.1036,id_mean=0.0015,id_std=0.0919,ia=0.0382,ib=0.0406,ic=0.0583,v
+_mean=-19.992,v_peak=22.46,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2116,n=2259,iq_mean=-0.1860,iq_std=0.1035,id_mean=-0.0003,id_std=0.0900,ia=0.0367,ib=0.0421,ic=0.0602,
+v_mean=-20.018,v_peak=22.80,ipk3=0.56,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2131,n=2270,iq_mean=-0.1869,iq_std=0.1026,id_mean=0.0003,id_std=0.0888,ia=0.0367,ib=0.0412,ic=0.0650,v
+_mean=-19.999,v_peak=22.43,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2146,n=2267,iq_mean=-0.1870,iq_std=0.1046,id_mean=-0.0015,id_std=0.0894,ia=0.0384,ib=0.0435,ic=0.0611,
+v_mean=-20.007,v_peak=22.82,ipk3=0.59,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2161,n=2265,iq_mean=-0.1852,iq_std=0.1033,id_mean=-0.0003,id_std=0.0880,ia=0.0437,ib=0.0447,ic=0.0599,
+v_mean=-20.007,v_peak=22.47,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2176,n=2266,iq_mean=0.1794,iq_std=0.1161,id_mean=-0.0001,id_std=0.0865,ia=0.0389,ib=0.0515,ic=0.0595,v
+_mean=19.487,v_peak=22.44,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2191,n=2275,iq_mean=0.1811,iq_std=0.1031,id_mean=-0.0010,id_std=0.0873,ia=0.0390,ib=0.0492,ic=0.0570,v
+_mean=19.990,v_peak=22.32,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2206,n=2256,iq_mean=0.1845,iq_std=0.1063,id_mean=0.0018,id_std=0.0876,ia=0.0298,ib=0.0503,ic=0.0527,v_
+mean=20.015,v_peak=22.43,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2221,n=2264,iq_mean=0.1807,iq_std=0.1062,id_mean=-0.0018,id_std=0.0865,ia=0.0365,ib=0.0544,ic=0.0580,v
+_mean=20.002,v_peak=22.42,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2236,n=2275,iq_mean=0.1817,iq_std=0.1051,id_mean=0.0013,id_std=0.0855,ia=0.0350,ib=0.0526,ic=0.0548,v_
+mean=20.015,v_peak=22.43,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2251,n=2273,iq_mean=0.1835,iq_std=0.1049,id_mean=-0.0003,id_std=0.0887,ia=0.0332,ib=0.0527,ic=0.0565,v
+_mean=20.006,v_peak=22.39,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2266,n=2262,iq_mean=0.1845,iq_std=0.1037,id_mean=-0.0007,id_std=0.0862,ia=0.0366,ib=0.0462,ic=0.0560,v
+_mean=20.014,v_peak=22.28,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2281,n=2271,iq_mean=0.1796,iq_std=0.1037,id_mean=0.0047,id_std=0.0878,ia=0.0353,ib=0.0549,ic=0.0625,v_
+mean=20.022,v_peak=22.32,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2296,n=2264,iq_mean=-0.1832,iq_std=0.1102,id_mean=0.0019,id_std=0.0887,ia=0.0426,ib=0.0459,ic=0.0669,v
+_mean=-19.467,v_peak=22.95,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2311,n=2275,iq_mean=-0.1878,iq_std=0.1029,id_mean=-0.0005,id_std=0.0867,ia=0.0391,ib=0.0461,ic=0.0670,
+v_mean=-19.994,v_peak=22.95,ipk3=0.50,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2326,n=2272,iq_mean=-0.1832,iq_std=0.1037,id_mean=-0.0002,id_std=0.0897,ia=0.0476,ib=0.0526,ic=0.0668,
+v_mean=-19.989,v_peak=22.96,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2341,n=2268,iq_mean=-0.1853,iq_std=0.1025,id_mean=-0.0026,id_std=0.0882,ia=0.0445,ib=0.0489,ic=0.0708,
+v_mean=-20.007,v_peak=22.43,ipk3=0.56,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2356,n=2264,iq_mean=-0.1822,iq_std=0.1047,id_mean=-0.0025,id_std=0.0889,ia=0.0320,ib=0.0404,ic=0.0609,
+v_mean=-20.018,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2371,n=2272,iq_mean=-0.1841,iq_std=0.1050,id_mean=-0.0015,id_std=0.0892,ia=0.0372,ib=0.0400,ic=0.0588,
+v_mean=-20.011,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2386,n=2268,iq_mean=-0.1863,iq_std=0.1039,id_mean=0.0021,id_std=0.0898,ia=0.0386,ib=0.0443,ic=0.0636,v
+_mean=-20.007,v_peak=22.97,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2401,n=2250,iq_mean=-0.1834,iq_std=0.1024,id_mean=-0.0005,id_std=0.0897,ia=0.0398,ib=0.0388,ic=0.0605,
+v_mean=-20.003,v_peak=22.96,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2416,n=2265,iq_mean=0.1773,iq_std=0.1130,id_mean=0.0003,id_std=0.0868,ia=0.0356,ib=0.0489,ic=0.0573,v_
+mean=19.457,v_peak=23.01,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2431,n=2266,iq_mean=0.1790,iq_std=0.1042,id_mean=0.0027,id_std=0.0878,ia=0.0331,ib=0.0504,ic=0.0553,v_
+mean=20.005,v_peak=22.32,ipk3=0.59,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2446,n=2265,iq_mean=0.1839,iq_std=0.1012,id_mean=-0.0024,id_std=0.0867,ia=0.0303,ib=0.0466,ic=0.0536,v
+_mean=20.012,v_peak=22.33,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2461,n=2251,iq_mean=0.1822,iq_std=0.1058,id_mean=0.0017,id_std=0.0885,ia=0.0319,ib=0.0456,ic=0.0561,v_
+mean=19.983,v_peak=22.39,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2476,n=2269,iq_mean=0.1820,iq_std=0.1046,id_mean=-0.0014,id_std=0.0859,ia=0.0308,ib=0.0464,ic=0.0554,v
+_mean=20.003,v_peak=22.43,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2491,n=2257,iq_mean=0.1799,iq_std=0.1028,id_mean=-0.0002,id_std=0.0865,ia=0.0396,ib=0.0483,ic=0.0600,v
+_mean=19.976,v_peak=22.46,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2506,n=2265,iq_mean=0.1800,iq_std=0.1038,id_mean=-0.0022,id_std=0.0887,ia=0.0416,ib=0.0468,ic=0.0555,v
+_mean=19.990,v_peak=22.32,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2521,n=2252,iq_mean=0.1829,iq_std=0.1073,id_mean=0.0006,id_std=0.0874,ia=0.0379,ib=0.0463,ic=0.0562,v_
+mean=19.992,v_peak=22.43,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2536,n=2275,iq_mean=-0.1805,iq_std=0.1135,id_mean=-0.0005,id_std=0.0868,ia=0.0352,ib=0.0390,ic=0.0573,
+v_mean=-19.485,v_peak=22.42,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2551,n=2261,iq_mean=-0.1874,iq_std=0.1054,id_mean=-0.0001,id_std=0.0873,ia=0.0383,ib=0.0422,ic=0.0574,
+v_mean=-19.997,v_peak=22.42,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2566,n=2264,iq_mean=-0.1826,iq_std=0.1031,id_mean=0.0004,id_std=0.0899,ia=0.0427,ib=0.0423,ic=0.0582,v
+_mean=-19.994,v_peak=22.43,ipk3=0.56,vbus=22.085,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2581,n=2269,iq_mean=-0.1871,iq_std=0.1042,id_mean=0.0015,id_std=0.0901,ia=0.0343,ib=0.0427,ic=0.0576,v
+_mean=-19.989,v_peak=22.42,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2596,n=2277,iq_mean=-0.1901,iq_std=0.1041,id_mean=0.0017,id_std=0.0895,ia=0.0413,ib=0.0460,ic=0.0599,v
+_mean=-19.993,v_peak=22.34,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2611,n=2275,iq_mean=-0.1859,iq_std=0.1022,id_mean=0.0022,id_std=0.0872,ia=0.0433,ib=0.0488,ic=0.0643,v
+_mean=-19.999,v_peak=22.96,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2626,n=2284,iq_mean=-0.1883,iq_std=0.1058,id_mean=0.0020,id_std=0.0885,ia=0.0370,ib=0.0449,ic=0.0609,v
+_mean=-19.992,v_peak=23.03,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2641,n=2265,iq_mean=-0.1875,iq_std=0.1024,id_mean=-0.0028,id_std=0.0911,ia=0.0377,ib=0.0461,ic=0.0628,
+v_mean=-19.992,v_peak=22.96,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2656,n=2274,iq_mean=0.1763,iq_std=0.1097,id_mean=-0.0006,id_std=0.0871,ia=0.0275,ib=0.0530,ic=0.0554,v
+_mean=19.465,v_peak=22.95,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2671,n=2269,iq_mean=0.1817,iq_std=0.1044,id_mean=0.0011,id_std=0.0888,ia=0.0303,ib=0.0525,ic=0.0516,v_
+mean=20.008,v_peak=22.40,ipk3=0.50,vbus=22.085,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2686,n=2272,iq_mean=0.1836,iq_std=0.1030,id_mean=0.0014,id_std=0.0870,ia=0.0343,ib=0.0519,ic=0.0535,v_
+mean=20.013,v_peak=22.32,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2701,n=2262,iq_mean=0.1814,iq_std=0.1054,id_mean=0.0020,id_std=0.0897,ia=0.0374,ib=0.0533,ic=0.0548,v_
+mean=20.002,v_peak=22.41,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2716,n=2257,iq_mean=0.1812,iq_std=0.1048,id_mean=-0.0021,id_std=0.0900,ia=0.0420,ib=0.0533,ic=0.0560,v
+_mean=20.002,v_peak=22.32,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2731,n=2267,iq_mean=0.1828,iq_std=0.1021,id_mean=-0.0022,id_std=0.0878,ia=0.0313,ib=0.0543,ic=0.0597,v
+_mean=20.000,v_peak=22.96,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2746,n=2271,iq_mean=0.1818,iq_std=0.1033,id_mean=-0.0021,id_std=0.0859,ia=0.0410,ib=0.0546,ic=0.0609,v
+_mean=20.009,v_peak=22.38,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2761,n=2267,iq_mean=0.1795,iq_std=0.1028,id_mean=-0.0039,id_std=0.0898,ia=0.0429,ib=0.0608,ic=0.0672,v
+_mean=19.998,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2776,n=2278,iq_mean=-0.1793,iq_std=0.1100,id_mean=-0.0016,id_std=0.0881,ia=0.0423,ib=0.0485,ic=0.0658,
+v_mean=-19.421,v_peak=22.44,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2791,n=2255,iq_mean=-0.1860,iq_std=0.1034,id_mean=0.0012,id_std=0.0869,ia=0.0413,ib=0.0522,ic=0.0665,v
+_mean=-20.000,v_peak=22.95,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2806,n=2285,iq_mean=-0.1860,iq_std=0.1047,id_mean=-0.0004,id_std=0.0888,ia=0.0515,ib=0.0540,ic=0.0700,
+v_mean=-20.007,v_peak=22.38,ipk3=0.59,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2821,n=2275,iq_mean=-0.1837,iq_std=0.1029,id_mean=0.0029,id_std=0.0899,ia=0.0473,ib=0.0511,ic=0.0678,v
+_mean=-20.000,v_peak=22.96,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2836,n=2264,iq_mean=-0.1843,iq_std=0.1070,id_mean=-0.0007,id_std=0.0913,ia=0.0432,ib=0.0519,ic=0.0675,
+v_mean=-20.002,v_peak=22.43,ipk3=0.56,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2851,n=2276,iq_mean=-0.1845,iq_std=0.1047,id_mean=-0.0024,id_std=0.0896,ia=0.0358,ib=0.0414,ic=0.0604,
+v_mean=-19.996,v_peak=22.81,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2866,n=2269,iq_mean=-0.1895,iq_std=0.1048,id_mean=-0.0008,id_std=0.0878,ia=0.0338,ib=0.0419,ic=0.0569,
+v_mean=-19.995,v_peak=22.81,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2881,n=2279,iq_mean=-0.1851,iq_std=0.1030,id_mean=-0.0007,id_std=0.0900,ia=0.0371,ib=0.0394,ic=0.0589,
+v_mean=-20.005,v_peak=22.42,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2896,n=2269,iq_mean=0.1798,iq_std=0.1117,id_mean=0.0005,id_std=0.0875,ia=0.0313,ib=0.0485,ic=0.0538,v_
+mean=19.430,v_peak=22.41,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2911,n=2271,iq_mean=0.1840,iq_std=0.1038,id_mean=0.0032,id_std=0.0880,ia=0.0374,ib=0.0577,ic=0.0608,v_
+mean=19.986,v_peak=22.96,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2926,n=2268,iq_mean=0.1781,iq_std=0.1041,id_mean=-0.0007,id_std=0.0875,ia=0.0276,ib=0.0517,ic=0.0550,v
+_mean=19.998,v_peak=22.97,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2941,n=2270,iq_mean=0.1810,iq_std=0.1050,id_mean=-0.0030,id_std=0.0866,ia=0.0337,ib=0.0518,ic=0.0577,v
+_mean=19.988,v_peak=22.31,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2956,n=2271,iq_mean=0.1850,iq_std=0.1046,id_mean=0.0038,id_std=0.0875,ia=0.0296,ib=0.0492,ic=0.0517,v_
+mean=20.009,v_peak=22.42,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2971,n=2267,iq_mean=0.1805,iq_std=0.1048,id_mean=-0.0007,id_std=0.0884,ia=0.0328,ib=0.0476,ic=0.0526,v
+_mean=19.986,v_peak=22.44,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=2986,n=2271,iq_mean=0.1811,iq_std=0.1030,id_mean=0.0020,id_std=0.0885,ia=0.0329,ib=0.0494,ic=0.0535,v_
+mean=20.000,v_peak=22.32,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3001,n=2269,iq_mean=0.1796,iq_std=0.1039,id_mean=0.0003,id_std=0.0873,ia=0.0308,ib=0.0471,ic=0.0506,v_
+mean=20.002,v_peak=22.48,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3016,n=2278,iq_mean=-0.1798,iq_std=0.1111,id_mean=-0.0014,id_std=0.0887,ia=0.0333,ib=0.0421,ic=0.0525,
+v_mean=-19.418,v_peak=22.42,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3031,n=2268,iq_mean=-0.1876,iq_std=0.1046,id_mean=-0.0017,id_std=0.0890,ia=0.0279,ib=0.0426,ic=0.0559,
+v_mean=-20.002,v_peak=22.41,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3046,n=2276,iq_mean=-0.1870,iq_std=0.1082,id_mean=-0.0037,id_std=0.0878,ia=0.0352,ib=0.0400,ic=0.0539,
+v_mean=-19.993,v_peak=22.32,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3061,n=2266,iq_mean=-0.1838,iq_std=0.1059,id_mean=-0.0025,id_std=0.0877,ia=0.0374,ib=0.0421,ic=0.0590,
+v_mean=-19.998,v_peak=22.46,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3076,n=2270,iq_mean=-0.1846,iq_std=0.1036,id_mean=-0.0005,id_std=0.0896,ia=0.0343,ib=0.0473,ic=0.0586,
+v_mean=-20.019,v_peak=22.30,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3091,n=2275,iq_mean=-0.1878,iq_std=0.1039,id_mean=0.0006,id_std=0.0887,ia=0.0354,ib=0.0464,ic=0.0617,v
+_mean=-19.991,v_peak=22.96,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3106,n=2257,iq_mean=-0.1860,iq_std=0.1034,id_mean=0.0030,id_std=0.0898,ia=0.0363,ib=0.0468,ic=0.0632,v
+_mean=-19.984,v_peak=22.97,ipk3=0.53,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3121,n=2267,iq_mean=-0.1862,iq_std=0.1064,id_mean=-0.0027,id_std=0.0914,ia=0.0407,ib=0.0487,ic=0.0603,
+v_mean=-20.019,v_peak=22.32,ipk3=0.56,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3136,n=2276,iq_mean=0.1782,iq_std=0.1113,id_mean=0.0007,id_std=0.0877,ia=0.0330,ib=0.0514,ic=0.0591,v_
+mean=19.402,v_peak=22.43,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3151,n=2255,iq_mean=0.1854,iq_std=0.1043,id_mean=-0.0007,id_std=0.0868,ia=0.0352,ib=0.0563,ic=0.0568,v
+_mean=20.008,v_peak=22.95,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3166,n=2261,iq_mean=0.1807,iq_std=0.1050,id_mean=0.0005,id_std=0.0884,ia=0.0379,ib=0.0536,ic=0.0542,v_
+mean=19.998,v_peak=22.28,ipk3=0.56,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3181,n=2276,iq_mean=0.1854,iq_std=0.1038,id_mean=-0.0003,id_std=0.0873,ia=0.0426,ib=0.0557,ic=0.0586,v
+_mean=20.002,v_peak=22.41,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3196,n=2265,iq_mean=0.1818,iq_std=0.1055,id_mean=-0.0008,id_std=0.0898,ia=0.0386,ib=0.0510,ic=0.0530,v
+_mean=20.000,v_peak=22.42,ipk3=0.62,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3211,n=2271,iq_mean=0.1826,iq_std=0.1011,id_mean=0.0016,id_std=0.0842,ia=0.0375,ib=0.0550,ic=0.0585,v_
+mean=20.001,v_peak=22.32,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3226,n=2272,iq_mean=0.1856,iq_std=0.1032,id_mean=-0.0001,id_std=0.0862,ia=0.0350,ib=0.0448,ic=0.0525,v
+_mean=20.023,v_peak=22.39,ipk3=0.50,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3241,n=2270,iq_mean=0.1816,iq_std=0.1031,id_mean=-0.0013,id_std=0.0890,ia=0.0383,ib=0.0538,ic=0.0528,v
+_mean=20.009,v_peak=22.32,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3256,n=2266,iq_mean=-0.1823,iq_std=0.1117,id_mean=-0.0009,id_std=0.0906,ia=0.0356,ib=0.0460,ic=0.0626,
+v_mean=-19.391,v_peak=22.92,ipk3=0.73,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3271,n=2264,iq_mean=-0.1870,iq_std=0.1016,id_mean=-0.0017,id_std=0.0898,ia=0.0336,ib=0.0421,ic=0.0596,
+v_mean=-20.002,v_peak=22.34,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3286,n=1885,iq_mean=-0.1843,iq_std=0.1053,id_mean=0.0010,id_std=0.0903,ia=0.0375,ib=0.0448,ic=0.0532,v
+_mean=-20.018,v_peak=22.96,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3301,n=2169,iq_mean=-0.1816,iq_std=0.1061,id_mean=-0.0025,id_std=0.0883,ia=0.0293,ib=0.0399,ic=0.0541,
+v_mean=-20.000,v_peak=22.24,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3316,n=2022,iq_mean=-0.1858,iq_std=0.1027,id_mean=0.0007,id_std=0.0880,ia=0.0354,ib=0.0350,ic=0.0499,v
+_mean=-20.009,v_peak=22.73,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3331,n=2244,iq_mean=-0.1859,iq_std=0.1047,id_mean=0.0015,id_std=0.0884,ia=0.0345,ib=0.0392,ic=0.0548,v
+_mean=-19.985,v_peak=22.43,ipk3=0.59,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3346,n=1990,iq_mean=-0.1884,iq_std=0.1066,id_mean=0.0026,id_std=0.0867,ia=0.0294,ib=0.0457,ic=0.0592,v
+_mean=-19.991,v_peak=22.96,ipk3=0.53,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3361,n=2202,iq_mean=-0.1889,iq_std=0.1052,id_mean=0.0004,id_std=0.0878,ia=0.0395,ib=0.0400,ic=0.0551,v
+_mean=-20.016,v_peak=22.43,ipk3=0.53,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3376,n=2357,iq_mean=0.1800,iq_std=0.1115,id_mean=-0.0012,id_std=0.0857,ia=0.0289,ib=0.0486,ic=0.0498,v
+_mean=19.653,v_peak=22.32,ipk3=0.56,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3391,n=2428,iq_mean=0.1805,iq_std=0.1054,id_mean=-0.0006,id_std=0.0830,ia=0.0313,ib=0.0473,ic=0.0533,v
+_mean=19.997,v_peak=22.39,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3406,n=2449,iq_mean=0.1821,iq_std=0.1034,id_mean=0.0013,id_std=0.0884,ia=0.0345,ib=0.0518,ic=0.0528,v_
+mean=20.019,v_peak=22.33,ipk3=0.50,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3421,n=2408,iq_mean=0.1862,iq_std=0.1033,id_mean=0.0010,id_std=0.0861,ia=0.0219,ib=0.0489,ic=0.0540,v_
+mean=19.991,v_peak=22.40,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3436,n=2159,iq_mean=0.1839,iq_std=0.1044,id_mean=0.0004,id_std=0.0877,ia=0.0332,ib=0.0427,ic=0.0477,v_
+mean=20.014,v_peak=22.39,ipk3=0.50,vbus=22.044,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3451,n=2450,iq_mean=0.1831,iq_std=0.1054,id_mean=0.0020,id_std=0.0871,ia=0.0280,ib=0.0409,ic=0.0490,v_
+mean=20.018,v_peak=22.95,ipk3=0.50,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3466,n=2390,iq_mean=0.1820,iq_std=0.1065,id_mean=0.0010,id_std=0.0849,ia=0.0383,ib=0.0456,ic=0.0501,v_
+mean=20.016,v_peak=22.32,ipk3=0.53,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3481,n=2190,iq_mean=0.1805,iq_std=0.1035,id_mean=-0.0016,id_std=0.0870,ia=0.0314,ib=0.0508,ic=0.0564,v
+_mean=19.982,v_peak=22.41,ipk3=0.50,vbus=22.052,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3496,n=2416,iq_mean=-0.1777,iq_std=0.1121,id_mean=0.0001,id_std=0.0875,ia=0.0382,ib=0.0415,ic=0.0609,v
+_mean=-19.392,v_peak=22.97,ipk3=0.53,vbus=22.061,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3512,n=2455,iq_mean=-0.1884,iq_std=0.1014,id_mean=-0.0026,id_std=0.0903,ia=0.0396,ib=0.0406,ic=0.0597,
+v_mean=-20.008,v_peak=23.04,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3527,n=2746,iq_mean=-0.1843,iq_std=0.1027,id_mean=0.0013,id_std=0.0889,ia=0.0311,ib=0.0420,ic=0.0600,v
+_mean=-20.006,v_peak=23.02,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3542,n=2604,iq_mean=-0.1855,iq_std=0.1027,id_mean=-0.0002,id_std=0.0892,ia=0.0308,ib=0.0415,ic=0.0578,
+v_mean=-19.996,v_peak=22.94,ipk3=0.56,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3557,n=2707,iq_mean=-0.1846,iq_std=0.1038,id_mean=0.0012,id_std=0.0906,ia=0.0360,ib=0.0426,ic=0.0564,v
+_mean=-20.004,v_peak=22.96,ipk3=0.53,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3572,n=2738,iq_mean=-0.1840,iq_std=0.1021,id_mean=-0.0002,id_std=0.0905,ia=0.0291,ib=0.0402,ic=0.0585,
+v_mean=-19.990,v_peak=22.95,ipk3=0.50,vbus=22.036,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3587,n=2488,iq_mean=-0.1860,iq_std=0.1036,id_mean=0.0002,id_std=0.0878,ia=0.0349,ib=0.0425,ic=0.0598,v
+_mean=-20.001,v_peak=22.96,ipk3=0.50,vbus=22.077,mode=0x12,s_error=0x0
+SOAK HD,spin20,t=3602,n=2678,iq_mean=-0.1860,iq_std=0.1043,id_mean=-0.0014,id_std=0.0908,ia=0.0298,ib=0.0320,ic=0.0572,
+v_mean=-19.996,v_peak=22.96,ipk3=0.53,vbus=22.069,mode=0x12,s_error=0x0
+SOAK HDEND mode=0x00 err=0x0
+
+

@@ -1,0 +1,266 @@
+
+SOAK SK_START epoch=1793295625738 vbus=22.003 mode=0x00 err=0x0 ticks=36351 csr=0x0c000002
+SOAK SK_MIN 1 actions=52 trips=0 over3=0 resets=0 maxpk=2.03 minpk=2.03 isr_max_us=58.4 isr_n=978916 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 2 actions=104 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.61 isr_max_us=58.4 isr_n=1566443 vbus=21.97 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 3 actions=152 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.06 isr_max_us=58.9 isr_n=2166080 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 4 actions=199 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.29 isr_max_us=58.9 isr_n=2767072 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 5 actions=252 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.29 isr_max_us=58.9 isr_n=3370718 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 6 actions=305 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.03 isr_max_us=59.1 isr_n=3971269 vbus=21.98 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 7 actions=359 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.35 isr_max_us=59.1 isr_n=4574604 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 8 actions=412 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.38 isr_max_us=59.1 isr_n=5175506 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 9 actions=464 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.32 isr_max_us=59.1 isr_n=5774620 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 10 actions=519 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.06 isr_max_us=59.1 isr_n=6373393 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 11 actions=569 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.44 isr_max_us=59.1 isr_n=6980097 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 12 actions=620 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.56 isr_max_us=59.1 isr_n=7586873 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 13 actions=673 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.11 isr_max_us=59.1 isr_n=8177088 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 14 actions=729 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.53 isr_max_us=59.1 isr_n=8785857 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 15 actions=784 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.35 isr_max_us=59.1 isr_n=9383386 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 16 actions=840 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.38 isr_max_us=59.1 isr_n=9983341 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 17 actions=899 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.17 isr_max_us=59.1 isr_n=10585166 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 18 actions=951 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.29 isr_max_us=59.1 isr_n=11183344 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 19 actions=1002 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.26 isr_max_us=59.1 isr_n=11791369 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 20 actions=1051 trips=0 over3=0 resets=0 maxpk=2.61 minpk=1.76 isr_max_us=59.1 isr_n=12392552 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 21 actions=1103 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.44 isr_max_us=59.1 isr_n=12987569 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 22 actions=1154 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.38 isr_max_us=59.1 isr_n=13596608 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 23 actions=1205 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.06 isr_max_us=59.1 isr_n=14191588 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 24 actions=1260 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.35 isr_max_us=59.1 isr_n=14793436 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 25 actions=1313 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.26 isr_max_us=59.1 isr_n=15388914 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 26 actions=1367 trips=0 over3=0 resets=0 maxpk=2.61 minpk=2.41 isr_max_us=59.1 isr_n=15997344 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 27 actions=1419 trips=0 over3=0 resets=0 maxpk=2.70 minpk=2.70 isr_max_us=59.1 isr_n=16592548 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 28 actions=1472 trips=0 over3=0 resets=0 maxpk=2.70 minpk=2.44 isr_max_us=59.1 isr_n=17196864 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 29 actions=1523 trips=0 over3=0 resets=0 maxpk=2.70 minpk=1.53 isr_max_us=59.1 isr_n=17790712 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 30 actions=1584 trips=0 over3=0 resets=0 maxpk=2.70 minpk=2.56 isr_max_us=59.1 isr_n=18404390 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 31 actions=1639 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.88 isr_max_us=59.1 isr_n=18992275 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 32 actions=1693 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.11 isr_max_us=59.1 isr_n=19600940 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 33 actions=1745 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.11 isr_max_us=59.1 isr_n=20196881 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 34 actions=1796 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.00 isr_max_us=59.1 isr_n=20795831 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 35 actions=1850 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.11 isr_max_us=59.1 isr_n=21398160 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 36 actions=1901 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.56 isr_max_us=59.1 isr_n=22011181 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 37 actions=1954 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.29 isr_max_us=59.1 isr_n=22605054 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 38 actions=2008 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.50 isr_max_us=59.1 isr_n=23198487 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 39 actions=2064 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.41 isr_max_us=59.1 isr_n=23802709 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 40 actions=2120 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.26 isr_max_us=59.1 isr_n=24409068 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 41 actions=2174 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.26 isr_max_us=59.1 isr_n=25006734 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 42 actions=2227 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.38 isr_max_us=59.1 isr_n=25603683 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 43 actions=2278 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.23 isr_max_us=59.1 isr_n=26202647 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 44 actions=2331 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.67 isr_max_us=59.1 isr_n=26802042 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 45 actions=2384 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.29 isr_max_us=59.1 isr_n=27406804 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 46 actions=2434 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.35 isr_max_us=59.1 isr_n=28009797 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 47 actions=2485 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.29 isr_max_us=59.1 isr_n=28612716 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 48 actions=2545 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.29 isr_max_us=59.1 isr_n=29211430 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 49 actions=2597 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.47 isr_max_us=59.1 isr_n=29807324 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 50 actions=2648 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.44 isr_max_us=59.1 isr_n=30424592 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 51 actions=2699 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.64 isr_max_us=59.1 isr_n=31008354 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 52 actions=2755 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.11 isr_max_us=59.1 isr_n=31622178 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 53 actions=2808 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.50 isr_max_us=59.1 isr_n=32228969 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 54 actions=2862 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.38 isr_max_us=59.1 isr_n=32823804 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 55 actions=2907 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.29 isr_max_us=59.1 isr_n=33418229 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 56 actions=2965 trips=0 over3=0 resets=0 maxpk=2.88 minpk=2.64 isr_max_us=59.1 isr_n=34013193 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 57 actions=3014 trips=0 over3=0 resets=0 maxpk=3.00 minpk=3.00 isr_max_us=59.1 isr_n=34618394 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 58 actions=3064 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=35216493 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 59 actions=3121 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.47 isr_max_us=59.1 isr_n=35826109 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 60 actions=3168 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.14 isr_max_us=59.1 isr_n=36422099 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 61 actions=3216 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.32 isr_max_us=59.1 isr_n=37024452 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 62 actions=3263 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.47 isr_max_us=59.1 isr_n=37620053 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 63 actions=3314 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.76 isr_max_us=59.1 isr_n=38228711 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 64 actions=3366 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.29 isr_max_us=59.1 isr_n=38827922 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 65 actions=3417 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.91 isr_max_us=59.1 isr_n=39430432 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 66 actions=3477 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.41 isr_max_us=59.1 isr_n=40026336 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 67 actions=3528 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.09 isr_max_us=59.1 isr_n=40633714 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 68 actions=3577 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.73 isr_max_us=59.1 isr_n=41224943 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 69 actions=3628 trips=0 over3=0 resets=0 maxpk=3.00 minpk=3.00 isr_max_us=59.1 isr_n=41832949 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 70 actions=3682 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.20 isr_max_us=59.1 isr_n=42432579 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 71 actions=3739 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.14 isr_max_us=59.1 isr_n=43044661 vbus=22.08 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 72 actions=3791 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.38 isr_max_us=59.1 isr_n=43636411 vbus=21.99 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 73 actions=3848 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.38 isr_max_us=59.1 isr_n=44232120 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 74 actions=3904 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.70 isr_max_us=59.1 isr_n=44836094 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 75 actions=3958 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.20 isr_max_us=59.1 isr_n=45441707 vbus=22.00 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 76 actions=4009 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.53 isr_max_us=59.1 isr_n=46030318 vbus=22.01 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 77 actions=4064 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.79 isr_max_us=59.1 isr_n=46650507 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 78 actions=4115 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.32 isr_max_us=59.1 isr_n=47235889 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 79 actions=4170 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.73 isr_max_us=59.1 isr_n=47841852 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 80 actions=4222 trips=0 over3=0 resets=0 maxpk=3.00 minpk=1.97 isr_max_us=59.1 isr_n=48433951 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 81 actions=4277 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.32 isr_max_us=59.1 isr_n=49053068 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 82 actions=4326 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.23 isr_max_us=59.1 isr_n=49637426 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 83 actions=4382 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.20 isr_max_us=59.1 isr_n=50239876 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 84 actions=4433 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.23 isr_max_us=59.1 isr_n=50842980 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 85 actions=4486 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.53 isr_max_us=59.1 isr_n=51438146 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 86 actions=4535 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.41 isr_max_us=59.1 isr_n=52039544 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 87 actions=4592 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.26 isr_max_us=59.1 isr_n=52640788 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 88 actions=4644 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=53245783 vbus=22.11 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 89 actions=4694 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=53842850 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 90 actions=4745 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.91 isr_max_us=59.1 isr_n=54454834 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 91 actions=4794 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.35 isr_max_us=59.1 isr_n=55046011 vbus=22.03 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 92 actions=4849 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=55648902 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 93 actions=4898 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.76 isr_max_us=59.1 isr_n=56246493 vbus=22.09 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 94 actions=4949 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=56845075 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 95 actions=5004 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.82 isr_max_us=59.1 isr_n=57446441 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 96 actions=5058 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.76 isr_max_us=59.1 isr_n=58048107 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 97 actions=5107 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.47 isr_max_us=59.1 isr_n=58647868 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 98 actions=5162 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.79 isr_max_us=59.1 isr_n=59249029 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 99 actions=5220 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.32 isr_max_us=59.1 isr_n=59857458 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 100 actions=5270 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.47 isr_max_us=59.1 isr_n=60457419 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 101 actions=5319 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.23 isr_max_us=59.1 isr_n=61049836 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 102 actions=5371 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.35 isr_max_us=59.1 isr_n=61655448 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 103 actions=5420 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.61 isr_max_us=59.1 isr_n=62260838 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 104 actions=5469 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.58 isr_max_us=59.1 isr_n=62852237 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 105 actions=5521 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.73 isr_max_us=59.1 isr_n=63463749 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 106 actions=5576 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.56 isr_max_us=59.1 isr_n=64054411 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 107 actions=5633 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.35 isr_max_us=59.1 isr_n=64659070 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 108 actions=5685 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=65261906 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 109 actions=5738 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.35 isr_max_us=59.1 isr_n=65860429 vbus=22.07 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 110 actions=5786 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.58 isr_max_us=59.1 isr_n=66468243 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 111 actions=5838 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.67 isr_max_us=59.1 isr_n=67070337 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 112 actions=5893 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.09 isr_max_us=59.1 isr_n=67662029 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 113 actions=5947 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.32 isr_max_us=59.1 isr_n=68264210 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 114 actions=5999 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.73 isr_max_us=59.1 isr_n=68870976 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 115 actions=6049 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.61 isr_max_us=59.1 isr_n=69470533 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 116 actions=6096 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.97 isr_max_us=59.1 isr_n=70062009 vbus=22.02 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 117 actions=6144 trips=0 over3=0 resets=0 maxpk=3.00 minpk=1.91 isr_max_us=59.1 isr_n=70663989 vbus=22.04 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 118 actions=6202 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.44 isr_max_us=59.1 isr_n=71271390 vbus=22.05 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 119 actions=6256 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.73 isr_max_us=59.1 isr_n=71871065 vbus=22.06 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_MIN 120 actions=6308 trips=0 over3=0 resets=0 maxpk=3.00 minpk=2.50 isr_max_us=59.1 isr_n=72475289 vbus=22.09 
+err=0x0 flags=0x0 rxf=0/0
+SOAK SK_HIST gap,0 473
+SOAK SK_HIST gap,1 340
+SOAK SK_HIST gap,2 105
+SOAK SK_HIST pos,0 956
+SOAK SK_HIST tq,0 1122
+SOAK SK_HIST tq,1 186
+SOAK SK_HIST vel,0 1465
+SOAK SK_HIST vel,1 441
+SOAK SK_HIST vel,2 261
+SOAK SK_HIST vel_fast,0 579
+SOAK SK_HIST vel_fast,1 221
+SOAK SK_HIST vel_fast,2 110
+SOAK SK_SPD target=-0.1 samples=9905 std=2.172 holds=146
+SOAK SK_SPD target=-0.3 samples=10200 std=1.669 holds=147
+SOAK SK_SPD target=-0.7 samples=8681 std=1.115 holds=132
+SOAK SK_SPD target=-1.3 samples=9964 std=0.862 holds=151
+SOAK SK_SPD target=0.1 samples=9479 std=2.175 holds=143
+SOAK SK_SPD target=0.3 samples=11518 std=1.463 holds=164
+SOAK SK_SPD target=0.7 samples=10466 std=1.059 holds=153
+SOAK SK_SPD target=1.3 samples=11098 std=0.849 holds=164
+SOAK SK_END actions=6308 trips=0 over3=0 resets=0 maxpk=3.00 hard=0 secs=7201 isr_max_us=59.1 mode=0x00 err=0x0 
+csr=0x0c000002
+
+
