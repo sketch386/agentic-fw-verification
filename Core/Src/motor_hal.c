@@ -184,6 +184,14 @@ uint8_t MotorHAL_areCurrentOffsetsValid(void) {
   return s_current_offsets_valid;
 }
 
+void MotorHAL_serviceCurrentSenseFreshness(void) {
+  CurrentSense_checkFresh(&s_current_sense);
+}
+
+uint8_t MotorHAL_getCurrentSenseStaleTicks(void) {
+  return s_current_sense.stale_ticks;
+}
+
 void MotorHAL_setPolePairs(uint32_t pole_pairs) {
   s_pole_pairs = pole_pairs;
 }

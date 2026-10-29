@@ -1,0 +1,4 @@
+start,1793279343963,mins=12
+end,1793280076539,exited=True
+board2_safe_idle,1793280079130,SOAK SAFE before mode=0x00 err=0x0 SOAK SAFE after mode=0x00 err=0x0
+board1_sdo,1793280080101,SOAK SDOTBL,0,tx=1239,rx=1234,timeouts=5,last_id=0x581,last_value=0x41b32f19,lat_min_us=259,lat_max_us=398 SOAK SDOTBL,1,tx=1239,rx=1235,timeouts=4,last_id=0x581,last_value=0x8,lat_min_us=238,lat_max_us=404 SOAK SDOTBL,2,tx=1239,rx=1231,timeouts=8,last_id=0x581,last_value=0xa,lat_min_us=268,lat_max_us=437 SOAK SDOTBL,3,tx=1239,rx=1236,timeouts=3,last_id=0x581,last_value=0x70301,lat_min_us=233,lat_max_us=421 SOAK SDOTBL,4,tx=1238,rx=1233,timeouts=5,last_id=0x581,last_value=0x41700000,lat_min_us=265,lat_max_us=400 SOAK SDOTBL,5,tx=1238,rx=1237,timeouts=1,last_id=0x581,last_value=0x0,lat_min_us=234,lat_max_us=442 SOAK SDOSUM,rounds=1238,hb_sent=7432,tx_fail=0,unexpected=48279

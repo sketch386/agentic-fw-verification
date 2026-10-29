@@ -106,6 +106,9 @@ typedef enum {
    * STATUS "magnet too weak" (ML) bit was set during the sweep. */
   ERROR_CALIBRATION_QUALITY      = 0x80000U,
   ERROR_ENCODER_MAGNET_WEAK      = 0x100000U,
+  /* The phase-current ADC samples stopped updating while a commutated mode was running (no injected conversion completed for FOC_CURRENT_SENSE_TRIP_TICKS control ticks):
+   * the current loop and the software overcurrent trip would have been working on frozen values. The tick coasts, then trips to IDLE (D-FW-2026-10-29-05). */
+  ERROR_CURRENT_SENSE_FAULT      = 0x200000U,
 } MSM_ErrorCode;
 
 /* --- Lifecycle --- */

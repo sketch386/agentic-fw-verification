@@ -57,6 +57,8 @@ void CurrentSense_init(CurrentSense *cs, ADC_HandleTypeDef *hadc1, ADC_HandleTyp
   cs->i_a_measured = 0.f;
   cs->i_b_measured = 0.f;
   cs->i_c_measured = 0.f;
+  cs->conv_seen = 0U;
+  cs->stale_ticks = 0U;
 }
 
 /* 12-bit ADC resolution rail values -- a structural fact about the ADC's own numeric range
@@ -83,11 +85,11 @@ uint8_t CurrentSense_calibrateOffset(CurrentSense *cs) {
    * hadc2 covers both VOPAMP2 (rank 1) and VOPAMP3 (rank 2) in one injected sequence, so one JEOS
    * check per ADC instance per iteration covers all 3 channels. */
   for (uint16_t i = 0; i < 10; i++) {
-    __HAL_ADC_CLEAR_FLAG(cs->hadc1, ADC_FLAG_JEOS);
-    __HAL_ADC_CLEAR_FLAG(cs->hadc2, ADC_FLAG_JEOS);
+    /* D-FW-2026-10-29-05: the control tick now reads and clears the JEOS flags every period (CurrentSense_checkFresh), so the proof that both injected pipelines
+     * completed sequences during this delay is the tick-maintained counter, which advances only when both ADCs flagged completion. */
+    uint32_t seen0 = cs->conv_seen;
     HAL_Delay(10);
-    if (__HAL_ADC_GET_FLAG(cs->hadc1, ADC_FLAG_JEOS) == 0U
-        || __HAL_ADC_GET_FLAG(cs->hadc2, ADC_FLAG_JEOS) == 0U) {
+    if (cs->conv_seen == seen0) {
       return 0U;
     }
 
@@ -113,6 +115,19 @@ uint8_t CurrentSense_calibrateOffset(CurrentSense *cs) {
   /* Structurally guaranteed in range: each input sample is in (0,4095) exclusive (checked above)
    * and averaging 10 such values cannot leave that range. */
   return 1U;
+}
+
+void CurrentSense_checkFresh(CurrentSense *cs) {
+  uint32_t isr1 = cs->hadc1->Instance->ISR;
+  uint32_t isr2 = cs->hadc2->Instance->ISR;
+  cs->hadc1->Instance->ISR = ADC_FLAG_JEOS;   /* write 1 to clear */
+  cs->hadc2->Instance->ISR = ADC_FLAG_JEOS;
+  if ((isr1 & ADC_FLAG_JEOS) != 0U && (isr2 & ADC_FLAG_JEOS) != 0U) {
+    cs->conv_seen++;
+    cs->stale_ticks = 0U;
+  } else if (cs->stale_ticks < 255U) {
+    cs->stale_ticks++;
+  }
 }
 
 void CurrentSense_update(CurrentSense *cs) {

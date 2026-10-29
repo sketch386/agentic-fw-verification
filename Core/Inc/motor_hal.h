@@ -229,6 +229,12 @@ uint32_t MotorHAL_getEncoderMaxSampleAgeCycles(void);
  * MotorHAL_calibrateCurrentOffsets(). */
 uint8_t MotorHAL_areCurrentOffsetsValid(void);
 
+/* Run-time freshness of the phase-current ADC samples (D-FW-2026-10-29-05). MotorHAL_serviceCurrentSenseFreshness() must be called once per control tick, from the TIM1
+ * update interrupt only (it clears the ADC JEOS flags); MotorHAL_getCurrentSenseStaleTicks() is the number of ticks in a row in which no injected conversion sequence
+ * completed on both ADCs (0 = the samples are current, in normal operation it is always 0). */
+void MotorHAL_serviceCurrentSenseFreshness(void);
+uint8_t MotorHAL_getCurrentSenseStaleTicks(void);
+
 /* *** NEW (2026-09-12, independent verification finding SW-003, see docs/decisions.md) ***: runs
  * the actual bus-voltage ADC transaction (bus_voltage.c's BusVoltage_service()) and latches the
  * result for MotorHAL_getFeedback()'s v_bus field to read. Blocking, bounded by a single 12-bit

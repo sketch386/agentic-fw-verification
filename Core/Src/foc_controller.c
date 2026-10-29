@@ -1079,6 +1079,9 @@ static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
 static uint32_t s_overcurrent_ticks = 0U;
 
+#define FOC_CURRENT_SENSE_COAST_TICKS  2U   /* ticks in a row without a completed injected sequence: stop driving */
+#define FOC_CURRENT_SENSE_TRIP_TICKS   4U   /* ... and trip to IDLE with ERROR_CURRENT_SENSE_FAULT */
+
 static void feedbackCoast(void) {
   if (!s_feedback_coasting) {
     (void)MotorHAL_disablePWM();
@@ -1241,6 +1244,8 @@ void FocController_tick(void) {
   s_tick_count++;
   MotorHAL_Feedback fb;
   MotorHAL_getFeedback(&fb);   /* fast path, ISR-safe -- see motor_hal.h */
+  MotorHAL_serviceCurrentSenseFreshness();   /* D-FW-2026-10-29-05: once per tick, here only */
+  uint8_t current_sense_stale_ticks = MotorHAL_getCurrentSenseStaleTicks();
 
   /* *** NEW (2026-09-12, independent verification finding SW-002/SW-004, see docs/decisions.md)
    * ***: a coherent snapshot of the encoder's mechanical angle, health, and sample timestamp,
@@ -1560,6 +1565,18 @@ void FocController_tick(void) {
    * MODE_CURRENT/the override modes don't go through PositionController's cascade at all. */
   uint8_t velocity_feedback_ready = (mode != MODE_POSITION && mode != MODE_VELOCITY)
       || s_pc.velocity_valid;
+  /* Frozen current samples (D-FW-2026-10-29-05): the injected ADC sequences stopped completing. The current PI and the overcurrent trip below would work on the
+   * last values: with the ADC stopped for 23 ms at standstill the phase current ran up to 6.1 A (3-tick peak seen when the samples came back) with no trip and no error.
+   * Coast after FOC_CURRENT_SENSE_COAST_TICKS ticks without a fresh sample, trip to IDLE after FOC_CURRENT_SENSE_TRIP_TICKS. In normal operation the count is 0
+   * (two injected sequences complete per tick period). */
+  if (is_commutated_mode && current_sense_stale_ticks >= FOC_CURRENT_SENSE_COAST_TICKS) {
+    if (current_sense_stale_ticks >= FOC_CURRENT_SENSE_TRIP_TICKS) {
+      tripToIdle(ERROR_CURRENT_SENSE_FAULT);
+      return;
+    }
+    feedbackCoast();
+    return;
+  }
   if (is_commutated_mode || mode == MODE_CALIBRATION) {
     /* Overcurrent: any phase above the trip for FOC_OVERCURRENT_TRIP_TICKS in a row. Skipped until the
      * current offsets are valid this boot (before that the readings are meaningless, e.g. 75 A). */
