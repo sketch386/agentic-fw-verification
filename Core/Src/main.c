@@ -179,16 +179,20 @@ static void serviceRxFifoStuck(void);
  * 300 ms after boot, retried every 1 s on failure. Blocking about 100 ms in the main loop. A closed-loop mode request
  * that lands during the measurement is refused by the readiness gate (ERROR_NOT_READY) and can simply be repeated. */
 static void serviceCurrentOffsets(void) {
-  static uint32_t next_try_ms = 300U;
+  /* D-FW-2026-10-29-08: elapsed time as an unsigned difference. The old `(int32_t)(now - next_try_ms) < 0` against a deadline set at boot (300) read "not yet" for
+   * 2^31 ms (24.8 days) once the uptime passed 2^31 after a failed re-calibration (offsets invalid again, deadline never refreshed), blocking the retry. */
+  static uint32_t last_try_ms = 0U;
+  static uint8_t tried = 0U;
   if (MotorHAL_areCurrentOffsetsValid() || ModeStateMachine_isEnergized()) {
     return;
   }
   uint32_t now = HAL_GetTick();
-  if ((int32_t)(now - next_try_ms) < 0) {
+  if ((uint32_t)(now - last_try_ms) < (tried ? 1000U : 300U)) {
     return;
   }
   (void)MotorHAL_calibrateCurrentOffsets();
-  next_try_ms = HAL_GetTick() + 1000U;
+  last_try_ms = HAL_GetTick();
+  tried = 1U;
 }
 
 #ifdef CAN_BURST_HOST
