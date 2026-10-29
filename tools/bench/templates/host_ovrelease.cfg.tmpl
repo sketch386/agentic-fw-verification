@@ -1,0 +1,46 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc ovact {} { return [expr {[r1 @SYM:s_bus_ov_active@] & 0xff}] }
+# T-2026-10-30-OV2: OV release logic on the real bus at the supply setting (idle, PWM off). Reads the bus; then forces the OV state on by SWD and watches whether the
+# service releases it for a clear threshold just above / just below the measured bus (hysteresis: release only when bus < clear), then the real thresholds (25.6 / 25.4).
+proc vmean {} { set s 0.0; for {set k 0} {$k < 20} {incr k} { set s [expr {$s + [vbus]}]; sleep 20 }; return [expr {$s / 20.0}] }
+proc trial {tag clear} {
+  mww @SYM:s_ov_clear_v@ [f2bits $clear]
+  mww @SYM:s_bus_ov_active@ 1
+  sleep 600
+  echo [format "SOAK OVR,%s,clear=%.3f,bus=%.3f,ov_active_after_600ms=%d" $tag $clear [vbus] [ovact]]
+}
+sleep 300
+set vm [vmean]
+echo [format "SOAK OVRSTART bus_mean=%.4f ov_active=%d" $vm [ovact]]
+trial above_bus [expr {$vm + 0.08}]
+trial below_bus [expr {$vm - 0.08}]
+trial real_25.4 25.4
+mww @SYM:s_ov_clear_v@ [f2bits 25.4]
+mww @SYM:s_bus_ov_active@ 0
+reset run
+sleep 1500
+echo [format "SOAK OVREND bus=%.3f ov_active=%d" [vbus] [ovact]]
+shutdown

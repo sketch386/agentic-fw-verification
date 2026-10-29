@@ -1,0 +1,8 @@
+
+SOAK OVRSTART bus_mean=25.4026 ov_active=0
+SOAK OVR,above_bus,clear=25.483,bus=25.389,ov_active_after_600ms=0
+SOAK OVR,below_bus,clear=25.323,bus=25.405,ov_active_after_600ms=1
+SOAK OVR,real_25.4,clear=25.400,bus=25.405,ov_active_after_600ms=0
+SOAK OVREND bus=25.405 ov_active=0
+
+
