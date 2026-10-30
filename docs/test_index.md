@@ -88,7 +88,13 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-H4 host watchdog from a USB-CAN host: velocity 0/15 rad/s, torque spin, position, heartbeat-only, PDO-only, recovery | Pass: DAMPING 0.95 s in all, keep-alive by either frame, recovery ok, peak <= 2.0 A | D-FW-2026-10-30-14 |
 | T-2026-10-30-H5 mode requests out of a limiter hold and a 90 rad/s run (5 targets x 2) from a USB-CAN host | Pass 10/10: peak <= 2.44 A, no error; speed 7-9 % over the 100 rad/s limit in holds | D-FW-2026-10-30-14 |
 | T-2026-10-30-S3 alternating VELOCITY/TORQUE requests while blocked (frozen angle, 0.5 A limit) | Fail before (no trip in 4.5 s, 3/3), Pass after the !keep_pi reset (1.53 s, quantitative 1.1 +-0.2 s criterion missed, explained); stale-counter, stall controls, storm clean | D-FW-2026-10-30-15 |
-| T-2026-10-30-H6 host-driven soak 420 s (random velocity, bursts, mode toggles, SDO polls) | Pass board side (peak 1.17 A, no trip); SDO poll/counters invalid (harness), Not measured | D-FW-2026-10-30-16 |
+| T-2026-10-30-H6 host-driven soak 420 s (random velocity, bursts, mode toggles, SDO polls) | Pass board side (peak 1.17 A, no trip); SDO poll/counters invalid (harness), measured in H6b | D-FW-2026-10-30-16 |
+| T-2026-10-30-H6b host-driven soak 420 s repeated with the fixed harness (seed 62) | Pass: 7583 SDO polls 0 missed, 51333 frames = 51333 callbacks, 0 FIFO lost, max fill 1, error 0, peak 1.06 A, no DAMPING | D-FW-2026-10-30-18 |
+| T-2026-10-30-S4 stall timer vs VELOCITY/TORQUE alternation every 100 ms (frozen angle, 0.5 A limit) and the drain-free grace fix (branch fix-stall-grace, merged afd6526) | Fail before (no trip in 6 s, 3/3), Pass after (100 ms: 1.30 s, 400 ms: 1.13 s, plain stall 1.09 s, stale counter 1.10 s, 60 s storm clean; false-trip controls Pass at a 0.8 A limit); the 0.5 A vel20/start70 controls no longer start the rotor (also on master), Not retested at 0.5 A | D-FW-2026-10-30-17 |
+| T-2026-10-30-S5 stall timer vs mode requests every ~5 ms (frozen angle, 0.5 A limit) | No trip in 6 s (3/3), accepted: each request resets the controller so the demand never reaches the limit | D-FW-2026-10-30-22 |
+| T-2026-10-30-H7 CAN-borne mode storm 90 s (5139 random NMT requests with fresh targets, USB-CAN host, seed 71) | Pass: error 0, 0 FIFO lost, 816 polls 0 missed, peak 2.58 A, speed <= 8.4 rad/s | D-FW-2026-10-30-19 |
+| T-2026-10-30-R1 braking from about 90 rad/s at 22 V (coast, velocity stop, torque brake, full reversal), no load | Pass: peak 1.50 A, bus +0.16 V at most, no error; real regen onto a battery Not tested | D-FW-2026-10-30-20 |
+| T-2026-10-30-R2 calibration sequence at 22 V with stack paint (one calibration) | Pass: resultant 0.8277, flux offset unchanged 74.20 deg, stack 1132 B of 20.5 KB; config page restored | D-FW-2026-10-30-21 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items
@@ -113,3 +119,8 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 ## Not tested (as of 2026-10-30, third pass)
 - Closed since earlier lists: stack high-water (D-FW-2026-10-30-07, calibration sequence excluded), two-page config record, OV regen cut and release.
 - Still not possible on this rig: brief power interruptions under 3 s (relay minimum off time), board 1 cycled while board 2 is energized (shared supply), real stall, loaded runs, HW-001, HW-005, thermal, real regen, 49.7-day uptime, a real ADC or encoder hardware fault. Reasons: D-FW-2026-10-30-08.
+
+## Not tested (as of 2026-10-30, after the host and stall passes)
+- Closed since the third-pass list: SDO polling and Rx counters under energized traffic (H6b), CAN-borne mode storm (H7), braking from 90 rad/s (R1), calibration-sequence stack depth (R2), stall timer vs fast mode alternation (S4; 5 ms accepted, S5).
+- Stall: no real blocked rotor (frozen-angle hook only); draft tests without T-IDs: clamped rotor at a 0.5 A limit expecting a trip at 1.0 to 1.3 s, 85 % hold for 10 min expecting no trip (D-KB-2026-10-30-03); the 0.5 A false-trip controls need a rerun once the rotor starts at that limit; stall thresholds are compile-time constants, not parameters (D-FW-2026-10-30-23).
+- Loaded runs (bench fixture, <= 70 % of the limit, D-FW-2026-10-30-23), thermal (KGR-20261030-01), HW-001 (KGR-20260830-01), HW-005 gate nodes and the DAMPING release window, real regen onto a battery, board 1 HW-002/HW-003, the Jetson host (a USB-CAN adapter was used), PDO/heartbeat frames inside a FUNC_FLASH window while energized, 49.7-day uptime, a real ADC or encoder hardware fault.
