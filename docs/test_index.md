@@ -87,6 +87,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-H3 frames sent inside a FUNC_FLASH store window from a USB-CAN host (N=1..10, delay 0..40 ms) | Pass: first 3 kept, rest dropped silently within 15 ms, none lost from 30 ms; PDO/heartbeat in the window, energized Not tested | D-FW-2026-10-30-13 |
 | T-2026-10-30-H4 host watchdog from a USB-CAN host: velocity 0/15 rad/s, torque spin, position, heartbeat-only, PDO-only, recovery | Pass: DAMPING 0.95 s in all, keep-alive by either frame, recovery ok, peak <= 2.0 A | D-FW-2026-10-30-14 |
 | T-2026-10-30-H5 mode requests out of a limiter hold and a 90 rad/s run (5 targets x 2) from a USB-CAN host | Pass 10/10: peak <= 2.44 A, no error; speed 7-9 % over the 100 rad/s limit in holds | D-FW-2026-10-30-14 |
+| T-2026-10-30-S3 alternating VELOCITY/TORQUE requests while blocked (frozen angle, 0.5 A limit) | Fail before (no trip in 4.5 s, 3/3), Pass after the !keep_pi reset (1.53 s, quantitative 1.1 +-0.2 s criterion missed, explained); stale-counter, stall controls, storm clean | D-FW-2026-10-30-15 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items

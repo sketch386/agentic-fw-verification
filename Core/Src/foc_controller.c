@@ -1374,11 +1374,12 @@ void FocController_tick(void) {
         && !s_damping_coasting && !s_feedback_coasting;
     s_damping_coasting = 0U;   /* entering any mode: ModeStateMachine_setMode() has just (re)enabled the outputs */
     s_feedback_coasting = 0U;
-    s_stall_ticks = 0U;   /* a new session starts the stall timer from zero: the counter is only touched inside the commutated block, so IDLE/DAMPING left it at its old value (reviewer F3, D-FW-2026-10-30-09) */
     if (keep_pi) {
+      /* closed-loop to closed-loop request: the stall timer keeps running, a host that alternates modes must not defeat it (reviewer 2, D-FW-2026-10-30-15) */
       s_cc.i_q_target = 0.f;
       s_cc.i_d_target = 0.f;
     } else {
+      s_stall_ticks = 0U;   /* new session (from IDLE/DAMPING/DISABLED/override): start the stall timer from zero, the counter is only updated inside the commutated block (reviewer F3, D-FW-2026-10-30-09) */
       CurrentController_reset(&s_cc);
     }
     PositionController_reset(&s_pc);

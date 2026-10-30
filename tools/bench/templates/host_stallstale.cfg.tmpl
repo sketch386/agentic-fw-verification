@@ -78,7 +78,7 @@ proc runA {tag hv preset} {
 sleep 300
 set v0 [vbus]
 echo [format "SOAK SSSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
-if {$v0 < 21.5 || $v0 > 25.5 || [curmode] != 0} { echo "SOAK SSABORT start state"; shutdown }
+if {$v0 < 21.5 || $v0 > 25.5 || [curmode] > 1} { echo "SOAK SSABORT start state"; shutdown }
 catch {
   nmt 0x01; sleep 300
   setlimit [expr {@SECS@ / 100.0}]

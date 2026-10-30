@@ -1,0 +1,8 @@
+
+SOAK SASTART vbus=22.011 mode=0x00 err=0x0
+SOAK ST,ALT,alt1,trip_ms=1534,mode=0x01,s_error=0x400000,iq_max=0.692,ipk3=0.62,vel=0.00
+SOAK ST,ALT,alt2,trip_ms=1553,mode=0x01,s_error=0x400000,iq_max=0.584,ipk3=0.62,vel=0.00
+SOAK ST,ALT,alt3,trip_ms=1526,mode=0x01,s_error=0x400000,iq_max=0.700,ipk3=0.85,vel=0.00
+SOAK SAEND mode=0x00 err=0x0
+
+
