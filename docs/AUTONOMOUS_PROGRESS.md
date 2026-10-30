@@ -5,3 +5,4 @@
 - Next: audit the other consecutive-tick counters for the same stale-state pattern, then reviewer T1/T2 when the supply is at 22 V.
 - Cycle 2: reviewer T1 119/119 clean, then board 2's ST-LINK lost at trial 120 (D-FW-2026-10-30-10). Board 2 still on the hook image until the probe is replugged.
 - Cycle 3: reviewer T2 75/75 (record rejection), ECC injection not achieved (D-FW-2026-10-30-11). Remaining reviewer tests: T4/T5 (need Owner criteria, energized).
+- Cycle 4: USB-CAN host: SDO reads (H1), rejected frames (H2), flash-window loss (H3), all pass (D-FW-2026-10-30-12/-13). Next needs the supply at 1 A: host heartbeat/PDO watchdog drop with a real host at velocity 0 and low speed, torque-limiter transitions.

@@ -83,6 +83,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-T1 150 relay cuts around the config erase/program window (reviewer T1) | Partly: 119/119 valid record; trial 120 no boot report and board 2 probe lost (DEV_USB_COMM_ERR), cause unknown | D-FW-2026-10-30-10 |
 | T-2026-10-30-T2 damaged record in the unused config page (3 cases x 25 resets) | Pass 75/75 for validity rejection; ECC injection not achieved, ECC NMI Not tested beyond the 9 natural hits | D-FW-2026-10-30-11 |
 | T-2026-10-30-H1 SDO reads from a USB-CAN adapter (python-can slcan, 1 Mbps), board 2 idle | Pass: 1000/1000 replies, 0.42-1.15 ms, counters clean; PDO/heartbeat/burst from this host Not tested | D-FW-2026-10-30-12 |
+| T-2026-10-30-H2 malformed and rejected frames from a USB-CAN host, board 2 idle | Pass 15/15 | D-FW-2026-10-30-13 |
+| T-2026-10-30-H3 frames sent inside a FUNC_FLASH store window from a USB-CAN host (N=1..10, delay 0..40 ms) | Pass: first 3 kept, rest dropped silently within 15 ms, none lost from 30 ms; PDO/heartbeat in the window, energized Not tested | D-FW-2026-10-30-13 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items

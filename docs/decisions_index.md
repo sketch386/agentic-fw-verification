@@ -232,3 +232,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-10 | 2026-10-30 | T1 power cuts in the config erase window: 119/119 clean, trial 120 and board 2 probe lost (inconclusive, rig) | decisions/2026-10.md |
 | D-FW-2026-10-30-11 | 2026-10-30 | T2 corrupted record in the unused config page: 75/75 resets keep page 63; ECC fault injection not achieved | decisions/2026-10.md |
 | D-FW-2026-10-30-12 | 2026-10-30 | H1 first host test from a USB-CAN adapter (slcan): 1000/1000 SDO replies, 0.42-1.15 ms | decisions/2026-10.md |
+| D-FW-2026-10-30-13 | 2026-10-30 | H2/H3 real-host checks: 15/15 rejected frames give the documented reason; FUNC_FLASH window keeps first 3 frames, silent loss after, none from 30 ms; no change | decisions/2026-10.md |

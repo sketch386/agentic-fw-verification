@@ -1,0 +1,18 @@
+base {'gear': '0x41700000', 'bg': '0x3f7bf488', 'term': '0x0', 'err': '0x0', 'cnt': '0x0', 'frm': '0x0'}
+PASS sdo_short          reason=2 (exp 2) count=1 frame=0x00020601 gear=0x41700000
+PASS sdo_unknown_read   reason=3 (exp 3) count=1 frame=0x00030601 gear=0x41700000
+PASS write_readonly     reason=4 (exp 4) count=1 frame=0x00080601 gear=0x41700000
+PASS write_short        reason=5 (exp 5) count=1 frame=0x00070601 gear=0x41700000
+PASS bad_ccs            reason=6 (exp 6) count=1 frame=0x00030601 gear=0x41700000
+PASS nmt_short          reason=1 (exp 1) count=1 frame=0x00010001 gear=0x41700000
+PASS flash_bad_arg      reason=10 (exp 10) count=1 frame=0x00010681 gear=0x41700000
+PASS flash_no_data      reason=11 (exp 11) count=1 frame=0x00000681 gear=0x41700000
+PASS gear_zero          reason=16 (exp 16) count=1 frame=0x00000000 gear=0x41700000
+PASS gear_nan           reason=16 (exp 16) count=1 frame=0x00000000 gear=0x41700000
+PASS busgain_zero       reason=15 (exp 15) count=1 frame=0x00000000 gear=0x41700000
+PASS busgain_nan        reason=15 (exp 15) count=1 frame=0x00000000 gear=0x41700000
+PASS term_2             reason=17 (exp 17) count=1 frame=0x00000000 gear=0x41700000
+PASS stats_reset_5      reason=18 (exp 18) count=1 frame=0x00000000 gear=0x41700000
+PASS valid_gear_7       reason=0 (exp 0) count=0 frame=0x00000000 gear=0x40E00000
+restored {'gear': '0x41700000', 'bg': '0x3f7bf488', 'term': '0x0', 'err': '0x0', 'cnt': '0x0', 'frm': '0x0'}
+H2 fails = 0
