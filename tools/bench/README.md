@@ -94,3 +94,5 @@ vel_valid mech_angle sample_us24 tick_us24 vbus).
 - CAN lines idle at about 1.83 V (3.3 V transceiver), at the default 3.3 V digital threshold: capture analog channels (differential = CANH - CANL) or lower the threshold, a digital capture of the bus chatters (D-FW-2026-10-20-01). Single-ended probes show about 1.6 V common-mode noise; use short grounds.
 - Keep raw exports out of the repo (an analog capture at 12.5 MS/s is about 400 MB); commit summaries only. Binary analog export: 48-byte header, then float32 samples.
 
+## USB-CAN host (2026-10-30)
+An isolated CANable-2.0-type adapter (slcan, VID 16D0 PID 117E, COM6) is the CAN host: `pip install python-can`; `python tools/bench/host/sdo_read.py COM6 [param_hex ...]` reads SDOs (request 0x601 / reply 0x581), `sdo_rate.py COM6 1000` measures reply loss and round trip. Power board 2 with `relay.ps1 timeout 600000; relay.ps1 on board2` first, board 1 off.
