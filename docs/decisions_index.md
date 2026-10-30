@@ -242,3 +242,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-20 | 2026-10-30 | R1 braking from 90 rad/s (coast, stop, torque, reversal): peak 1.5 A, bus +0.16 V max, clean | decisions/2026-10.md |
 | D-FW-2026-10-30-21 | 2026-10-30 | Calibration stack depth at 22 V: 1132 B; calibration good, config restored | decisions/2026-10.md |
 | D-FW-2026-10-30-22 | 2026-10-30 | 5 ms mode alternation still prevents the stall trip because it resets the controller each time: accepted | decisions/2026-10.md |
+| D-FW-2026-10-30-23 | 2026-10-30 | Owner acceptance of the merged FAULT-POLICY commits; stall trip kept (90 % / 2 rad/s / 1 s), reaction IDLE, loaded runs on a bench fixture at <= 70 % of limit until a thermal limit exists | decisions/2026-10.md |
