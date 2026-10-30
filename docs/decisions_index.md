@@ -229,3 +229,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-07 | 2026-10-30 | T-2026-10-30-S1 stack high-water: 1140 B under the hostile matrix + 90 s mode storm, 20.1 KB free below; no change | decisions/2026-10.md |
 | D-FW-2026-10-30-08 | 2026-10-30 | Third-pass candidate review: remaining items dropped with reasons; MODE_CURRENT without CAN path and the 0x400 latch decided as keep | decisions/2026-10.md |
 | D-FW-2026-10-30-09 | 2026-10-30 | Independent review of stall/two-page/OV commits: stale stall counter fixed (FAULT-POLICY, 340 ms to 1.09 s); pose-hold and IDLE-vs-DAMPING escalated; restore procedure corrected | decisions/2026-10.md |
+| D-FW-2026-10-30-10 | 2026-10-30 | T1 power cuts in the config erase window: 119/119 clean, trial 120 and board 2 probe lost (inconclusive, rig) | decisions/2026-10.md |

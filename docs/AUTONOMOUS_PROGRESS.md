@@ -3,3 +3,4 @@
 - Earlier cycles: see campaign reports for 10-28, 10-29, 10-30.
 - Decisions pending the Owner: D-FW-2026-10-30-09 (hold policy, reaction), D-FW-2026-10-30-08 (kept MODE_CURRENT and 0x400 latch).
 - Next: audit the other consecutive-tick counters for the same stale-state pattern, then reviewer T1/T2 when the supply is at 22 V.
+- Cycle 2: reviewer T1 119/119 clean, then board 2's ST-LINK lost at trial 120 (D-FW-2026-10-30-10). Board 2 still on the hook image until the probe is replugged.
