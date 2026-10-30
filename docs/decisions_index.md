@@ -238,3 +238,7 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-16 | 2026-10-30 | H6 host-driven 420 s soak: board side clean (peak 1.17 A, no unwanted DAMPING); host poll result invalid (harness fixed) | decisions/2026-10.md |
 | D-FW-2026-10-30-17 | 2026-10-30 | Stall timer defeated by 100 ms mode alternation (no trip in 6 s): drain-free 94 ms grace after each closed-loop request, trips at 1.30 s (FAULT-POLICY) | decisions/2026-10.md |
 | D-FW-2026-10-30-18 | 2026-10-30 | H6b host soak with fixed harness: 7583 SDO polls 0 missed, Rx counters clean, board clean | decisions/2026-10.md |
+| D-FW-2026-10-30-19 | 2026-10-30 | H7 CAN-borne mode storm 90 s, 5139 requests: no error, no lost frame, peak 2.58 A | decisions/2026-10.md |
+| D-FW-2026-10-30-20 | 2026-10-30 | R1 braking from 90 rad/s (coast, stop, torque, reversal): peak 1.5 A, bus +0.16 V max, clean | decisions/2026-10.md |
+| D-FW-2026-10-30-21 | 2026-10-30 | Calibration stack depth at 22 V: 1132 B; calibration good, config restored | decisions/2026-10.md |
+| D-FW-2026-10-30-22 | 2026-10-30 | 5 ms mode alternation still prevents the stall trip because it resets the controller each time: accepted | decisions/2026-10.md |

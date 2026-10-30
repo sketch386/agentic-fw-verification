@@ -1,0 +1,6 @@
+
+SOAK START vbus=22.003 mode=0x00 flux_stored_deg=74.20 runs=1
+SOAK C,0,0.8277,358.2,74.20,0x0,2.644,2.555,21.986,8,2076,4.0
+SOAK END mode=0x01 flux_stored_deg=74.20
+
+

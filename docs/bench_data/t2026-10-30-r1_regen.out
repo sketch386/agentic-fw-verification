@@ -1,0 +1,13 @@
+
+SOAK RGSTART vbus=21.986 mode=0x00 err=0x0
+SOAK RG,idle,v_start=88.6,v_min=-4.7,v_end=0.0,t_below2_ms=140,vbus_start=21.962,vbus_max=22.019,vbus_min=21.962,min_iq
+=-0.189,ipk3=0.50,mode=0x01,s_error=0x0,n=597
+SOAK RG,vstop,v_start=91.4,v_min=-1.4,v_end=0.0,t_below2_ms=871,vbus_start=21.970,vbus_max=22.036,vbus_min=21.888,min_i
+q=-0.334,ipk3=1.00,mode=0x12,s_error=0x0,n=507
+SOAK RG,tbrake,v_start=83.2,v_min=0.6,v_end=-1.4,t_below2_ms=126,vbus_start=21.986,vbus_max=22.011,vbus_min=21.970,min_
+iq=-0.399,ipk3=0.65,mode=0x11,s_error=0x0,n=29
+SOAK RG,vrev,v_start=88.1,v_min=-99.2,v_end=-96.4,t_below2_ms=877,vbus_start=21.929,vbus_max=22.085,vbus_min=21.879,min
+_iq=-1.169,ipk3=1.50,mode=0x12,s_error=0x0,n=542
+SOAK RGEND vbus=22.003 mode=0x00 err=0x0
+
+

@@ -1,0 +1,110 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc ovact {} { return [expr {[r1 @SYM:s_bus_ov_active@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# T-2026-10-30-R1: braking from about 90 rad/s rotor speed at ~22 V, no load. Cases: vstop (velocity target 0), vrev (velocity target reversed), tbrake (torque -0.3 host, clipped by the limiter), idle (NMT IDLE, coast, control).
+# Rows: SOAK RG,<case>,... speed at start, time below 2 rad/s, bus start/max/min, 3-tick peak, min iq, mode, error. Aborts (NMT IDLE): ipk3 3 A, bus above 25.0 V or below 20.5 V, |v| above 125 rad/s, 6 s spin-up without speed, abort.flag.
+proc safe {} {
+  global abort
+  set vb [vbus]
+  if {$vb > 25.0 || $vb < 20.5} { set abort "vbus $vb"; return 0 }
+  if {[ipk3] > 3.0 || abs([vel]) > 125.0 || [file exists abort.flag]} { set abort [format "ipk3=%.2f v=%.1f" [ipk3] [vel]]; return 0 }
+  return 1
+}
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 20000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 1.5} { return 1 }; sleep 100 }
+  return 0
+}
+proc runcase {tag kind} {
+  global abort
+  if {![waitrest]} { echo "SOAK RGSKIP $tag rest"; return }
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0
+  nmt 0x12; set last 0; set t0 [clock milliseconds]
+  while {abs([vel]) < 85.0} {
+    if {([clock milliseconds] - $last) > 100} { set last [clock milliseconds]; send 0x301 8 0 [f2bits 6.0]; hb }
+    if {![safe]} { break }
+    if {([clock milliseconds] - $t0) > 6000} { set abort "spinup $tag v=[vel]"; break }
+  }
+  if {$abort != ""} { return }
+  set t1 [clock milliseconds]
+  while {([clock milliseconds] - $t1) < 1000} {
+    if {([clock milliseconds] - $last) > 100} { set last [clock milliseconds]; send 0x301 8 0 [f2bits 6.0]; hb }
+    if {![safe]} { break }
+  }
+  if {$abort != ""} { return }
+  set v_start [vel]; set vb_start [vbus]; mww @SYM:t_ipk3@ 0
+  if {$kind == "vstop"} { send 0x301 8 0 0 } elseif {$kind == "vrev"} { send 0x301 8 0 [f2bits -6.0] } elseif {$kind == "tbrake"} { send 0x401 8 0 [f2bits -0.3]; nmt 0x11 } else { nmt 0x01 }
+  set t2 [clock milliseconds]; set vbmax $vb_start; set vbmin $vb_start; set tlow -1; set miniq 0.0; set n 0; set vmin $v_start
+  while {([clock milliseconds] - $t2) < 2500} {
+    if {([clock milliseconds] - $last) > 100} {
+      set last [clock milliseconds]
+      if {$kind == "vstop"} { send 0x301 8 0 0 } elseif {$kind == "vrev"} { send 0x301 8 0 [f2bits -6.0] } elseif {$kind == "tbrake"} { send 0x401 8 0 [f2bits -0.3] }
+      if {$kind != "idle"} { hb }
+    }
+    set vb [vbus]; set v [vel]; set iq [ccf 36]
+    if {$vb > $vbmax} { set vbmax $vb }
+    if {$vb < $vbmin} { set vbmin $vb }
+    if {$iq < $miniq} { set miniq $iq }
+    if {$v < $vmin} { set vmin $v }
+    if {$tlow < 0 && abs($v) < 2.0} { set tlow [expr {[clock milliseconds] - $t2}] }
+    if {$kind == "tbrake" && $tlow >= 0} { break }
+    incr n
+    if {![safe]} { break }
+  }
+  echo [format "SOAK RG,%s,v_start=%.1f,v_min=%.1f,v_end=%.1f,t_below2_ms=%d,vbus_start=%.3f,vbus_max=%.3f,vbus_min=%.3f,min_iq=%.3f,ipk3=%.2f,mode=0x%02x,s_error=0x%x,n=%d"     $tag $v_start $vmin [vel] $tlow $vb_start $vbmax $vbmin $miniq [ipk3] [curmode] [r1 @SYM:s_error@] $n]
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK RGSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.0 || $v0 > 24.0 || [curmode] > 1} { echo "SOAK RGABORT start state"; shutdown }
+catch {
+  nmt 0x01; sleep 300
+  foreach c {{idle idle} {vstop vstop} {tbrake tbrake} {vrev vrev}} { if {$abort == ""} { runcase [lindex $c 0] [lindex $c 1] } }
+} cerr
+if {$cerr != ""} { echo "SOAK RGERR $cerr" }
+if {$abort != ""} { echo "SOAK RGABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+reset run
+sleep 1500
+echo [format "SOAK RGEND vbus=%.3f mode=0x%02x err=0x%x" [vbus] [curmode] [r1 @SYM:s_error@]]
+shutdown
