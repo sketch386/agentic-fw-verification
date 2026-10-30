@@ -233,3 +233,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-11 | 2026-10-30 | T2 corrupted record in the unused config page: 75/75 resets keep page 63; ECC fault injection not achieved | decisions/2026-10.md |
 | D-FW-2026-10-30-12 | 2026-10-30 | H1 first host test from a USB-CAN adapter (slcan): 1000/1000 SDO replies, 0.42-1.15 ms | decisions/2026-10.md |
 | D-FW-2026-10-30-13 | 2026-10-30 | H2/H3 real-host checks: 15/15 rejected frames give the documented reason; FUNC_FLASH window keeps first 3 frames, silent loss after, none from 30 ms; no change | decisions/2026-10.md |
+| D-FW-2026-10-30-14 | 2026-10-30 | H4/H5 real-host watchdog and limiter transitions: DAMPING at 0.95 s in all modes, keep-alive by heartbeat or PDO alone, transitions <= 2.44 A; 7-9 % speed overshoot of the 100 rad/s limit noted; no change | decisions/2026-10.md |

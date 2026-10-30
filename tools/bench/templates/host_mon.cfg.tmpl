@@ -1,0 +1,62 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc ovact {} { return [expr {[r1 @SYM:s_bus_ov_active@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+# Safety monitor and logger for host-driven runs (USB-CAN adapter drives the board; this script only observes and aborts). @SECS@ seconds.
+# Row: SOAK MON,t_ms,mode,vel_rotor,iq_meas,ipk3,s_error,vbus. A row is printed when the mode or error word changes and every 100 ms.
+# ipk3 is cleared while the mode is IDLE, so each run shows its own 3-tick peak. Aborts (NMT IDLE injected over SWD): ipk3 above 3.0 A (the 3-tick rule), |vel| above 125 rad/s, vbus outside 21.5..25.0 V, abort.flag.
+set t0 [clock milliseconds]; set last_row 0; set pm -1; set pe -1; set maxip 0.0; set aborted ""; set idle_since 0
+mww @SYM:t_ipk3@ 0
+while {([clock milliseconds] - $t0) < @SECS@ * 1000 && $aborted == ""} {
+  set m [curmode]; set e [r1 @SYM:s_error@]; set ip [ipk3]; set v [vel]; set vb [vbus]
+  if {$ip > $maxip} { set maxip $ip }
+  set now [expr {[clock milliseconds] - $t0}]
+  if {$m != $pm || $e != $pe || ($now - $last_row) >= 100} {
+    echo [format "SOAK MON,%d,0x%02x,%.2f,%.3f,%.2f,0x%x,%.2f" $now $m $v [ccf 36] $ip $e $vb]
+    set last_row $now; set pm $m; set pe $e
+  }
+  if {$m != 1} { set idle_since $now }
+  if {$m == 1 && ($now - $idle_since) > 1500} { mww @SYM:t_ipk3@ 0 }   ;# per-run peak: cleared after 1.5 s in IDLE (a request to IDLE keeps its transition peak in the log)
+  if {$ip > 3.0 || abs($v) > 125.0 || $vb < 21.5 || $vb > 25.0 || [file exists abort.flag]} {
+    nmt 0x01; set aborted [format "ip=%.2f v=%.1f vb=%.2f" $ip $v $vb]
+  }
+}
+if {$aborted != ""} { echo "SOAK MONABORT $aborted" }
+echo [format "SOAK MONEND maxipk3=%.2f mode=0x%02x err=0x%x" $maxip [curmode] [r1 @SYM:s_error@]]
+shutdown

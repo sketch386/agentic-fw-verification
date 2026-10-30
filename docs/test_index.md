@@ -85,6 +85,8 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-H1 SDO reads from a USB-CAN adapter (python-can slcan, 1 Mbps), board 2 idle | Pass: 1000/1000 replies, 0.42-1.15 ms, counters clean; PDO/heartbeat/burst from this host Not tested | D-FW-2026-10-30-12 |
 | T-2026-10-30-H2 malformed and rejected frames from a USB-CAN host, board 2 idle | Pass 15/15 | D-FW-2026-10-30-13 |
 | T-2026-10-30-H3 frames sent inside a FUNC_FLASH store window from a USB-CAN host (N=1..10, delay 0..40 ms) | Pass: first 3 kept, rest dropped silently within 15 ms, none lost from 30 ms; PDO/heartbeat in the window, energized Not tested | D-FW-2026-10-30-13 |
+| T-2026-10-30-H4 host watchdog from a USB-CAN host: velocity 0/15 rad/s, torque spin, position, heartbeat-only, PDO-only, recovery | Pass: DAMPING 0.95 s in all, keep-alive by either frame, recovery ok, peak <= 2.0 A | D-FW-2026-10-30-14 |
+| T-2026-10-30-H5 mode requests out of a limiter hold and a 90 rad/s run (5 targets x 2) from a USB-CAN host | Pass 10/10: peak <= 2.44 A, no error; speed 7-9 % over the 100 rad/s limit in holds | D-FW-2026-10-30-14 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items
