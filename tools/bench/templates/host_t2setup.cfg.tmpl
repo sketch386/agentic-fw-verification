@@ -1,0 +1,46 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc r8 {a} { return [expr {([r1 [expr {$a & ~3}]] >> (8 * ($a & 3))) & 0xff}] }
+# Restore the config page of board 2 from the saved copy (docs/bench_data/config_page_backup_board2_2026-10-24.txt) with FLASH register writes: halt, erase page 63, program 6 double words, reset. Works on a hung board (incl. an ECC-damaged page).
+proc fwait {} { for {set k 0} {$k < 4000} {incr k} { if {([r1 0x40022010] & 0x10000) == 0} { return 1 } }; return 0 }
+proc erase_page {n} {
+  mww 0x40022010 0xC3FB
+  mww 0x40022014 [expr {(1 << 1) | ($n << 3)}]
+  mww 0x40022014 [expr {(1 << 1) | ($n << 3) | (1 << 16)}]
+  fwait
+  mww 0x40022010 0xC3FB
+}
+proc program_words {addr words} {
+  mww 0x40022014 1
+  for {set k 0} {$k < [llength $words]} {incr k 2} {
+    mww [expr {$addr + 4*$k}] [expr {[lindex $words $k] & 0xFFFFFFFF}]
+    mww [expr {$addr + 4*$k + 4}] [expr {[lindex $words [expr {$k+1}]] & 0xFFFFFFFF}]
+    fwait
+    mww 0x40022010 0xC3FB
+  }
+}
+proc trailer {seq} { return [list $seq [expr {(~$seq) & 0xFFFFFFFF}]] }
+proc trailer {seq} { return [list $seq [expr {(~$seq) & 0xFFFFFFFF}]] }
+set rec {0x4d435347 0x00000002 0x00000001 0x000003e8 0x41700000 0x47450000 0x0000000e 0x3fa5c602 0x00001388 0x00000001 0x3f7bf488 0xe6476105}
+proc unlock {} { mww 0x40022008 0x45670123; mww 0x40022008 0xCDEF89AB }
+proc state {} { return [format "ecc_mask=%d,slot=0x%02x,seq=%d,defaulted=%d,mode=0x%02x,s_error=0x%x" [r8 @SYM:s_ecc_mask@] [r8 @SYM:s_active_slot@] [r1 @SYM:s_active_seq@] [r8 @SYM:s_defaulted@] [r8 @SYM:s_mode@] [r1 @SYM:s_error@]] }
+# T-2026-10-30-T2 (reviewer T2): a half-written double word in the page that is NOT in use. Page 63 holds the legacy record; page 62 gets a complete record (seq 2) in which ONE double word is
+# damaged by programming it a second time with different data (the flash cannot hold two codewords: the ECC no longer matches, a read raises the ECC NMI). @SECS@ resets per case.
+# Cases (index of the damaged double word of page 62): 0 = record start, 3 = middle of the record, 6 = the trailer. Row: SOAK T2,<case>,<n>,state. Pass (proposed): every boot reaches main, defaulted=0, slot 0xFF never,
+# the legacy page 63 record is in use whenever the damaged page has an ECC fault or fails validation, ecc_mask bit 1 set when the damaged word was read.
+proc damage {addr} {
+  mww 0x40022014 1
+  mww $addr 0x00000000; mww [expr {$addr + 4}] 0x00000000
+  fwait
+  mww 0x40022010 0xC3FB
+}
+# T2 setup: @SECS@ = case (damaged double word index of page 62). Page 63 = legacy record, page 62 = record seq 2 with one double word programmed twice.
+halt
+unlock
+erase_page 63; erase_page 62
+program_words 0x0801F800 $rec
+program_words 0x0801F000 [concat $rec [trailer 2]]
+damage [expr {0x0801F000 + 8 * @SECS@}]
+mww 0x40022014 [expr {1 << 31}]
+echo "SOAK T2SETUP,case=@SECS@,page62=[format %08x [r1 0x0801F000]] [format %08x [r1 0x0801F018]] [format %08x [r1 0x0801F030]] [format %08x [r1 0x0801F034]]"
+shutdown

@@ -230,3 +230,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-08 | 2026-10-30 | Third-pass candidate review: remaining items dropped with reasons; MODE_CURRENT without CAN path and the 0x400 latch decided as keep | decisions/2026-10.md |
 | D-FW-2026-10-30-09 | 2026-10-30 | Independent review of stall/two-page/OV commits: stale stall counter fixed (FAULT-POLICY, 340 ms to 1.09 s); pose-hold and IDLE-vs-DAMPING escalated; restore procedure corrected | decisions/2026-10.md |
 | D-FW-2026-10-30-10 | 2026-10-30 | T1 power cuts in the config erase window: 119/119 clean, trial 120 and board 2 probe lost (inconclusive, rig) | decisions/2026-10.md |
+| D-FW-2026-10-30-11 | 2026-10-30 | T2 corrupted record in the unused config page: 75/75 resets keep page 63; ECC fault injection not achieved | decisions/2026-10.md |
