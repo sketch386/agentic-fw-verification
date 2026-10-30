@@ -1,0 +1,5 @@
+# Autonomous progress
+- Cycle 1 (2026-10-30): static analysis clean; independent Reviewer on the three fault-handling commits -> stale stall counter confirmed on hardware (340 ms vs 1.09 s), fixed, regression clean, merged (1036022). Both boards reflashed with the plain master image (75288 B, verify rc 0), board 2 config page identical to the saved copy, relays open.
+- Earlier cycles: see campaign reports for 10-28, 10-29, 10-30.
+- Decisions pending the Owner: D-FW-2026-10-30-09 (hold policy, reaction), D-FW-2026-10-30-08 (kept MODE_CURRENT and 0x400 latch).
+- Next: audit the other consecutive-tick counters for the same stale-state pattern, then reviewer T1/T2 when the supply is at 22 V.

@@ -1,0 +1,2 @@
+# Coverage gaps (index)
+Current lists: `docs/test_index.md` 'Not tested' sections (latest: 2026-10-30 third pass) and `docs/open_gaps.md`. Not testable on this rig: loaded runs, thermal, HW-005, HW-001, real regen, real stall, sub-3 s power interruptions, board 1 cycled with board 2 energized, real ADC/encoder hardware faults, 49.7-day uptime. Partly open: counter-reset audit of s_overcurrent_ticks/s_overspeed_ticks (same pattern as the stall counter, not examined), calibration-sequence stack depth (static 144 B frame only), the reviewer tests T1, T2, T4, T5.

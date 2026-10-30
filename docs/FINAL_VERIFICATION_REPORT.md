@@ -1,0 +1,2 @@
+# Final verification report: NOT FINAL
+Convergence has not been reached: the Reviewer found a real defect in the latest cycle, the sibling counters are unaudited, and four reviewer tests are open. Verified so far: see `test_campaign_2026-10-30_report.md` and the other reports. Firmware revision verified on hardware for the stall fix: master 1036022 (hook build of the same source). Residual risks: `COVERAGE_GAPS.md`. This file will be replaced when the convergence criteria of the directive are met.

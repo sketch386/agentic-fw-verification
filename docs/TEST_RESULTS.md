@@ -1,0 +1,2 @@
+# Test results (index)
+All results with status, configuration and criteria: `docs/test_index.md` (one row per T-ID), details in `docs/decisions/2026-10.md` by D-FW ID, raw data in `docs/bench_data/`. Verification level of every result is hardware-in-the-loop on board 2 unless the entry says otherwise; static results: gcc -Wall -Wextra -Wshadow -Wundef -Wdouble-promotion -Wformat=2 -fanalyzer over eight application sources, no warnings (2026-10-30, this session; cppcheck/clang-tidy not installed); independent static review `review_2026-10-30_reviewer.md`.
