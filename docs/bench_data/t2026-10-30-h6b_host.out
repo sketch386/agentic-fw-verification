@@ -1,0 +1,1 @@
+polled 7583 missed 0 bad_lines 0 {'frames': 51333, 'callbacks': 51333, 'drain_cap': 0, 'max_drained': 1, 'max_fill': 1, 'fifo_lost': 0, 'err': 0, 'errcount': 0}

@@ -1,0 +1,8 @@
+
+SOAK SSSTART vbus=22.003 mode=0x00 err=0x0
+SOAK ST,A,a1,frozen_angle=8,trip_ms=1095,mode=0x01,s_error=0x400000,iq_max=0.678,ipk3=0.65,vel=0.00
+SOAK ST,A,a2,frozen_angle=57,trip_ms=1095,mode=0x01,s_error=0x400000,iq_max=0.677,ipk3=0.56,vel=0.00
+SOAK ST,A,a3,frozen_angle=56,trip_ms=1102,mode=0x01,s_error=0x400000,iq_max=0.644,ipk3=0.59,vel=0.00
+SOAK SSEND mode=0x00 err=0x0
+
+

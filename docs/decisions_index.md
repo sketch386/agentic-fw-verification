@@ -236,3 +236,5 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-14 | 2026-10-30 | H4/H5 real-host watchdog and limiter transitions: DAMPING at 0.95 s in all modes, keep-alive by heartbeat or PDO alone, transitions <= 2.44 A; 7-9 % speed overshoot of the 100 rad/s limit noted; no change | decisions/2026-10.md |
 | D-FW-2026-10-30-15 | 2026-10-30 | Stall timer must survive closed-loop to closed-loop requests: alternating host defeated it (no trip in 4.5 s); reset only for a new session, trips at 1.53 s (FAULT-POLICY) | decisions/2026-10.md |
 | D-FW-2026-10-30-16 | 2026-10-30 | H6 host-driven 420 s soak: board side clean (peak 1.17 A, no unwanted DAMPING); host poll result invalid (harness fixed) | decisions/2026-10.md |
+| D-FW-2026-10-30-17 | 2026-10-30 | Stall timer defeated by 100 ms mode alternation (no trip in 6 s): drain-free 94 ms grace after each closed-loop request, trips at 1.30 s (FAULT-POLICY) | decisions/2026-10.md |
+| D-FW-2026-10-30-18 | 2026-10-30 | H6b host soak with fixed harness: 7583 SDO polls 0 missed, Rx counters clean, board clean | decisions/2026-10.md |

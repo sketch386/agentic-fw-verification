@@ -1085,6 +1085,9 @@ static uint32_t s_overcurrent_ticks = 0U;
 #define FOC_STALL_SPEED_RAD_S          2.0f
 #define FOC_STALL_TRIP_TICKS           10600U
 static uint32_t s_stall_ticks = 0U;
+/* After a closed-loop to closed-loop request the current target restarts from 0 and the outer loop needs a few ms to refill it: those ticks must not drain the stall counter, or a host that alternates modes every 100 ms keeps a blocked rotor from ever tripping (D-FW-2026-10-30-17). Qualifying ticks still count. */
+#define FOC_STALL_GRACE_TICKS          1000U   /* about 94 ms */
+static uint32_t s_stall_grace_ticks = 0U;
 
 #define FOC_CURRENT_SENSE_COAST_TICKS  2U   /* ticks in a row without a completed injected sequence: stop driving */
 #define FOC_CURRENT_SENSE_TRIP_TICKS   4U   /* ... and trip to IDLE with ERROR_CURRENT_SENSE_FAULT */
@@ -1378,8 +1381,10 @@ void FocController_tick(void) {
       /* closed-loop to closed-loop request: the stall timer keeps running, a host that alternates modes must not defeat it (reviewer 2, D-FW-2026-10-30-15) */
       s_cc.i_q_target = 0.f;
       s_cc.i_d_target = 0.f;
+      s_stall_grace_ticks = FOC_STALL_GRACE_TICKS;
     } else {
-      s_stall_ticks = 0U;   /* new session (from IDLE/DAMPING/DISABLED/override): start the stall timer from zero, the counter is only updated inside the commutated block (reviewer F3, D-FW-2026-10-30-09) */
+      s_stall_ticks = 0U;
+      s_stall_grace_ticks = 0U;   /* new session (from IDLE/DAMPING/DISABLED/override): start the stall timer from zero, the counter is only updated inside the commutated block (reviewer F3, D-FW-2026-10-30-09) */
       CurrentController_reset(&s_cc);
     }
     PositionController_reset(&s_pc);
@@ -1624,8 +1629,11 @@ void FocController_tick(void) {
           tripToIdle(ERROR_STALL);
           return;
         }
-      } else {
+      } else if (s_stall_grace_ticks == 0U) {
         s_stall_ticks = (s_stall_ticks > 8U) ? (s_stall_ticks - 8U) : 0U;
+      }
+      if (s_stall_grace_ticks > 0U) {
+        s_stall_grace_ticks--;
       }
     } else {
       s_stall_ticks = 0U;
