@@ -1,0 +1,56 @@
+# Independent review, 2026-10-30 autonomous fault-handling commits (reviewer, read-only)
+
+Scope: HEAD 58eab38. Static review of `git diff known-good-pre-two-page..master` (Core, linker) plus the records D-FW-2026-10-30-03/-04/-06 and docs/open_gaps.md. No hardware was run by the reviewer; every statement below is from code or from the developer's own records, cited file:line. Line numbers are of HEAD.
+
+## Verdicts
+
+| Commit | Verdict |
+|---|---|
+| 3377950 / 3a4cb2b two-page config | ACCEPTED, with two small follow-ups (F1, F2) |
+| f124888 stall detection | REVISION REQUIRED (F3 stale counter, F4 hold-against-load policy, F5 fail-safe direction) |
+| b4eca05 OV error | ACCEPTED (one cosmetic note) |
+
+## 1. Two-page config record (Core/Src/config_store.c, stm32g4xx_it.c, STM32G431xx_FLASH.ld)
+
+What I checked and found sound:
+- Failure ordering. `ConfigStore_save` picks the OTHER slot (config_store.c:313), erases it (:321-:331), programs struct then trailer last (:334-:346) and updates `s_active_slot/seq` only if every step and the lock returned HAL_OK (:358-:362). An erase or program error therefore leaves the old record and the RAM bookkeeping consistent; the next store targets the same (garbage) slot and re-erases it. A store cut between struct and trailer yields a CRC-valid record with an erased trailer = "legacy seq 0" (:197-:198); it loses to any active record with seq >= 1 and ties to slot 0 when both are 0 (:222). I could not construct a case where the half-written slot beats the intact one except seq wrap (below).
+- Trailer integrity: `{seq, ~seq}` in one 64-bit program at offset 48 (aligned, 56 B < 2048 B page). A half-programmed trailer fails `t1 == ~t0` (:200) or raises an ECC NMI (then masked, :189).
+- Seq compare is wrap-safe (`(int32_t)(seq[1]-seq[0]) > 0`, :221). A store after 0xFFFFFFFF writes seq 0 with trailer `{0,0xFFFFFFFF}`, valid. Unreachable in practice (flash endurance is far below 2^24 stores); the SDO 0x250 mask to 24 bits (:251) is display-only, not used in any compare. No finding.
+- IWDG: store takes ~22 ms (records) versus a 1 s IWDG; both hooks refuse while energized via `ModeStateMachine_beginFlashOp` (:394-:407). Fine.
+- Linker: FLASH shrinks 126K to 124K, CONFIG 4K at 0x0801F000 (STM32G431xx_FLASH.ld:74-75); no SECTIONS rule uses CONFIG, so a reflash of the ELF does not erase pages 62/63. I did not rebuild to confirm the image is below 124K (the developer's flash/size output is not in the cited records): recommend CI prints `arm-none-eabi-size` margin.
+- ECC NMI: handler checks ECCD and both-page range (stm32g4xx_it.c:90-94, config_store.c:176-178), records per page, clears ECCD, returns. `slotRecord` discards a slot after reading both record and trailer (:189-:191). Evidence: 9 of 300 reset trials hit it (D-FW-2026-10-30-04).
+
+Findings:
+- F1 (medium, procedure). Stale higher-sequence record wins silently. CLAUDE.md's restore procedure (`STM32_Programmer_CLI -w <12-word bin> 0x0801F800`, "Autonomous campaign 2026-10-28/29" bullet) writes page 63 only, as a legacy seq-0 record. If page 62 holds any valid record (seq >= 1, newer by `loadOrDefault`, config_store.c:221), the restore is ignored with no indication except SDO 0x250 bit 24. The developer's note says `host_pagerestore` also erases page 62 but CLAUDE.md still shows the bare CLI line. Fix: update the procedure to erase 0x0801F000 first (or write both pages), and check SDO 0x250 after any restore.
+- F2 (low, untested). Partially erased page: a power cut during the ERASE of the target slot (which held record N-1) can leave a page that reads as a valid-looking but weakly-erased N-1 or as ECC garbage. N still wins, and 40 real power cuts passed, so low risk; but the 40 cuts were random delays on one board at one supply slew (the record's own "not covered" list). Suggested test T1.
+- Note: the reader of `NMI` timing: `slotRecord` relies on the NMI having been taken before line :189 executes. I have no basis to claim the NMI is precise for data reads on this part; the 9 observed hits show it worked in those cases. Suggested test T2 covers it.
+
+## 2. Stall detection (Core/Src/foc_controller.c:1082-1087, :1606-:1630)
+
+What is sound: demand is read from the clamped target (CurrentController_update clamps in place, current_controller.c:81), the leaky counter tolerates noise, lim uses `min(i_limit, torque_limit/kt_gr)`, `s_pc.gear_ratio` is 1.0 unless changed (position_controller.c:67, only default set), so 2 rad/s is rotor-side as the comment claims. Host gear_ratio (SDO 0x01C) is a separate variable (foc_controller.c:1902) and does not enter the test.
+
+- F3 (medium, bug). The counter is not reset when the controller leaves a commutated mode. The block sits inside `if (is_commutated_mode || mode == MODE_CALIBRATION)` (:1582 to :1642). The `else s_stall_ticks = 0` at :1628-:1630 runs only for CALIBRATION and the override modes, never in IDLE/DAMPING/DISABLED, where the block is not entered. A host (or watchdog, or other trip) that leaves the stalled state at, say, 0.9 s with s_stall_ticks near 9500 and re-enters a closed-loop mode keeps that count; a normal start that sits at the limit for a few ms then trips within ~0.1 s of the new session with ERROR_STALL. Only `tripToIdle(ERROR_STALL)` (:1621) zeroes it. Same pattern exists for `s_overcurrent_ticks`, but those are consecutive-tick counters that cannot hold large stale values after a clean tick. Fix: zero it at mode entry or in an else outside the energized block. Test T3.
+- F4 (high for humanoid use, policy). Holding a pose against gravity is indistinguishable from a stall. Position or torque mode with the clamped demand >= 90% of the lesser limit (0.9 x 0.4 Nm = 0.36 Nm rotor-side on defaults, i.e. 5.4 Nm joint at 15:1) and |rotor speed| < 2 rad/s (= 0.13 rad/s joint) trips to IDLE after 1.0 s (:1619-:1621). That is a legitimate static hold (knee in a squat, shoulder with payload, a joint slowly creeping under load below 0.13 rad/s). Additionally in UV warning (<21 V) `i_limit` is halved (:1131, :1230), and `lim` follows `s_cc.i_limit`, so the pinned threshold halves too: sag near the end of a battery makes ordinary holds read as stall. The developer's record acknowledges that thresholds are an engineer's choice and "pushing into a hard stop in position mode now trips" (D-FW-2026-10-30-03). No test covers a held load; the only positive test froze the encoder at a 0.5 A artificial limit.
+- F5 (policy, needs Owner). The reaction is IDLE (bridge off, joint free). The watchdog and host silence already choose DAMPING (neutral-duty brake, CLAUDE.md "Host silence ... DAMPING"). For a humanoid joint that was holding load, free-fall is the worst of the options; DAMPING, or a reduced-current hold (derate to a fraction of limit and raise a warning error bit) would be safer for the robot while still protecting the winding. No thermal sensor exists, so some bound is still needed. Also: the host can re-enter closed loop immediately (entry clears errors, mode_state_machine.c:795) and repeat 1 s bursts at the limit with no cooldown; the stall trip therefore bounds each burst, not the duty cycle.
+- Minor false negatives / oddities: (a) `s_pc.velocity_valid == false` resets the counter to 0 (the else at :1628), so a stalled rotor with repeated velocity-window reseeds never accumulates; (b) the counter keeps advancing on ticks where output is coasting (stale-encoder path returns after :1606, so demand that is not applied still counts); (c) in MODE_CURRENT the torque limit is not applied to the demand but still enters `lim`, so with a motor whose torque_limit/kt is below i_limit, a modest current demand counts as pinned (value-dependent; kt of the real motor is unconfirmed, KGR-20260830-01); (d) counter is uint32 and trips at 10600, no overflow; reversal through zero speed is covered by the leak (-8/tick versus +1) and by the 90% demand condition; start from rest drains at once, per the developer's control runs.
+
+## 3. OV error (foc_controller.c:1185-1188)
+
+- No chatter or latch problem: the new line is an idempotent OR into `s_error` under PRIMASK (mode_state_machine.c:146-173). OV state itself has 0.2 V hysteresis (25.6/25.4, :1113-:1114, :1172-:1183), and the bit is not cleared on release, consistent with all other error bits.
+- Interplay with entry: closed-loop entry zeros `s_error` (mode_state_machine.c:795) and the main loop re-raises 0x80 on the next bus sample if OV is still active and energized. Mode entry is gated only by `FocController_busEntryAllowed` (UV and bus-ever-measured, foc_controller.c:1138-:1155), which does not look at OV or `s_error`, and nothing in the repo reads `ModeStateMachine_getError()` as an entry condition (grep: only motor_hal.c:302 for the encoder bit and main.c:804 for reporting). So a bus above 25.6 V cannot block entry through this change. The regen cut (:1689) is untouched.
+- Race (cosmetic): `energized` is sampled at the top of the service function (:1166); a trip to IDLE in the tick ISR between that read and the set can leave a stale 0x80 after the fall to IDLE. Harmless: it is cleared at the next entry.
+- Evidence gap (already stated by the developer): no real regen bus rise, energized release not exercised. Not blocking.
+
+## Proposed tests (board 2, no load, 22 V, 1 A)
+
+- T1 (config): 200 relay power cuts timed to the ERASE window (0-10 ms after the FUNC_FLASH request) at a 1 ms-step sweep, from state "page 62 active" and "page 63 active". Accept: 0 boots with `defaulted` (SDO 0x24C) != 0, 0 hangs, SDO 0x250 shows a sequence equal to the old or the new one every time, and a subsequent store succeeds and increments the sequence by exactly 1.
+- T2 (ECC race): with SWD, program a single 32-bit half of a double word in the other page (ECC invalid), reset 100 times. Accept: 100 boots, 0 hangs, active slot is the intact page, mask bit set for the bad page.
+- T3 (F3): halt, write `s_stall_ticks = 10000` by SWD, set IDLE, enter VELOCITY with the encoder-freeze hook and a limit lowered to 0.5 A. Accept: ERROR_STALL trips at 1.0 s +/- 0.1 s after entry (fails on current code, where it trips within about 60 ms).
+- T4 (F4/hold): bench with a torque-limit-equivalent demand (lower limit by SWD, hook-hold the encoder moving at 0.5 rad/s rotor via a slow position ramp) in POSITION mode for 5 s. Accept criteria must be defined by the Owner; the test should record the time to ERROR_STALL, expected 1.0 s on current code, and then pass with the revised policy.
+- T5 (UV scaling): at 20.5 V (UV warn, below 21.0 V) with the limit hook set so a typical hold demand is 60% of the nominal limit. Accept: no ERROR_STALL for 10 s if the policy intends holds up to nominal limit to survive sag; otherwise document that it trips.
+- T6 (config restore): flash a backup of an older config with the CLI line in CLAUDE.md after 3 stores. Accept: SDO 0x250 reports the restored record (it currently will not).
+
+## Summary of required actions
+1. F3: reset the stall counter on session entry or when leaving commutated modes (code change).
+2. F4/F5: Owner decision on hold-against-load behavior and on IDLE versus DAMPING or derate for a humanoid before any loaded run.
+3. F1: correct the restore procedure in CLAUDE.md.

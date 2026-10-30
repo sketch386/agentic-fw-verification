@@ -1,0 +1,93 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# T-2026-10-30-S2 (Reviewer F3): a stall counter left near its trip count by an earlier session must not carry into the next session. Same set-up as host_stall case A (limit @SECS@/100 A, frozen angle, velocity 10 rad/s);
+# the counter is preset by SWD in IDLE (a1: 10000, a2: 0 as the control). Proposed pass: trip at 1.0 s +-0.15 s after entry in both cases (carried-over counter: trip about 60 ms after entry). Bus bounds raised to 25.5 V (supply at 25.4 V).
+# T-2026-10-30 P3 text follows: stall detection without a real stall. The current limit is lowered to @SECS@/100 A (s_i_limit_base and s_cc.i_limit, so the supply stays far below 1 A), then
+#  A: encoder angle frozen (t_enc_freeze, status healthy) in velocity mode with a 10 rad/s demand: the rotor aligns with the frozen field and stalls at the limit; time to the trip, error word, peak;
+#  B: false-trip controls with the same limit: velocity runs at 20 rad/s for 3 s, a start from rest to 70 rad/s demand (current at the limit while accelerating), position hold for 3 s.
+# Aborts (NMT IDLE, unfreeze) on ipk3 3 A, bus out of 21.5..25 V, 4 s without a trip in A, abort.flag. The limit and the freeze are cleared by a reset at the end.
+proc setlimit {a} { set b [f2bits $a]; mww @SYM:s_i_limit_base@ $b; mww @SYM:s_cc@ $b }
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 12000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc rawangle {} { return [expr {[lindex [read_memory [expr {@SYM:s_encoder@ + 4}] 16 1] 0] & 0xFFF}] }
+proc runA {tag hv preset} {
+  global abort
+  if {![waitrest]} { echo "SOAK STSKIP $tag"; return }
+  nmt 0x01; sleep 200
+  mww @SYM:s_stall_ticks@ $preset
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0; mww @SYM:t_enc_freeze@ 0
+  set a [rawangle]
+  mww @SYM:t_enc_freeze@ [expr {0x1000 | $a}]
+  send 0x301 8 0 [f2bits $hv]
+  nmt 0x12
+  set t0 [clock milliseconds]; set tn 0; set iqmax 0.0
+  while {1} {
+    send 0x301 8 0 [f2bits $hv]
+    set iq [expr {abs([ccf 36])}]; if {$iq > $iqmax} { set iqmax $iq }
+    set t [expr {[clock milliseconds] - $t0}]
+    if {[curmode] != 0x12} { break }
+    if {[ipk3] > 3.0 || $t > 4500 || [file exists abort.flag]} { set abort "A $tag t=$t ipk3=[ipk3] mode=[curmode]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.5} { set abort "vbus $vb"; break }
+  }
+  set t [expr {[clock milliseconds] - $t0}]
+  echo [format "SOAK ST,A,%s,frozen_angle=%d,trip_ms=%d,mode=0x%02x,s_error=0x%x,iq_max=%.3f,ipk3=%.2f,vel=%.2f" $tag $a $t [curmode] [r1 @SYM:s_error@] $iqmax [ipk3] [vel]]
+  mww @SYM:t_enc_freeze@ 0
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK SSSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.5 || [curmode] != 0} { echo "SOAK SSABORT start state"; shutdown }
+catch {
+  nmt 0x01; sleep 300
+  setlimit [expr {@SECS@ / 100.0}]
+  foreach s {{a1 0.6667 10000} {a2 0.6667 0} {a3 -0.6667 10000}} { if {$abort == ""} { runA [lindex $s 0] [lindex $s 1] [lindex $s 2] } }
+} cerr
+if {$cerr != ""} { echo "SOAK SSERR $cerr" }
+if {$abort != ""} { echo "SOAK SSABORT $abort" }
+catch { mww @SYM:t_enc_freeze@ 0; nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+reset run
+sleep 1500
+echo [format "SOAK SSEND mode=0x%02x err=0x%x" [curmode] [r1 @SYM:s_error@]]
+shutdown

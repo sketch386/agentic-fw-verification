@@ -79,6 +79,7 @@ Status words: Pass, Pass with finding, Partly, Not tested, Omitted (Owner), Repo
 | T-2026-10-30-L2 1 h spin at 20 rad/s with reversals every 120 s | Pass: 0 errors, peak 0.73 A, iq drift 0.001 A | D-FW-2026-10-30-05 |
 | T-2026-10-30-OV energized OV regen cut at 25.8 V, board 2, 10 rad/s braking demands vs control | Pass with finding: cut removes braking demand; ERROR_OVER_VOLTAGE missing at entry above the trip, fixed (FAULT-POLICY); regen bus rise not measurable at no load | D-FW-2026-10-30-06 |
 | T-2026-10-30-S1 stack high-water mark (paint over SWD, hostile matrix + 90 s mode storm, bus 25.4 V) | Pass: 1140 B used of 20.5 KB; calibration sequence not measured | D-FW-2026-10-30-07 |
+| T-2026-10-30-S2 stale stall counter carried into a new session (counter preset 10000, frozen angle) | Fail before (trip at 340 ms), Pass after the reset on mode change (1.09 s x3); controls and 60 s storm clean | D-FW-2026-10-30-09 |
 | AS5600 I2C stuck-bus matrix | Pass 7/7 on merged build (non-motion); 16/16 (k 0..7, resume and reset) on the 2026-10-29 final image | D-FW-2026-10-21-06; D-FW-2026-10-29-09 |
 
 ## Other HW items

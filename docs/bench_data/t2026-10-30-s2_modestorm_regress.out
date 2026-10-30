@@ -1,0 +1,12 @@
+
+SOAK MSSTART vbus=25.405 mode=0x00 err=0x0
+SOAK MS,damping,n=107,peak3=1.82
+SOAK MS,idle,n=95,peak3=0.65
+SOAK MS,m10,n=100,peak3=0.59
+SOAK MS,m11,n=107,peak3=0.59
+SOAK MS,m12,n=113,peak3=0.70
+SOAK MS,m13,n=115,peak3=0.70
+SOAK MS,vtarget,n=231,peak3=0.70
+SOAK MSEND mode=0x10 s_error=0x0 v=-0.7
+
+
