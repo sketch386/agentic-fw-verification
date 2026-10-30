@@ -34,7 +34,7 @@ try:
         time.sleep(0.01)
     pdo2(0.0); time.sleep(0.5)
     r = {k: sdo_read(bus, p) for k, p in dict(frames=0x20C, callbacks=0x210, drain_cap=0x214, max_drained=0x218, max_fill=0x21C, fifo_lost=0x220, err=0x240, errcount=0x244).items()}
-    print("polled", polled, "missed", missed, {k: v for k, v in r.items()})
+    print("polled", polled, "missed", missed, "bad_lines", TolerantBus.bad_lines, {k: v for k, v in r.items()})
 finally:
     nmt(0x01); time.sleep(0.1); nmt(0x01)
     bus.shutdown()

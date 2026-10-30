@@ -1,13 +1,1 @@
-Traceback (most recent call last):
-  File "<FW_REPO_ROOT>\tools\bench\host\h6_soak.py", line 27, in <module>
-    if sdo_read(bus, p, 0.1) is None: missed += 1
-       ~~~~~~~~^^^^^^^^^^^^^
-  File "<FW_REPO_ROOT>\tools\bench\host\hostlib.py", line 18, in sdo_read
-    m = bus.recv(timeout)
-  File "<PYTHON_ENV>\Lib\site-packages\can\bus.py", line 121, in recv
-    msg, already_filtered = self._recv_internal(timeout=time_left)
-                            ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
-  File "<PYTHON_ENV>\Lib\site-packages\can\interfaces\slcan.py", line 318, in _recv_internal
-    dlc = int(string[9], 16)
-              ~~~~~~^^^
-IndexError: string index out of range
+polled 7745 missed 6492 bad_lines 1 {'frames': None, 'callbacks': None, 'drain_cap': None, 'max_drained': None, 'max_fill': None, 'fifo_lost': 1102067864, 'err': None, 'errcount': None}
