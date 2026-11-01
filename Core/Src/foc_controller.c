@@ -1045,6 +1045,11 @@ static void runCalibrationSequence(uint32_t my_generation) {
  * ------------------------------------------------------------------------------------------- */
 #define FOC_OVERCURRENT_FACTOR      1.5f   /* trip at this multiple of the controller current limit */
 #define FOC_OVERCURRENT_TRIP_TICKS  3U     /* consecutive ticks (300 us) above the trip current */
+/* The trip follows the active limit (D-FW-2026-11-01-10, library OB-02): in the closed-loop and voltage-override modes it is FOC_OVERCURRENT_FACTOR times the lesser of the live current limit and the torque
+ * limit (the same effective limit the stall check uses), never below FOC_OVERCURRENT_FLOOR_A and never above the ceiling set at init (1.5 x the configured limit, 7.5 A on 5 A). The floor is the engineer's choice:
+ * the 3-tick phase peak with a 0.49 A command was 0.70 A at 80 rad/s (D-FW-2026-10-28-05), 1.43 x, so a trip at exactly 1.5 x a 0.5 A limit (0.75 A) would have no margin against the current-loop ripple. MODE_CALIBRATION
+ * keeps the ceiling (its alignment current is fixed at 1.5 A, independent of the limit). */
+#define FOC_OVERCURRENT_FLOOR_A     1.0f
 #define FOC_DAMPING_COAST_ABOVE_RAD_S  15.0f   /* rotor rad/s: coast (outputs off) above this */
 #define FOC_DAMPING_BRAKE_BELOW_RAD_S  10.0f   /* rotor rad/s: short-circuit brake only below this */
 static uint8_t s_damping_coasting = 0U;
@@ -1078,6 +1083,7 @@ static uint32_t s_encoder_stale_ticks = 0U;
 static uint32_t s_bus_stale_ticks = 0U;
 static float s_overcurrent_trip_a = 0.f;   /* 0 = disabled */
 static uint32_t s_overcurrent_ticks = 0U;
+static volatile float s_overcurrent_trip_active_a = 0.f;   /* the threshold used by the last tick's check (SDO 0x254), 0 until a commutated tick has run */
 
 /* Stall detection (D-FW-2026-10-30-03): demanded vector current >= 90 % of the lesser of the live current limit and the torque limit with the rotor slower than 2 rad/s for 1 s (10600 ticks of 94.1 us). The thresholds are
  * the engineer's choice, no motor rating exists (KGR-20260830-01); a normal start from rest leaves the window in a few ms. */
@@ -1106,6 +1112,10 @@ static void tripToIdle(uint32_t error_bits) {
 
 void FocController_setOvercurrentTripA(float trip_a) {
   s_overcurrent_trip_a = (trip_a > 0.f && isfinite(trip_a)) ? trip_a : 0.f;
+}
+
+float FocController_getActiveOvercurrentTripA(void) {
+  return s_overcurrent_trip_active_a;
 }
 
 void FocController_setOverspeedTripRadS(float rad_s) {
@@ -1599,12 +1609,28 @@ void FocController_tick(void) {
     /* Overcurrent: any phase above the trip for FOC_OVERCURRENT_TRIP_TICKS in a row. Skipped until the
      * current offsets are valid this boot (before that the readings are meaningless, e.g. 75 A). */
     if (s_overcurrent_trip_a > 0.f && MotorHAL_areCurrentOffsetsValid()) {
+      float trip_a = s_overcurrent_trip_a;
+      if (mode != MODE_CALIBRATION) {
+        float lim = s_cc.i_limit;
+        float kt_gr = s_pc.torque_constant * s_pc.gear_ratio;
+        if (kt_gr > 1e-6f && s_pc.torque_limit / kt_gr < lim) {
+          lim = s_pc.torque_limit / kt_gr;
+        }
+        float scaled = FOC_OVERCURRENT_FACTOR * ((lim > 0.f) ? lim : 0.f);
+        if (scaled < FOC_OVERCURRENT_FLOOR_A) {
+          scaled = FOC_OVERCURRENT_FLOOR_A;
+        }
+        if (scaled < trip_a) {
+          trip_a = scaled;
+        }
+      }
+      s_overcurrent_trip_active_a = trip_a;
       float ia = (fb.i_a < 0.f) ? -fb.i_a : fb.i_a;
       float ib = (fb.i_b < 0.f) ? -fb.i_b : fb.i_b;
       float ic = (fb.i_c < 0.f) ? -fb.i_c : fb.i_c;
       float imax = (ia > ib) ? ia : ib;
       imax = (imax > ic) ? imax : ic;
-      if (imax > s_overcurrent_trip_a) {
+      if (imax > trip_a) {
         if (++s_overcurrent_ticks >= FOC_OVERCURRENT_TRIP_TICKS) {
           s_overcurrent_ticks = 0U;
           tripToIdle(ERROR_OVER_CURRENT);

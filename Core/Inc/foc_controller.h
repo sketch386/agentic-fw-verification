@@ -93,6 +93,8 @@ void FocController_setVelocityAccelLimit(float accel_rad_s2);
 /* Phase overcurrent trip (A, any phase, 3 consecutive 10 kHz ticks): disables PWM, MODE_IDLE,
  * ERROR_OVER_CURRENT. Default 1.5 x the controller current limit; 0 disables. */
 void FocController_setOvercurrentTripA(float trip_a);
+/* The threshold the last commutated tick compared against, A (SDO 0x254): 1.5 x the effective limit within [1.0 A, ceiling]; the ceiling in MODE_CALIBRATION; 0 before any such tick. */
+float FocController_getActiveOvercurrentTripA(void);
 /* Bus-voltage policy, Owner decision library D-KB-2026-10-02-02 (values are compiled parameters here):
  *  - OV: above 25.6 V (2 samples) the regen cut engages until the bus falls below 25.4 V: a torque command that would
  *    brake the rotor (iq opposite to the speed) is forced to zero, so no power returns to the bus. Bridge-off alone is

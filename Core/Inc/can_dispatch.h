@@ -136,6 +136,7 @@ typedef enum {
    * (an interrupted store leaves an erased page), 0 = a valid record is in use or was saved since. */
   PARAM_CONFIG_DEFAULTED                      = 0x24CU,
   PARAM_CONFIG_SLOT                           = 0x250U,   /* read-only: config record in use, see ConfigStore_getSlotInfo() */
+  PARAM_OVERCURRENT_TRIP_ACTIVE               = 0x254U,   /* read-only float, A: software overcurrent threshold of the last commutated tick (D-FW-2026-11-01-10) */
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
 } CANDispatch_Parameter;

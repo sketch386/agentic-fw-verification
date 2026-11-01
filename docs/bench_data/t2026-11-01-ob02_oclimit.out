@@ -1,0 +1,41 @@
+
+SOAK OCSTART vbus=21.995 mode=0x00 err=0x0 ceiling=7.50 limit=5.00
+SOAK OC,A0_lim5_vd0.60,limit=5.00,vd=0.60,expect=no,got=no,ms_to_trip=-1,ipk3=1.59,active_trip=7.32,s_error=0x0,mode=0x
+22,verdict=ok
+SOAK OC,B0_lim0.2_vd0.60,limit=0.20,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.03,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,C0_lim1.2_vd0.95,limit=1.20,vd=0.95,expect=yes,got=yes,ms_to_trip=0,ipk3=2.09,active_trip=1.80,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,D0_lim1.2_vd0.55,limit=1.20,vd=0.55,expect=no,got=no,ms_to_trip=-1,ipk3=1.38,active_trip=1.80,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,E0_lim0.5_vd0.40,limit=0.50,vd=0.40,expect=no,got=no,ms_to_trip=-1,ipk3=0.88,active_trip=1.00,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,F0_lim0.5_vd0.60,limit=0.50,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.06,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,A1_lim5_vd0.60,limit=5.00,vd=0.60,expect=no,got=no,ms_to_trip=-1,ipk3=1.59,active_trip=7.32,s_error=0x0,mode=0x
+22,verdict=ok
+SOAK OC,B1_lim0.2_vd0.60,limit=0.20,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.03,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,C1_lim1.2_vd0.95,limit=1.20,vd=0.95,expect=yes,got=yes,ms_to_trip=0,ipk3=2.00,active_trip=1.80,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,D1_lim1.2_vd0.55,limit=1.20,vd=0.55,expect=no,got=no,ms_to_trip=-1,ipk3=1.41,active_trip=1.80,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,E1_lim0.5_vd0.40,limit=0.50,vd=0.40,expect=no,got=no,ms_to_trip=-1,ipk3=0.91,active_trip=1.00,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,F1_lim0.5_vd0.60,limit=0.50,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.15,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,A2_lim5_vd0.60,limit=5.00,vd=0.60,expect=no,got=no,ms_to_trip=-1,ipk3=1.59,active_trip=7.32,s_error=0x0,mode=0x
+22,verdict=ok
+SOAK OC,B2_lim0.2_vd0.60,limit=0.20,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.09,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,C2_lim1.2_vd0.95,limit=1.20,vd=0.95,expect=yes,got=yes,ms_to_trip=0,ipk3=1.94,active_trip=1.80,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OC,D2_lim1.2_vd0.55,limit=1.20,vd=0.55,expect=no,got=no,ms_to_trip=-1,ipk3=1.41,active_trip=1.80,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,E2_lim0.5_vd0.40,limit=0.50,vd=0.40,expect=no,got=no,ms_to_trip=-1,ipk3=0.88,active_trip=1.00,s_error=0x0,mode=
+0x22,verdict=ok
+SOAK OC,F2_lim0.5_vd0.60,limit=0.50,vd=0.60,expect=yes,got=yes,ms_to_trip=0,ipk3=1.03,active_trip=1.00,s_error=0x100,mo
+de=0x01,verdict=ok
+SOAK OCEND mode=0x00 err=0x100 limit=5.00
+
+

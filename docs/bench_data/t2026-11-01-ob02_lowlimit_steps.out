@@ -1,0 +1,9 @@
+
+SOAK OVSTART vbus=22.028 mode=0x00 err=0x0
+SOAK OV,limit=0.50,id=0.50,steps=30,worst_ipk3=0.35,trips=0,floor_threshold=1.00
+SOAK OV,limit=0.50,id=0.30,steps=30,worst_ipk3=0.38,trips=0,floor_threshold=1.00
+SOAK OV,limit=0.80,id=0.80,steps=30,worst_ipk3=0.38,trips=0,floor_threshold=1.20
+SOAK OV,limit=0.80,id=0.48,steps=30,worst_ipk3=0.38,trips=0,floor_threshold=1.20
+SOAK OVEND mode=0x00 err=0x0 limit=5.00
+
+

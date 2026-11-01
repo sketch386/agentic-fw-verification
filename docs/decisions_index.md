@@ -252,3 +252,7 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-11-01-07 | 2026-11-01 | T-2026-10-31-07 cuts around the calibration store: 40/40 clean (store completes at 3.978 s) | decisions/2026-11.md |
 | D-FW-2026-11-01-08 | 2026-11-01 | T-2026-10-31-08 150 cuts around the config store, CAN-side verdict: 150/150 clean | decisions/2026-11.md |
 | D-FW-2026-11-01-09 | 2026-11-01 | T-2026-10-31-09 cut while spinning at 40/50 rad/s: 6/6 clean; bus excursion not measured | decisions/2026-11.md |
+| D-FW-2026-11-01-10 | 2026-11-01 | OB-02 FAULT-POLICY: software overcurrent trip follows the active limit (1.5 x, 1.0 A floor, 7.5 A ceiling), SDO 0x254; forced events 18/18, -05 and -06 rerun clean | decisions/2026-11.md |
+| D-FW-2026-11-01-11 | 2026-11-01 | OB-06: fitted FET not settled by records; tracker constants and velocity estimator; 60 s standstill velocity noise (peak 1.395 rad/s VELOCITY, 0.698 CURRENT) | decisions/2026-11.md |
+| D-FW-2026-11-01-12 | 2026-11-01 | OB-03: keep_pi b0e7897 is in the tested image and indexed; stall thresholds are compile-time constants in foc_controller.c | decisions/2026-11.md |
+| D-FW-2026-11-01-13 | 2026-11-01 | OB-05: the 2.53 A peak was a CURRENT request at 96 rad/s; peak current versus speed table | decisions/2026-11.md |

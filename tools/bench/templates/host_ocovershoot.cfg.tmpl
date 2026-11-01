@@ -1,0 +1,76 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+# OB-02 (D-FW-2026-11-01-10) false-trip check at a low limit: regulated d-axis current steps in MODE_CURRENT with the rotor at rest. For each limit (0.5 and 0.8 A) and target (the limit itself, and 1.0 x / 0.6 x it), @SECS@ steps of 300 ms:
+# IDLE, limit set, id target written (s_cc + 48), CURRENT entered, hold, 3-tick peak recorded, expect NO over-current trip (the floor 1.0 A / 1.5 x limit must clear the PI overshoot and the measurement noise). Row: OV,limit,id,step,ipk3,s_error,mode.
+set abort ""
+proc setlimit {a} { set b [f2bits $a]; mww @SYM:s_i_limit_base@ $b; mww @SYM:s_cc@ $b }
+sleep 300
+set v0 [vbus]
+echo [format "SOAK OVSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK OVABORT start state"; shutdown }
+if {[catch {
+  foreach lim {0.5 0.8} {
+    foreach frac {1.0 0.6} {
+      set id [expr {$lim * $frac}]
+      set worst 0.0; set trips 0
+      for {set k 0} {$k < @SECS@ && $abort == ""} {incr k} {
+        nmt 0x01; sleep 150
+        setlimit $lim
+        mww [expr {@SYM:s_cc@ + 44}] 0
+        mww [expr {@SYM:s_cc@ + 48}] [f2bits $id]
+        mww @SYM:s_error@ 0
+        mww @SYM:t_ipk3@ 0
+        nmt 0x10
+        set t0 [clock milliseconds]
+        while {([clock milliseconds] - $t0) < 300} {
+          hb
+          if {[ipk3] > 3.0 || abs([vel]) > 20.0 || [file exists abort.flag]} { set abort "OV lim=$lim id=$id k=$k ipk3=[ipk3]"; break }
+        }
+        set p [ipk3]; if {$p > $worst} { set worst $p }
+        if {([r1 @SYM:s_error@] & 0x100) != 0 || [curmode] != 0x10} { incr trips }
+        nmt 0x01
+      }
+      echo [format "SOAK OV,limit=%.2f,id=%.2f,steps=%d,worst_ipk3=%.2f,trips=%d,floor_threshold=%.2f" $lim $id $k $worst $trips [f32 [r1 @SYM:s_overcurrent_trip_active_a@]]]
+    }
+  }
+} err]} { echo "SOAK OVERR $err" }
+if {$abort != ""} { echo "SOAK OVABORT $abort" }
+catch { setlimit 5.0; mww [expr {@SYM:s_cc@ + 48}] 0; nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK OVEND mode=0x%02x err=0x%x limit=%.2f" [curmode] [r1 @SYM:s_error@] [f32 [r1 @SYM:s_cc@]]]
+shutdown
