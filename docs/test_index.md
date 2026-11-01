@@ -124,3 +124,19 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 - Closed since the third-pass list: SDO polling and Rx counters under energized traffic (H6b), CAN-borne mode storm (H7), braking from 90 rad/s (R1), calibration-sequence stack depth (R2), stall timer vs fast mode alternation (S4; 5 ms accepted, S5).
 - Stall: no real blocked rotor (frozen-angle hook only); draft tests without T-IDs: clamped rotor at a 0.5 A limit expecting a trip at 1.0 to 1.3 s, 85 % hold for 10 min expecting no trip (D-KB-2026-10-30-03); the 0.5 A false-trip controls need a rerun once the rotor starts at that limit; stall thresholds are compile-time constants, not parameters (D-FW-2026-10-30-23).
 - Loaded runs (bench fixture, <= 70 % of the limit, D-FW-2026-10-30-23), thermal (KGR-20261030-01), HW-001 (KGR-20260830-01), HW-005 gate nodes and the DAMPING release window, real regen onto a battery, board 1 HW-002/HW-003, the Jetson host (a USB-CAN adapter was used), PDO/heartbeat frames inside a FUNC_FLASH window while energized, 49.7-day uptime, a real ADC or encoder hardware fault.
+
+## Plan T-2026-10-31 (library bench_test_plan_2026-10-30.md Rev 2); state at 2026-11-01
+| Test | What | Status | Entry |
+|---|---|---|---|
+| T-2026-10-31-01 | Jetson host smoke | Not run: bench disconnected from this PC, and the Jetson is Owner-only | D-FW-2026-11-01-01 |
+| T-2026-10-31-02 | PDO/heartbeat/burst in a FUNC_FLASH window, energized at rest | Not run (bench). The store is refused when energized (0x4000), so the test reduces to the refusal check | D-FW-2026-11-01-01 |
+| T-2026-10-31-03 | CAN bus-off, long short, transceiver touch check | Not run (bench). Datasheet temperature limit not available | D-FW-2026-11-01-01 |
+| T-2026-10-31-04 | Calibration request above 30 rad/s | Not run (bench). Refusal is by source mode, not by speed | D-FW-2026-11-01-01 |
+| T-2026-10-31-05 | Mode requests from POSITION while moving | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-06 | Phase current above 90 rad/s, velocity mode | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-07 | Power cut around the calibration's end-of-sequence store | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-08 | Repeat of T1 (150 cuts, CAN-side verdict) | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-09 | Power cut while spinning at 40 and 50 rad/s (72 held until -10) | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-10 | HW-005 gate nodes and DAMPING release window | Owner at the bench, not started | D-FW-2026-11-01-01 |
+| T-2026-10-31-11 | Clamped-rotor soak at 70 % of the limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |
+| T-2026-10-31-12 | Clamped-rotor stall trip at a 0.5 A limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |

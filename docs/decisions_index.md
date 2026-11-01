@@ -243,3 +243,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-21 | 2026-10-30 | Calibration stack depth at 22 V: 1132 B; calibration good, config restored | decisions/2026-10.md |
 | D-FW-2026-10-30-22 | 2026-10-30 | 5 ms mode alternation still prevents the stall trip because it resets the controller each time: accepted | decisions/2026-10.md |
 | D-FW-2026-10-30-23 | 2026-10-30 | Owner acceptance of the merged FAULT-POLICY commits; stall trip kept (90 % / 2 rad/s / 1 s), reaction IDLE, loaded runs on a bench fixture at <= 70 % of limit until a thermal limit exists | decisions/2026-10.md |
+| D-FW-2026-11-01-01 | 2026-11-01 | OB-01 packet 2 confirmations answered from the code (FUNC_FLASH refused when energized, OC trip 1.5x limit / 3 ticks, calibration refusal by source mode, no erase counter); -01..-09 parked, bench not connected | decisions/2026-11.md |
