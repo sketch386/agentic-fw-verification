@@ -11,6 +11,11 @@ Nothing here powers a clamped rotor by itself. Commands:
                             if the board has not tripped. Refuses unless `release_T12.txt` exists.
 Dry run (`--dry`): never sends a non-zero torque, velocity or position offset (all demands are multiplied by 0), ignores the release files, shortens nothing else. Use it with the rotor free or the board
 in IDLE to check the logging and the timing path. With --dry the stall arms cannot trip; the script reports that and exits normally.
+Go/no-go (D-KB-2026-11-01-08, OB-11), every command and every trial, not in --dry (a dry run prints the verdict and carries on): after the SWD setlimit, SDO 0x254 must read 1.000 A (0.5 A limit; a 5 A
+limit reads 7.317 A, a board that rebooted reads 0 or 7.317). The script first runs a 0.6 s zero-demand CURRENT session so that the main loop has a tick with the new limit, then reads 0x254. It re-reads 0x254
+immediately before every mode request (each step, hold, trial and arm-C cycle) and treats any other value as a reboot or a lost limit: no mode request, exit. During a run the 0x254 value in every poll must stay 1.000.
+hold11 / stall12 also need `step0_result.json` with BOTH modes passed on a CLAMPED rotor (analyze_run.py step0 ... --clamped), not older than 2 h, and the rest angle at the start of the run (runlog RLSTART raw=) within
+--angle-tol counts (default 4, engineer's choice) of the step-0 rest angle: re-seat the clamp, repeat step 0.
 Stop rules (any of them sends NMT IDLE and ends the run with a reason): file stop.flag, error word other than 0 (the latched RX-fault bit 0x400 is ignored), mode other than the commanded one,
 bus outside 21.5..25.0 V, phase current above --iabort (default 1.2 A, 3 consecutive polls; the firmware trip is 1.0 A at a 0.5 A limit and single zero-demand polls reach 0.8 A), winding temperature from --temp-file (the Owner's logger CSV, last numeric field
 in deg C) at 60 C or +20 C over the first reading (no temp file: the script prints a warning every 60 s and the Owner aborts by hand with stop.flag), run time over the limit.
@@ -66,6 +71,7 @@ class Rig:
         elif r["error"] is not None and (r["error"] & ~0x400) != 0: why = "error word 0x%x" % r["error"]
         elif expect_mode is not None and r["mode"] != expect_mode: why = "mode 0x%02x (expected 0x%02x)" % (r["mode"], expect_mode)
         elif not (BUS_MIN <= r["bus"] <= BUS_MAX): why = "bus %.2f V" % r["bus"]
+        elif not self.a.dry and not (abs(r["trip"] - 1.0) <= 0.005): why = "trip threshold SDO 0x254 = %.3f A, not 1.000 (limit lost or board rebooted)" % r["trip"]
         else:
             m = max(abs(r["ia"]), abs(r["ib"]), abs(r["ic"]))
             self.ocount = self.ocount + 1 if m > self.a.iabort else 0
@@ -106,9 +112,51 @@ def preconditions(rig, a, need_limit):
         v = re.findall(r"limit=([\d.]+)", lim[0]) if lim and "RLSTART" in lim[0] else re.findall(r"[^,]*$", lim[0].strip())
         if not v or abs(float(v[0]) - 0.5) > 0.01: sys.exit("limit read back from %s is %s, not 0.5 A" % (a.limit_file, v))
     rig.nmt(0x01); time.sleep(0.2); drain(rig.bus)
+    limit_gate(rig, a, True)
+
+def limit_gate(rig, a, prime):
+    """OB-11 go/no-go: SDO 0x254 must read 1.000 A (+-0.005) at the 0.5 A limit. prime: a 0.6 s zero-demand CURRENT session first, so the threshold shown belongs to a tick with the current limit."""
+    if prime:
+        rig.nmt(0x10)
+        t = time.time()
+        while time.time() - t < 0.6:
+            rig.pdo2(0.0, 0.0); rig.hb(); time.sleep(0.05)
+        rig.nmt(0x01); time.sleep(0.3)
+    v = fl(rig.sdo(0x254, 0.2))
+    ok = abs(v - 1.0) <= 0.005
+    print("go/no-go: SDO 0x254 = %.3f A (required 1.000 A at a 0.5 A limit): %s%s" % (v, "GO" if ok else "NO-GO", "" if ok or not a.dry else "  [dry run: carrying on]"))
+    if not ok and not a.dry:
+        sys.exit("NO-GO: set the limit (setlimit.cfg.tmpl -Arg 50 -Elf <plain elf>) and check it; a 5 A limit reads 7.317 A, a rebooted board 0 or 7.317 A")
+    return ok
+
+def recheck(rig, a):
+    """Before every mode request: the limit must still be there. A reboot returns the 5 A limit (7.317 A) or reads 0 until the first commutated tick."""
+    v = fl(rig.sdo(0x254, 0.2))
+    if abs(v - 1.0) > 0.005:
+        print("limit check before the mode request: SDO 0x254 = %.3f A" % v)
+        if not a.dry:
+            rig.close(); sys.exit("ABORT: limit lost or board rebooted (0x254 = %.3f A), no mode request sent" % v)
+
+def step0_gate(a, runlog_text):
+    """hold11 / stall12 need step 0 passed in both modes on a clamped rotor, under 2 h old, and the same rest angle (re-seated clamp = repeat step 0)."""
+    try:
+        r = json.load(open("step0_result.json"))
+        ms = r["modes"]
+        if not (ms["velocity"]["pass"] and ms["current"]["pass"]): raise ValueError("a mode did not pass")
+        if not r.get("clamped"): raise ValueError("step 0 was not run clamped (analyze_run.py step0 ... --clamped)")
+        if time.time() - min(ms["velocity"]["epoch"], ms["current"]["epoch"]) > 7200: raise ValueError("older than 2 h")
+    except Exception as ex:
+        sys.exit("step 0 gate: %s" % ex)
+    import re
+    m = re.search(r"raw=(\d+)", runlog_text or "")
+    if not m: sys.exit("step 0 gate: the runlog has no RLSTART raw= angle")
+    d = abs(int(m.group(1)) - r["rest_angle"]); d = min(d, 4096 - d)
+    print("rest angle now %s, step 0 %s: difference %d counts (tolerance %d)" % (m.group(1), r["rest_angle"], d, a.angle_tol))
+    if d > a.angle_tol: sys.exit("step 0 gate: the rest angle moved by %d counts since step 0: re-seat means repeat step 0" % d)
 
 def run_mode(rig, a, mode, send_demand, secs, tag):
     """Common loop: send the demand (scaled by 0 in a dry run) + heartbeat every 50 ms, poll the safety set every 200 ms."""
+    recheck(rig, a)
     rig.nmt(mode); time.sleep(0.05)
     t_start = time.time(); t_poll = 0.0; why = None; last = None
     while time.time() - t_start < secs:
@@ -130,11 +178,9 @@ def cmd_step0(rig, a):
 def cmd_hold11(rig, a):
     if not a.dry:
         if not os.path.exists("release_T11.txt"): sys.exit("release_T11.txt missing: -11 is released by a dated Chief Engineer entry, put its ID in that file")
-        try:
-            r = json.load(open("step0_result.json"))
-            if not r.get("pass") or time.time() - r.get("epoch", 0) > 7200: raise ValueError
-        except Exception: sys.exit("step0_result.json missing, not a pass, or older than 2 h")
+        pass
     preconditions(rig, a, True)
+    if not a.dry: step0_gate(a, open(a.limit_file, errors="ignore").read())
     k = 0.0 if a.dry else 1.0
     tq = HOST_TORQUE_035A * k
     print("-11 hold: TORQUE host %.4f Nm (iq %.3f A), %d s%s" % (tq, tq / (15 * 0.082), a.secs, "  [DRY: zero demand]" if a.dry else ""))
@@ -144,6 +190,7 @@ def cmd_hold11(rig, a):
 def cmd_stall12(rig, a):
     if not a.dry and not os.path.exists("release_T12.txt"): sys.exit("release_T12.txt missing: -12 is held")
     preconditions(rig, a, True)
+    if not a.dry: step0_gate(a, open(a.limit_file, errors="ignore").read())
     k = 0.0 if a.dry else 1.0
     results = []
     for trial in range(a.trials):
@@ -153,20 +200,21 @@ def cmd_stall12(rig, a):
             def demand(on, kk=k):
                 if a.arm == "B": rig.pdo2(pos0 + (a.pos_offset * kk if on else 0.0), 0.0)
                 else: rig.pdo3(0.0, HOST_TORQUE_046A * kk if on else 0.0)
+            recheck(rig, a)
             rig.nmt(mode); time.sleep(0.05)
             for _ in range(10): demand(False); rig.hb(); time.sleep(0.05)       # entered at zero demand
             why, _ = rig.snapshot(mode)
             if why: print("not starting:", why); rig.idle(); return
-            t_dem = time.time(); tripped = None; cut = False
+            t_dem = time.time(); tripped = None; cut = False; t_trip = None
             while time.time() - t_dem < a.cut_at + 1.0:
                 demand(True); rig.hb()
                 m = rig.sdo(0x010, 0.03)
                 if m is not None and m != mode:
-                    e = rig.sdo(0x014); tripped = (time.time() - t_dem, m, e); break
+                    e = rig.sdo(0x014); t_trip = time.time(); tripped = (t_trip - t_dem, m, e); break
                 if not cut and time.time() - t_dem >= a.cut_at and not a.dry:
                     rig.cut_power(); cut = True; print("host-side power cut at %.2f s" % (time.time() - t_dem))
                 if os.path.exists("stop.flag"): rig.idle(); print("stop.flag"); return
-            row = dict(arm=a.arm, trial=trial, cycle=cyc, trip_s=None if tripped is None else round(tripped[0], 3), mode=None if tripped is None else tripped[1],
+            row = dict(epoch_demand_ms=int(t_dem * 1000), epoch_trip_ms=None if t_trip is None else int(t_trip * 1000), arm=a.arm, trial=trial, cycle=cyc, trip_s=None if tripped is None else round(tripped[0], 3), mode=None if tripped is None else tripped[1],
                        error=None if tripped is None else tripped[2], power_cut=cut)
             if tripped:
                 time.sleep(0.2); w, r = rig.snapshot(None)
@@ -191,7 +239,7 @@ def main():
     p.add_argument("--limit-file"); p.add_argument("--temp-file"); p.add_argument("--iabort", type=float, default=1.2)
     p.add_argument("--arm", choices=["A", "B", "C"], default="A"); p.add_argument("--trials", type=int, default=3); p.add_argument("--cycles", type=int, default=3)
     p.add_argument("--cooldown", type=float, default=0.0); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
-    p.add_argument("--pos-offset", type=float, default=0.2, dest="pos_offset")
+    p.add_argument("--pos-offset", type=float, default=0.2, dest="pos_offset"); p.add_argument("--angle-tol", type=int, default=4, dest="angle_tol")
     a = p.parse_args()
     if a.cmd == "hold11" and a.secs == 60: a.secs = 600
     if a.cmd == "stall12": a.iabort = max(a.iabort, 1.2)

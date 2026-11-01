@@ -34,12 +34,17 @@ proc vel {} { return [f32 [r1 [expr {@SYM:s_pc@ + 68}]]] }
 # Passive SWD logger for the -11 / -12 sessions and their dry runs (D-FW-2026-11-01-17). Works on the PLAIN image: it only reads ordinary symbols (no hook variables), writes nothing. @SECS@ seconds, stops early if the file stop.flag exists.
 # SOAK RL: a row every 100 ms: epoch_ms, t_ms, rotor speed, iq target, iq measured, id measured, ia, ib, ic, stall counter, stall grace, error word, mode, bus, current limit.
 # SOAK RLW: every 10 s the speed statistics of that window from every sample read (about 400 per second): samples, mean, rms, peak |v|, and the sample counts by size in encoder counts (1 count = 0.698 rad/s): n0 (<0.5 count), n1 (<1.5), n2 (<2.5), n3p (>= 2.5), the largest phase current, the largest stall counter.
+# Window length: 10 s, or the number of ms in the file runlog_win.txt (use 250 for -12 so each trial can be cut out of the RLW rows). Every RL row and RLSTART carry the raw AS5600 angle (counts 0..4095); RLALL the first angle, the last and the largest wrapped excursion from the first.
 # SOAK RLALL: the same for the whole run. Step 0 is judged from these (analyze_run.py): any n3p sample is a fail, the peak must be at most 2 counts.
+proc rawangle {} { return [expr {[lindex [read_memory [expr {@SYM:s_encoder@ + 4}] 16 1] 0] & 0xFFF}] }
 proc rt {x} { if {$x <= 0.0} { return 0.0 }; set y [expr {$x > 1.0 ? $x : 1.0}]; for {set i 0} {$i < 40} {incr i} { set y [expr {0.5 * ($y + $x / $y)}] }; return $y }
 set tr [f32 [r1 @SYM:s_overcurrent_trip_a@]]
 set l0 [ccf 0]; set lb [f32 [r1 @SYM:s_i_limit_base@]]
 if {$tr < 1.0 || $tr > 10.0 || $l0 <= 0.0 || $l0 > 10.0 || ($l0 - $lb > 0.0001 || $lb - $l0 > 0.0001) && ($l0 - 0.5 * $lb > 0.0001 || 0.5 * $lb - $l0 > 0.0001)} { echo "SOAK RLABORT symbol map does not match the flashed image (s_overcurrent_trip_a=$tr, limit=$l0, base=$lb), pass -Elf of the flashed image"; shutdown }
 set Q 0.698
+set WIN 10000
+if {[file exists runlog_win.txt]} { set fh [open runlog_win.txt r]; set WIN [string trim [read $fh]]; close $fh }
+set raw0 [rawangle]; set dmin 0; set dmax 0
 set tstart [clock milliseconds]; set tlast $tstart; set wstart $tstart
 proc zero {} {
   global wn ws wss wpk wa0 wa1 wa2 wa3 wipk wst
@@ -47,7 +52,7 @@ proc zero {} {
 }
 zero
 set tn 0; set ts 0.0; set tss 0.0; set tpk 0.0; set ta0 0; set ta1 0; set ta2 0; set ta3 0; set tipk 0.0; set tst 0
-echo [format "SOAK RLSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x limit=%.3f stall=%d" $tstart [vbus] [curmode] [r1 @SYM:s_error@] [ccf 0] [r1 @SYM:s_stall_ticks@]]
+echo [format "SOAK RLSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x limit=%.3f stall=%d raw=%d win_ms=%d" $tstart [vbus] [curmode] [r1 @SYM:s_error@] [ccf 0] [r1 @SYM:s_stall_ticks@] $raw0 $WIN]
 while {1} {
   set now [clock milliseconds]
   if {$now - $tstart >= @SECS@ * 1000 || [file exists stop.flag]} { break }
@@ -61,10 +66,11 @@ while {1} {
     set st [r1 @SYM:s_stall_ticks@]
     set m [expr {abs($ia)}]; if {abs($ib) > $m} { set m [expr {abs($ib)}] }; if {abs($ic) > $m} { set m [expr {abs($ic)}] }
     if {$m > $wipk} { set wipk $m }; if {$st > $wst} { set wst $st }
-    echo [format "SOAK RL,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,0x%x,0x%02x,%.2f,%.3f" $now [expr {$now - $tstart}] $v [ccf 44] [ccf 36] [ccf 40] $ia $ib $ic $st [r1 @SYM:s_stall_grace_ticks@] [r1 @SYM:s_error@] [curmode] [vbus] [ccf 0]]
+    set rw [rawangle]; set dd [expr {$rw - $raw0}]; if {$dd > 2047} { incr dd -4096 } elseif {$dd < -2048} { incr dd 4096 }; if {$dd < $dmin} { set dmin $dd }; if {$dd > $dmax} { set dmax $dd }
+    echo [format "SOAK RL,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,0x%x,0x%02x,%.2f,%.3f,%d" $now [expr {$now - $tstart}] $v [ccf 44] [ccf 36] [ccf 40] $ia $ib $ic $st [r1 @SYM:s_stall_grace_ticks@] [r1 @SYM:s_error@] [curmode] [vbus] [ccf 0] $rw]
     set tlast $now
   }
-  if {$now - $wstart >= 10000} {
+  if {$now - $wstart >= $WIN} {
     echo [format "SOAK RLW,%d,n=%d,mean=%.3f,rms=%.3f,peak=%.3f,n0=%d,n1=%d,n2=%d,n3p=%d,ipk=%.3f,stall_max=%d" $now $wn [expr {$ws/$wn}] [rt [expr {$wss/$wn}]] $wpk $wa0 $wa1 $wa2 $wa3 $wipk $wst]
     incr tn $wn; set ts [expr {$ts + $ws}]; set tss [expr {$tss + $wss}]; if {$wpk > $tpk} { set tpk $wpk }
     incr ta0 $wa0; incr ta1 $wa1; incr ta2 $wa2; incr ta3 $wa3; if {$wipk > $tipk} { set tipk $wipk }; if {$wst > $tst} { set tst $wst }
@@ -75,6 +81,6 @@ while {1} {
 incr tn $wn; set ts [expr {$ts + $ws}]; set tss [expr {$tss + $wss}]; if {$wpk > $tpk} { set tpk $wpk }
 incr ta0 $wa0; incr ta1 $wa1; incr ta2 $wa2; incr ta3 $wa3; if {$wipk > $tipk} { set tipk $wipk }; if {$wst > $tst} { set tst $wst }
 if {$tn > 0} {
-  echo [format "SOAK RLALL,%d,secs=%d,n=%d,mean=%.3f,rms=%.3f,peak=%.3f,n0=%d,n1=%d,n2=%d,n3p=%d,ipk=%.3f,stall_max=%d,mode_end=0x%02x,err_end=0x%x" [clock milliseconds] [expr {([clock milliseconds]-$tstart)/1000}] $tn [expr {$ts/$tn}] [rt [expr {$tss/$tn}]] $tpk $ta0 $ta1 $ta2 $ta3 $tipk $tst [curmode] [r1 @SYM:s_error@]]
+  echo [format "SOAK RLALL,%d,secs=%d,n=%d,mean=%.3f,rms=%.3f,peak=%.3f,n0=%d,n1=%d,n2=%d,n3p=%d,ipk=%.3f,stall_max=%d,mode_end=0x%02x,err_end=0x%x,raw0=%d,raw_end=%d,raw_dmin=%d,raw_dmax=%d" [clock milliseconds] [expr {([clock milliseconds]-$tstart)/1000}] $tn [expr {$ts/$tn}] [rt [expr {$tss/$tn}]] $tpk $ta0 $ta1 $ta2 $ta3 $tipk $tst [curmode] [r1 @SYM:s_error@] $raw0 [rawangle] $dmin $dmax]
 }
 shutdown

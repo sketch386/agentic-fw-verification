@@ -150,3 +150,4 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | OB-08 hold | 0.35 A hold mode: TORQUE host 0.4305 Nm, encoder frozen, 0.5 A limit | Pass: iq target 0.3500, measured 0.344 to 0.347, no stall count; 0.5658 trips at 1.05 to 1.06 s | D-FW-2026-11-01-17 |
 | OB-08 dry | -11 / -12 scripts and step-0 analysis at zero demand, free rotor | Scripts run; step 0 dry PASS (VELOCITY peak 1.183, CURRENT 0.700 rad/s); nothing clamped | D-FW-2026-11-01-17 |
 | OB-09 | Owner session kit (-10 DAMPING entry, -09 cuts at 30 rad/s) checked without a scope | Scripts run end to end; no scope capture (Owner) | D-FW-2026-11-01-18 |
+| OB-11 dry | -11 / -12 scripts: 0x254 go/no-go, reboot abort, step-0 gate (clamped, both modes, rest angle), -12 trial rates; dry run, nothing clamped | Pass: NO-GO at 5 A, GO at 0.5 A, gates refuse an unclamped or moved step 0 before any demand, a reboot aborts the run and the pre-request check | D-FW-2026-11-01-19 |
