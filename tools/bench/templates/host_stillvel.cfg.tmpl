@@ -1,0 +1,99 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+# OB-06 (c), D-FW-2026-11-01-11: standstill velocity noise. Energized at zero demand with the rotor free and unclamped, 60 s in MODE_VELOCITY (target 0, a zero PDO_2 and a heartbeat about every 100 ms) and then 60 s in MODE_CURRENT (iq = id = 0,
+# no velocity feedback into the current, heartbeats only). The velocity is s_pc.velocity_measured (rotor rad/s, the window estimate the stall check, the velocity loop and the SDO use), sampled over SWD in a tight loop (about 400 to 700 samples/s,
+# so it can miss an extreme between two samples). Per 10 s window and for the whole run: samples, mean, rms, peak |v|, share of samples with |v| > 0.5, > 1.0 and > 2.0 rad/s, worst 3-tick phase current, bus, mode, s_error.
+# Aborts (NMT IDLE) on ipk3 3 A, |v| 20 rad/s, bus out of 21.5..25 V, mode change, abort.flag.
+set abort ""
+proc rt {x} { if {$x <= 0.0} { return 0.0 }; set y [expr {$x > 1.0 ? $x : 1.0}]; for {set i 0} {$i < 40} {incr i} { set y [expr {0.5 * ($y + $x / $y)}] }; return $y }
+proc run60 {tag mode secs} {
+  global abort
+  nmt 0x01; sleep 200
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  mww [expr {@SYM:s_cc@ + 44}] 0
+  mww [expr {@SYM:s_cc@ + 48}] 0
+  if {$mode == 0x12} { send 0x301 8 0 0 }
+  nmt $mode
+  sleep 300
+  if {[curmode] != $mode} { echo "SOAK SV,$tag,entry refused mode=[format 0x%02x [curmode]] err=[format 0x%x [r1 @SYM:s_error@]]"; return }
+  set tstart [clock milliseconds]
+  set wstart $tstart
+  set n 0; set s 0.0; set ss 0.0; set pk 0.0; set c05 0; set c10 0; set c20 0
+  set N 0; set S 0.0; set SS 0.0; set PK 0.0; set C05 0; set C10 0; set C20 0
+  set thb 0
+  while {$abort == ""} {
+    set now [clock milliseconds]
+    if {$now - $tstart >= $secs * 1000} { break }
+    if {$now - $thb >= 100} { hb; if {$mode == 0x12} { send 0x301 8 0 0 }; set thb $now }
+    set v [vel]; set a [expr {abs($v)}]
+    incr n; set s [expr {$s + $v}]; set ss [expr {$ss + $v*$v}]
+    if {$a > $pk} { set pk $a }
+    if {$a > 0.5} { incr c05 }; if {$a > 1.0} { incr c10 }; if {$a > 2.0} { incr c20 }
+    if {$now - $wstart >= 10000} {
+      echo [format "SOAK SVW,%s,t=%d,n=%d,mean=%.3f,rms=%.3f,peak=%.3f,gt0.5=%.3f,gt1.0=%.3f,gt2.0=%.3f,ipk3=%.2f,vbus=%.2f,mode=0x%02x,s_error=0x%x" $tag [expr {($now - $tstart)/1000}] $n [expr {$s/$n}] [rt [expr {$ss/$n}]] $pk [expr {double($c05)/$n}] [expr {double($c10)/$n}] [expr {double($c20)/$n}] [ipk3] [vbus] [curmode] [r1 @SYM:s_error@]]
+      set N [expr {$N + $n}]; set S [expr {$S + $s}]; set SS [expr {$SS + $ss}]; if {$pk > $PK} { set PK $pk }
+      set C05 [expr {$C05 + $c05}]; set C10 [expr {$C10 + $c10}]; set C20 [expr {$C20 + $c20}]
+      set n 0; set s 0.0; set ss 0.0; set pk 0.0; set c05 0; set c10 0; set c20 0
+      set wstart $now
+    }
+    if {[ipk3] > 3.0 || $a > 20.0 || [curmode] != $mode || [file exists abort.flag]} { set abort "$tag v=$v ipk3=[ipk3] mode=[curmode]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  set N [expr {$N + $n}]; set S [expr {$S + $s}]; set SS [expr {$SS + $ss}]; if {$pk > $PK} { set PK $pk }
+  set C05 [expr {$C05 + $c05}]; set C10 [expr {$C10 + $c10}]; set C20 [expr {$C20 + $c20}]
+  if {$N > 0} {
+    echo [format "SOAK SVALL,%s,secs=%d,n=%d,mean=%.3f,rms=%.3f,peak=%.3f,gt0.5=%.4f,gt1.0=%.4f,gt2.0=%.4f,ipk3=%.2f,s_error=0x%x,mode=0x%02x" $tag [expr {([clock milliseconds] - $tstart)/1000}] $N [expr {$S/$N}] [rt [expr {$SS/$N}]] $PK [expr {double($C05)/$N}] [expr {double($C10)/$N}] [expr {double($C20)/$N}] [ipk3] [r1 @SYM:s_error@] [curmode]]
+  }
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK SVSTART vbus=%.3f mode=0x%02x err=0x%x v=%.3f" $v0 [curmode] [r1 @SYM:s_error@] [vel]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK SVABORT start state"; shutdown }
+if {[catch {
+  nmt 0x01
+  sleep 300
+  run60 VELOCITY 0x12 @SECS@
+  run60 CURRENT 0x10 @SECS@
+} err]} { echo "SOAK SVERR $err" }
+if {$abort != ""} { echo "SOAK SVABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK SVEND mode=0x%02x err=0x%x v=%.3f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

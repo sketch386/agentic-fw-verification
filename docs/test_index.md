@@ -132,7 +132,7 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | T-2026-10-31-02 | PDO/heartbeat/burst in a FUNC_FLASH window, energized at rest | Pass: store refused 27/27 (0x4000), mode kept, config word unchanged, no frame lost; tick-gap check not measured | D-FW-2026-11-01-02 |
 | T-2026-10-31-03 | CAN bus-off, long short, transceiver touch check | Partly: 30 s shorts DISABLED and energized pass (link back in ~1 ms, TX fault 0x800, energized DAMPING 0x840 as designed); 60 s impossible with the relay sketch (30 s limit), touch check and datasheet limit Not done | D-FW-2026-11-01-03 |
 | T-2026-10-31-04 | Calibration request above 30 rad/s | Pass: 9/9 refused at 40/50/72 rad/s (0x20, IDLE, peak <= 0.41 A), 3 normal flows ok | D-FW-2026-11-01-04 |
-| T-2026-10-31-05 | Mode requests from POSITION while moving | Pass with finding: 24/24 at 93-104 rad/s, peak <= 2.53 A, only the invalid mode sets 0x20; carried-over 0.32-0.65 A range does not apply at this speed | D-FW-2026-11-01-05 |
+| T-2026-10-31-05 | Mode requests from POSITION while moving | Pass with finding: 24/24 at 93-104 rad/s, peak <= 2.53 A, only the invalid mode sets 0x20; carried-over 0.32-0.65 A range is valid at 72 rad/s only and does not apply at 93-104 rad/s (peak-versus-speed table: D-FW-2026-11-01-13); the 2.53 A peak was a CURRENT request at 96 rad/s | D-FW-2026-11-01-05 |
 | T-2026-10-31-06 | Phase current above 90 rad/s, velocity mode | Pass: 24 captures, 3-tick peak <= 1.38 A, id std 0.06-0.42 A | D-FW-2026-11-01-06 |
 | T-2026-10-31-07 | Power cut around the calibration's end-of-sequence store | Pass: 40/40 clean (22 new, 18 previous, 0 defaulted/hang); run 1 had 47 false HANG rows from the USB-CAN adapter not reopening | D-FW-2026-11-01-07 |
 | T-2026-10-31-08 | Repeat of T1 (150 cuts, CAN-side verdict) | Pass: 150/150 clean (129 previous, 21 new), no probe session; first 150 never reached the window | D-FW-2026-11-01-08 |
@@ -140,3 +140,7 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | T-2026-10-31-10 | HW-005 gate nodes and DAMPING release window | Owner at the bench, not started | D-FW-2026-11-01-01 |
 | T-2026-10-31-11 | Clamped-rotor soak at 70 % of the limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |
 | T-2026-10-31-12 | Clamped-rotor stall trip at a 0.5 A limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |
+| OB-02 | Overcurrent trip follows the limit: forced events in MODE_VQD_OVERRIDE at limits 5 / 1.2 / 0.5 / 0.2 A (3 repeats x 6 cases) | Pass: 18/18 (floor 1.00 A, 1.80 A at 1.2 A, none at 5 A); 120 regulated steps at 0.5 and 0.8 A, no trip | D-FW-2026-11-01-10 |
+| OB-02 rerun -05 | Mode requests out of POSITION at 93-107 rad/s on the OB-02 image | Pass: 24/24, worst 2.50 A, 0x20 only for the invalid mode | D-FW-2026-11-01-10 |
+| OB-02 rerun -06 | Phase current at 90 / 95 / 98 rad/s and the limiter on the OB-02 image | Pass: 24/24, worst 1.35 A | D-FW-2026-11-01-10 |
+| OB-06 (c) | 60 s energized at zero demand, free rotor, standstill velocity noise | VELOCITY peak 1.395 rad/s (3 two-count samples), CURRENT 0.698; step-0 limit 1.0 sits between 1 and 2 counts | D-FW-2026-11-01-11 |
