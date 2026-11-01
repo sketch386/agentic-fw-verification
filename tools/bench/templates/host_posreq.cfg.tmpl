@@ -1,0 +1,115 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+set src 0x12
+# T-2026-10-31-05: mode requests out of POSITION mode while the rotor moves as fast as the position profile allows (PDO_2 = [position target, velocity target]: position +500 host rad = 7500 rotor rad ahead, so the cascade drives the velocity limit).
+# Per trial: IDLE, VELOCITY 1.33 host (20 rad/s) for 300 ms, POSITION with the far target, wait until |v| >= 80 rad/s (4 s limit), hold 200 ms, clear the 3-tick peak, send a sane velocity PDO (4.0 host) for non-position targets, request the mode, sample 700 ms.
+# Aborts (NMT IDLE) on ipk3 3 A, |v| 125 rad/s, bus out of 21.5..25 V, abort.flag. @SECS@ = repeats per target.
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 20000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc trial {tag target} {
+  global abort
+  if {![waitrest]} { echo "SOAK PRSKIP $tag not at rest v=[vel]"; return }
+  nmt 0x01; sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x12; sleep 100
+  set t0 [clock milliseconds]
+  while {([clock milliseconds] - $t0) < 300} { send 0x301 8 0 [f2bits 1.3333]; hb }
+  send 0x301 8 [f2bits 500.0] 0
+  nmt 0x13
+  set t0 [clock milliseconds]
+  while {1} {
+    send 0x301 8 [f2bits 500.0] 0; hb
+    if {abs([vel]) >= 80.0} { break }
+    if {[ipk3] > 3.0 || abs([vel]) > 125.0 || ([clock milliseconds] - $t0) > 4000 || [curmode] != 0x13} { set abort "spin-up $tag v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+  }
+  if {$abort == ""} {
+    set t1 [clock milliseconds]
+    while {([clock milliseconds] - $t1) < 200} {
+      send 0x301 8 [f2bits 500.0] 0; hb
+      if {[ipk3] > 3.0 || abs([vel]) > 125.0 || [curmode] != 0x13} { set abort "hold $tag v=[vel] ipk3=[ipk3] mode=[curmode]"; break }
+    }
+  }
+  if {$abort != ""} { nmt 0x01; sleep 200; return }
+  set v_start [vel]
+  mww @SYM:t_ipk3@ 0
+  mww @SYM:s_error@ 0
+  if {$target != 0x13} { send 0x301 8 0 [f2bits 4.0] }
+  nmt $target
+  set ts [clock milliseconds]
+  set vmin 1e9; set vmax -1e9; set trace {}; set tnext 0; set tchg -1; set m_first "none"
+  while {1} {
+    set t [expr {[clock milliseconds] - $ts}]
+    if {$t > 700} { break }
+    set m [curmode]; set v [vel]
+    if {$v < $vmin} { set vmin $v }
+    if {$v > $vmax} { set vmax $v }
+    if {$tchg < 0 && $m != 0x13} { set tchg $t; set m_first [format "0x%02x" $m] }
+    if {$t >= $tnext} { lappend trace [format "%d:%.1f:0x%02x:%.2f" $t $v $m [ipk3]]; incr tnext 100 }
+    if {$target == 0x12 || $target == 0x13 || $target == 0x11 || $target == 0x10} { hb }
+    if {[ipk3] > 3.0 || abs($v) > 125.0 || [file exists abort.flag]} { set abort "after $tag t=$t v=$v ipk3=[ipk3]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  echo [format "SOAK PR,%s,target=0x%02x,v_start=%.1f,vmin=%.1f,vmax=%.1f,v_end=%.1f,first_mode=%s,chg_ms=%d,mode_end=0x%02x,s_error=0x%x,ipk3=%.2f" $tag $target $v_start $vmin $vmax [vel] $m_first $tchg [curmode] [r1 @SYM:s_error@] [ipk3]]
+  echo "SOAK PRTRACE,$tag,t_ms:v:mode:ipk3 [join $trace { }]"
+  nmt 0x01
+  sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK PRSTART vbus=%.3f mode=0x%02x err=0x%x s_overcurrent_trip_a=%.2f" $v0 [curmode] [r1 @SYM:s_error@] [f32 [r1 @SYM:s_overcurrent_trip_a@]]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK PRABORT start state"; shutdown }
+catch {
+  nmt 0x01
+  sleep 300
+  for {set rep 0} {$rep < @SECS@} {incr rep} {
+    foreach t {0x12 0x11 0x10 0x02 0x01 0x00 0x7F 0x13} {
+      if {$abort != ""} { break }
+      trial [format "P%d_%02x" $rep $t] $t
+    }
+  }
+}
+if {$abort != ""} { echo "SOAK PRABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK PREND mode=0x%02x err=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

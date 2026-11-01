@@ -1,0 +1,101 @@
+
+SOAK PRSTART vbus=21.995 mode=0x00 err=0x0 s_overcurrent_trip_a=7.50
+SOAK PR,P0_12,target=0x12,v_start=93.4,vmin=32.7,vmax=102.0,v_end=31.0,first_mode=0x12,chg_ms=0,mode_end=0x12,s_error=0
+x0,ipk3=1.88
+SOAK PRTRACE,P0_12,t_ms:v:mode:ipk3 0:96.5:0x12:1.88 110:85.1:0x12:1.88 204:77.9:0x12:1.88 304:71.3:0x12:1.88 
+400:60.8:0x12:1.88 515:50.9:0x12:1.88 609:39.8:0x12:1.88
+SOAK PR,P0_11,target=0x11,v_start=102.3,vmin=-1.8,vmax=101.1,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0
+x0,ipk3=1.85
+SOAK PRTRACE,P0_11,t_ms:v:mode:ipk3 0:101.1:0x11:1.85 115:48.7:0x11:1.85 205:14.9:0x11:1.85 305:0.0:0x11:1.85 
+406:0.7:0x11:1.85 518:0.0:0x11:1.85 609:0.0:0x11:1.85
+SOAK PR,P0_10,target=0x10,v_start=103.9,vmin=-0.7,vmax=94.0,v_end=0.0,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0x
+0,ipk3=1.00
+SOAK PRTRACE,P0_10,t_ms:v:mode:ipk3 0:91.7:0x10:1.00 112:51.3:0x10:1.00 204:16.5:0x10:1.00 314:0.0:0x10:1.00 
+405:0.0:0x10:1.00 501:0.0:0x10:1.00 606:0.0:0x10:1.00
+SOAK PR,P0_02,target=0x02,v_start=99.5,vmin=-0.7,vmax=99.7,v_end=0.0,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x0
+,ipk3=1.06
+SOAK PRTRACE,P0_02,t_ms:v:mode:ipk3 0:99.3:0x02:0.88 112:26.5:0x02:0.88 212:0.0:0x02:1.06 306:0.0:0x02:1.06 
+412:0.0:0x02:1.06 501:0.0:0x02:1.06 600:0.0:0x02:1.06
+SOAK PR,P0_01,target=0x01,v_start=97.4,vmin=-1.4,vmax=104.3,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+0,ipk3=1.12
+SOAK PRTRACE,P0_01,t_ms:v:mode:ipk3 0:104.3:0x01:1.12 109:36.3:0x01:1.12 205:0.0:0x01:1.12 305:0.0:0x01:1.12 
+406:0.0:0x01:1.12 501:0.0:0x01:1.12 605:0.0:0x01:1.12
+SOAK PR,P0_00,target=0x00,v_start=97.1,vmin=-3.0,vmax=97.6,v_end=0.0,first_mode=0x00,chg_ms=0,mode_end=0x00,s_error=0x0
+,ipk3=0.62
+SOAK PRTRACE,P0_00,t_ms:v:mode:ipk3 0:93.0:0x00:0.62 101:40.4:0x00:0.62 201:-0.7:0x00:0.62 312:0.0:0x00:0.62 
+406:0.0:0x00:0.62 500:0.0:0x00:0.62 602:0.0:0x00:0.62
+SOAK PR,P0_7f,target=0x7f,v_start=98.6,vmin=-1.4,vmax=101.9,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+20,ipk3=0.65
+SOAK PRTRACE,P0_7f,t_ms:v:mode:ipk3 0:97.7:0x01:0.65 100:34.2:0x01:0.65 200:0.0:0x01:0.65 302:0.0:0x01:0.65 
+401:0.0:0x01:0.65 502:0.0:0x01:0.65 612:0.0:0x01:0.65
+SOAK PR,P0_13,target=0x13,v_start=99.2,vmin=91.5,vmax=107.4,v_end=102.5,first_mode=none,chg_ms=-1,mode_end=0x13,s_error
+=0x0,ipk3=1.29
+SOAK PRTRACE,P0_13,t_ms:v:mode:ipk3 0:105.8:0x13:0.70 102:104.4:0x13:1.15 204:98.6:0x13:1.15 313:102.0:0x13:1.20 
+406:102.0:0x13:1.20 504:102.5:0x13:1.20 613:93.7:0x13:1.23
+SOAK PR,P1_12,target=0x12,v_start=93.0,vmin=27.7,vmax=99.6,v_end=28.5,first_mode=0x12,chg_ms=0,mode_end=0x12,s_error=0x
+0,ipk3=1.82
+SOAK PRTRACE,P1_12,t_ms:v:mode:ipk3 0:99.4:0x12:1.82 110:88.6:0x12:1.82 204:79.9:0x12:1.82 314:66.9:0x12:1.82 
+407:57.9:0x12:1.82 501:48.7:0x12:1.82 610:37.3:0x12:1.82
+SOAK PR,P1_11,target=0x11,v_start=99.7,vmin=-4.1,vmax=103.2,v_end=0.7,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0x
+0,ipk3=1.76
+SOAK PRTRACE,P1_11,t_ms:v:mode:ipk3 0:103.2:0x11:1.76 111:47.5:0x11:1.76 205:13.8:0x11:1.76 305:0.0:0x11:1.76 
+410:0.0:0x11:1.76 503:0.0:0x11:1.76 615:0.6:0x11:1.76
+SOAK PR,P1_10,target=0x10,v_start=96.0,vmin=-3.5,vmax=107.3,v_end=-0.7,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0
+x0,ipk3=2.53
+SOAK PRTRACE,P1_10,t_ms:v:mode:ipk3 0:107.3:0x10:2.53 109:52.6:0x10:2.53 204:13.6:0x10:2.53 312:-0.6:0x10:2.53 
+401:0.0:0x10:2.53 506:0.0:0x10:2.53 613:0.0:0x10:2.53
+SOAK PR,P1_02,target=0x02,v_start=95.8,vmin=-0.7,vmax=104.6,v_end=0.0,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x
+0,ipk3=1.50
+SOAK PRTRACE,P1_02,t_ms:v:mode:ipk3 0:101.9:0x02:0.91 110:30.0:0x02:0.91 204:0.0:0x02:1.50 313:0.0:0x02:1.50 
+400:0.0:0x02:1.50 510:0.0:0x02:1.50 609:0.0:0x02:1.50
+SOAK PR,P1_01,target=0x01,v_start=99.1,vmin=-1.8,vmax=103.4,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+0,ipk3=0.85
+SOAK PRTRACE,P1_01,t_ms:v:mode:ipk3 0:103.4:0x01:0.85 108:33.1:0x01:0.85 202:0.0:0x01:0.85 310:0.0:0x01:0.85 
+405:0.0:0x01:0.85 513:0.0:0x01:0.85 608:0.0:0x01:0.85 700:0.0:0x01:0.85
+SOAK PR,P1_00,target=0x00,v_start=99.1,vmin=-4.2,vmax=97.9,v_end=0.0,first_mode=0x00,chg_ms=0,mode_end=0x00,s_error=0x0
+,ipk3=0.62
+SOAK PRTRACE,P1_00,t_ms:v:mode:ipk3 0:97.9:0x00:0.62 104:27.9:0x00:0.62 214:0.0:0x00:0.62 302:0.0:0x00:0.62 
+400:0.0:0x00:0.62 509:0.0:0x00:0.62 600:0.0:0x00:0.62
+SOAK PR,P1_7f,target=0x7f,v_start=94.8,vmin=-2.1,vmax=95.9,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x2
+0,ipk3=1.53
+SOAK PRTRACE,P1_7f,t_ms:v:mode:ipk3 0:95.9:0x01:1.53 115:22.3:0x01:1.53 209:0.6:0x01:1.53 302:0.0:0x01:1.53 
+402:0.0:0x01:1.53 503:0.0:0x01:1.53 601:0.0:0x01:1.53
+SOAK PR,P1_13,target=0x13,v_start=101.0,vmin=93.0,vmax=108.0,v_end=99.7,first_mode=none,chg_ms=-1,mode_end=0x13,s_error
+=0x0,ipk3=1.29
+SOAK PRTRACE,P1_13,t_ms:v:mode:ipk3 0:102.5:0x13:0.73 102:100.0:0x13:1.20 200:95.0:0x13:1.20 300:98.6:0x13:1.20 
+410:103.9:0x13:1.29 502:104.5:0x13:1.29 615:101.8:0x13:1.29
+SOAK PR,P2_12,target=0x12,v_start=97.6,vmin=31.7,vmax=103.7,v_end=30.4,first_mode=0x12,chg_ms=0,mode_end=0x12,s_error=0
+x0,ipk3=0.91
+SOAK PRTRACE,P2_12,t_ms:v:mode:ipk3 0:101.2:0x12:0.91 105:90.9:0x12:0.91 202:82.6:0x12:0.91 308:73.8:0x12:0.91 
+401:66.2:0x12:0.91 504:50.1:0x12:0.91 604:43.4:0x12:0.91
+SOAK PR,P2_11,target=0x11,v_start=100.8,vmin=-2.1,vmax=105.8,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0
+x0,ipk3=2.32
+SOAK PRTRACE,P2_11,t_ms:v:mode:ipk3 0:105.8:0x11:2.32 113:47.2:0x11:2.32 206:12.2:0x11:2.32 312:0.0:0x11:2.32 
+405:0.0:0x11:2.32 502:0.0:0x11:2.32 613:0.0:0x11:2.32
+SOAK PR,P2_10,target=0x10,v_start=99.1,vmin=-1.2,vmax=99.9,v_end=-0.7,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0x
+0,ipk3=0.70
+SOAK PRTRACE,P2_10,t_ms:v:mode:ipk3 0:94.9:0x10:0.53 108:47.3:0x10:0.70 203:13.2:0x10:0.70 313:-0.7:0x10:0.70 
+403:0.0:0x10:0.70 514:0.0:0x10:0.70 608:0.0:0x10:0.70
+SOAK PR,P2_02,target=0x02,v_start=104.0,vmin=-0.7,vmax=99.8,v_end=0.0,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x
+0,ipk3=1.17
+SOAK PRTRACE,P2_02,t_ms:v:mode:ipk3 0:98.4:0x02:0.82 102:32.8:0x02:0.82 213:0.0:0x02:1.17 304:0.0:0x02:1.17 
+414:0.0:0x02:1.17 509:0.0:0x02:1.17 601:0.0:0x02:1.17
+SOAK PR,P2_01,target=0x01,v_start=99.4,vmin=-2.4,vmax=99.3,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x0
+,ipk3=0.94
+SOAK PRTRACE,P2_01,t_ms:v:mode:ipk3 0:98.8:0x01:0.94 110:34.2:0x01:0.94 213:0.6:0x01:0.94 305:0.0:0x01:0.94 
+407:0.0:0x01:0.94 500:0.0:0x01:0.94 610:0.0:0x01:0.94
+SOAK PR,P2_00,target=0x00,v_start=99.8,vmin=-2.1,vmax=98.8,v_end=0.0,first_mode=0x00,chg_ms=0,mode_end=0x00,s_error=0x0
+,ipk3=0.53
+SOAK PRTRACE,P2_00,t_ms:v:mode:ipk3 0:98.8:0x00:0.53 107:36.6:0x00:0.53 200:0.0:0x00:0.53 300:0.0:0x00:0.53 
+404:0.7:0x00:0.53 508:0.7:0x00:0.53 602:0.7:0x00:0.53
+SOAK PR,P2_7f,target=0x7f,v_start=102.1,vmin=-2.8,vmax=95.3,v_end=0.0,first_mode=0x01,chg_ms=0,mode_end=0x01,s_error=0x
+20,ipk3=0.97
+SOAK PRTRACE,P2_7f,t_ms:v:mode:ipk3 0:91.4:0x01:0.97 111:23.6:0x01:0.97 203:0.6:0x01:0.97 314:0.0:0x01:0.97 
+407:0.0:0x01:0.97 500:0.0:0x01:0.97 601:0.0:0x01:0.97 700:0.0:0x01:0.97
+SOAK PR,P2_13,target=0x13,v_start=100.0,vmin=93.8,vmax=108.1,v_end=94.8,first_mode=none,chg_ms=-1,mode_end=0x13,s_error
+=0x0,ipk3=1.56
+SOAK PRTRACE,P2_13,t_ms:v:mode:ipk3 0:97.2:0x13:1.17 110:98.4:0x13:1.56 205:100.9:0x13:1.56 305:99.7:0x13:1.56 
+414:103.3:0x13:1.56 511:96.2:0x13:1.56 601:99.7:0x13:1.56
+SOAK PREND mode=0x00 err=0x0 v=0.0
+
+

@@ -1,0 +1,5 @@
+before mode 18 err 0
+relay on: OK r3=1 auto_off_in_ms=30000
+relay off: OK r3=0
+recovery_s=0.00083160400390625 mode_after=2 err_after=0x840 rxfault_reason=0 rxfault_count=0 short_s=30.0
+fresh entry mode 18

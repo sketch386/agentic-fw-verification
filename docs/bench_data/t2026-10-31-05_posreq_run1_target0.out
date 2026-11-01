@@ -1,0 +1,22 @@
+
+SOAK PRSTART vbus=21.986 mode=0x00 err=0x0 s_overcurrent_trip_a=7.50
+SOAK PR,P0_12,target=0x12,v_start=-95.0,vmin=-105.7,vmax=-29.0,v_end=-27.9,first_mode=0x12,chg_ms=0,mode_end=0x12,s_err
+or=0x0,ipk3=1.91
+SOAK PRTRACE,P0_12,t_ms:v:mode:ipk3 0:-105.7:0x12:1.91 100:-91.1:0x12:1.91 208:-77.8:0x12:1.91 308:-68.4:0x12:1.91 
+405:-59.4:0x12:1.91 502:-46.0:0x12:1.91 610:-37.9:0x12:1.91
+SOAK PR,P0_11,target=0x11,v_start=-91.1,vmin=-103.3,vmax=2.1,v_end=0.0,first_mode=0x11,chg_ms=0,mode_end=0x11,s_error=0
+x0,ipk3=1.82
+SOAK PRTRACE,P0_11,t_ms:v:mode:ipk3 0:-102.1:0x11:1.82 115:-43.2:0x11:1.82 210:-11.9:0x11:1.82 303:0.0:0x11:1.82 
+411:0.0:0x11:1.82 500:0.0:0x11:1.82 600:0.0:0x11:1.82 700:0.0:0x11:1.82
+SOAK PR,P0_10,target=0x10,v_start=-105.3,vmin=-97.3,vmax=4.2,v_end=0.0,first_mode=0x10,chg_ms=0,mode_end=0x10,s_error=0
+x0,ipk3=1.62
+SOAK PRTRACE,P0_10,t_ms:v:mode:ipk3 0:-97.3:0x10:1.62 115:-42.1:0x10:1.62 201:-9.4:0x10:1.62 301:0.6:0x10:1.62 
+409:0.0:0x10:1.62 511:0.0:0x10:1.62 607:0.0:0x10:1.62
+SOAK PR,P0_02,target=0x02,v_start=-86.4,vmin=-95.4,vmax=0.6,v_end=0.0,first_mode=0x02,chg_ms=0,mode_end=0x02,s_error=0x
+0,ipk3=1.38
+SOAK PRTRACE,P0_02,t_ms:v:mode:ipk3 0:-95.4:0x02:0.85 108:-28.6:0x02:0.85 200:0.0:0x02:1.38 301:0.0:0x02:1.38 
+403:0.0:0x02:1.38 522:0.0:0x02:1.38 604:0.0:0x02:1.38
+SOAK PRABORT spin-up P0_01 v=0.0 ipk3=0.704950153828 mode=19
+SOAK PREND mode=0x00 err=0x0 v=0.0
+
+

@@ -129,14 +129,14 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | Test | What | Status | Entry |
 |---|---|---|---|
 | T-2026-10-31-01 | Jetson host smoke | Not run: bench disconnected from this PC, and the Jetson is Owner-only | D-FW-2026-11-01-01 |
-| T-2026-10-31-02 | PDO/heartbeat/burst in a FUNC_FLASH window, energized at rest | Not run (bench). The store is refused when energized (0x4000), so the test reduces to the refusal check | D-FW-2026-11-01-01 |
-| T-2026-10-31-03 | CAN bus-off, long short, transceiver touch check | Not run (bench). Datasheet temperature limit not available | D-FW-2026-11-01-01 |
-| T-2026-10-31-04 | Calibration request above 30 rad/s | Not run (bench). Refusal is by source mode, not by speed | D-FW-2026-11-01-01 |
-| T-2026-10-31-05 | Mode requests from POSITION while moving | Not run (bench) | D-FW-2026-11-01-01 |
-| T-2026-10-31-06 | Phase current above 90 rad/s, velocity mode | Not run (bench) | D-FW-2026-11-01-01 |
-| T-2026-10-31-07 | Power cut around the calibration's end-of-sequence store | Not run (bench) | D-FW-2026-11-01-01 |
-| T-2026-10-31-08 | Repeat of T1 (150 cuts, CAN-side verdict) | Not run (bench) | D-FW-2026-11-01-01 |
-| T-2026-10-31-09 | Power cut while spinning at 40 and 50 rad/s (72 held until -10) | Not run (bench) | D-FW-2026-11-01-01 |
+| T-2026-10-31-02 | PDO/heartbeat/burst in a FUNC_FLASH window, energized at rest | Pass: store refused 27/27 (0x4000), mode kept, config word unchanged, no frame lost; tick-gap check not measured | D-FW-2026-11-01-02 |
+| T-2026-10-31-03 | CAN bus-off, long short, transceiver touch check | Partly: 30 s shorts DISABLED and energized pass (link back in ~1 ms, TX fault 0x800, energized DAMPING 0x840 as designed); 60 s impossible with the relay sketch (30 s limit), touch check and datasheet limit Not done | D-FW-2026-11-01-03 |
+| T-2026-10-31-04 | Calibration request above 30 rad/s | Pass: 9/9 refused at 40/50/72 rad/s (0x20, IDLE, peak <= 0.41 A), 3 normal flows ok | D-FW-2026-11-01-04 |
+| T-2026-10-31-05 | Mode requests from POSITION while moving | Pass with finding: 24/24 at 93-104 rad/s, peak <= 2.53 A, only the invalid mode sets 0x20; carried-over 0.32-0.65 A range does not apply at this speed | D-FW-2026-11-01-05 |
+| T-2026-10-31-06 | Phase current above 90 rad/s, velocity mode | Pass: 24 captures, 3-tick peak <= 1.38 A, id std 0.06-0.42 A | D-FW-2026-11-01-06 |
+| T-2026-10-31-07 | Power cut around the calibration's end-of-sequence store | Pass: 40/40 clean (22 new, 18 previous, 0 defaulted/hang); run 1 had 47 false HANG rows from the USB-CAN adapter not reopening | D-FW-2026-11-01-07 |
+| T-2026-10-31-08 | Repeat of T1 (150 cuts, CAN-side verdict) | Pass: 150/150 clean (129 previous, 21 new), no probe session; first 150 never reached the window | D-FW-2026-11-01-08 |
+| T-2026-10-31-09 | Power cut while spinning at 40 and 50 rad/s (72 held until -10) | Pass: 6/6 clean boots, config untouched; bus excursion not measured (no scope) | D-FW-2026-11-01-09 |
 | T-2026-10-31-10 | HW-005 gate nodes and DAMPING release window | Owner at the bench, not started | D-FW-2026-11-01-01 |
 | T-2026-10-31-11 | Clamped-rotor soak at 70 % of the limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |
 | T-2026-10-31-12 | Clamped-rotor stall trip at a 0.5 A limit | Held by the Chief Engineer, not to be run | D-FW-2026-11-01-01 |

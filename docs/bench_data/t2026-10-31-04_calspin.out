@@ -1,0 +1,75 @@
+## speed 40 run 1
+SOAK CSSTART vbus=21.986 mode=0x01 err=0x0 offsets=0x9f9 0x9f6 0x9fe idle_i=0.147 0.059 0.088 valid=0
+SOAK CSSPIN v=40.1 ipk3=0.50 offsets=0x9f9 0x9f6 0x9fe
+SOAK CSMODE t=0 mode=0x01 v=39.5 ipk3=0.35 offsets=0x9f9 0x9f6 0x9fe s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:39.5:0x01:0.35
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i_abc=0.059 0.029 0.029 v=0.00 resultant=0.000 
+## speed 40 run 2
+SOAK CSSTART vbus=21.995 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i=0.088 0.059 0.029 valid=0
+SOAK CSSPIN v=40.0 ipk3=0.47 offsets=0x9f9 0x9f6 0x9fe
+SOAK CSMODE t=0 mode=0x01 v=38.8 ipk3=0.41 offsets=0x9f9 0x9f6 0x9fe s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:38.2:0x01:0.41
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i_abc=0.059 -0.088 -0.117 v=0.00 resultant=0.000 
+## speed 40 run 3
+SOAK CSSTART vbus=21.995 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i=-0.117 0.000 0.029 valid=0
+SOAK CSSPIN v=41.1 ipk3=0.56 offsets=0x9f9 0x9f6 0x9fe
+SOAK CSMODE t=0 mode=0x01 v=39.9 ipk3=0.26 offsets=0x9f9 0x9f6 0x9fe s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:41.3:0x01:0.26
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i_abc=0.176 0.059 0.088 v=0.00 resultant=0.000 
+## normal flow after 40
+SOAK CSSTART vbus=22.003 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fe idle_i=-0.088 0.029 0.029 valid=0
+SOAK CSSPIN v=0.0 ipk3=0.12 offsets=0x9f9 0x9f6 0x9fe
+SOAK CSMODE t=0 mode=0x05 v=-0.6 ipk3=0.12 offsets=0x9f9 0x9f6 0x9fe s_error=0x0
+SOAK CSMODE t=3955 mode=0x01 v=-8.3 ipk3=2.61 offsets=0x9f9 0x9f6 0x9fd s_error=0x0
+SOAK CSTRACE t_ms:v:mode:ipk3 0:0.0:0x05:0.12 515:-0.6:0x05:0.59 1001:-0.6:0x05:1.62 1500:-0.6:0x05:2.58 
+SOAK CSEND mode=0x01 s_error=0x0 offsets=0x9f9 0x9f6 0x9fd idle_i_abc=-0.059 -0.059 0.117 v=0.00 resultant=0.827 
+## speed 50 run 1
+SOAK CSSTART vbus=22.003 mode=0x01 err=0x0 offsets=0x9f9 0x9f6 0x9fd idle_i=-0.029 -0.088 0.000 valid=0
+SOAK CSSPIN v=49.3 ipk3=0.50 offsets=0x9f9 0x9f6 0x9fd
+SOAK CSMODE t=0 mode=0x01 v=48.6 ipk3=0.38 offsets=0x9f9 0x9f6 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:48.8:0x01:0.38
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i_abc=0.147 0.000 -0.147 v=0.00 resultant=0.827 
+## speed 50 run 2
+SOAK CSSTART vbus=21.986 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i=0.059 0.000 -0.117 valid=0
+SOAK CSSPIN v=51.6 ipk3=0.59 offsets=0x9f9 0x9f6 0x9fd
+SOAK CSMODE t=0 mode=0x01 v=50.4 ipk3=0.29 offsets=0x9f9 0x9f6 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:50.2:0x01:0.29
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i_abc=0.000 -0.059 0.000 v=0.00 resultant=0.827 
+## speed 50 run 3
+SOAK CSSTART vbus=22.003 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i=-0.147 0.059 0.059 valid=0
+SOAK CSSPIN v=51.4 ipk3=0.56 offsets=0x9f9 0x9f6 0x9fd
+SOAK CSMODE t=0 mode=0x01 v=50.4 ipk3=0.32 offsets=0x9f9 0x9f6 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:50.3:0x01:0.32
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i_abc=0.117 0.029 0.000 v=0.00 resultant=0.827 
+## normal flow after 50
+SOAK CSSTART vbus=21.986 mode=0x01 err=0x20 offsets=0x9f9 0x9f6 0x9fd idle_i=-0.029 0.000 0.088 valid=0
+SOAK CSSPIN v=0.0 ipk3=0.12 offsets=0x9f9 0x9f6 0x9fd
+SOAK CSMODE t=0 mode=0x05 v=0.0 ipk3=0.18 offsets=0x9f9 0x9f6 0x9fd s_error=0x0
+SOAK CSMODE t=3950 mode=0x01 v=-8.4 ipk3=2.67 offsets=0x9fb 0x9f8 0x9fd s_error=0x0
+SOAK CSTRACE t_ms:v:mode:ipk3 0:0.0:0x05:0.18 504:0.0:0x05:0.62 1008:0.0:0x05:1.73 1509:0.0:0x05:2.67 
+SOAK CSEND mode=0x01 s_error=0x0 offsets=0x9fb 0x9f8 0x9fd idle_i_abc=-0.059 0.147 0.059 v=0.00 resultant=0.826 
+## speed 72 run 1
+SOAK CSSTART vbus=21.995 mode=0x01 err=0x0 offsets=0x9fb 0x9f8 0x9fd idle_i=-0.147 0.059 0.029 valid=0
+SOAK CSSPIN v=68.1 ipk3=0.59 offsets=0x9fb 0x9f8 0x9fd
+SOAK CSMODE t=1 mode=0x01 v=71.2 ipk3=0.35 offsets=0x9fb 0x9f8 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 1:71.1:0x01:0.35
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i_abc=0.147 0.059 0.000 v=0.00 resultant=0.826 
+## speed 72 run 2
+SOAK CSSTART vbus=21.995 mode=0x01 err=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i=0.147 -0.029 0.000 valid=0
+SOAK CSSPIN v=72.6 ipk3=0.62 offsets=0x9fb 0x9f8 0x9fd
+SOAK CSMODE t=0 mode=0x01 v=71.4 ipk3=0.35 offsets=0x9fb 0x9f8 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:70.5:0x01:0.35
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i_abc=0.206 0.059 0.029 v=0.00 resultant=0.826 
+## speed 72 run 3
+SOAK CSSTART vbus=22.003 mode=0x01 err=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i=0.029 0.029 -0.029 valid=0
+SOAK CSSPIN v=69.7 ipk3=0.65 offsets=0x9fb 0x9f8 0x9fd
+SOAK CSMODE t=0 mode=0x01 v=74.1 ipk3=0.41 offsets=0x9fb 0x9f8 0x9fd s_error=0x20
+SOAK CSTRACE t_ms:v:mode:ipk3 0:73.5:0x01:0.41
+SOAK CSEND mode=0x01 s_error=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i_abc=0.147 -0.029 0.059 v=0.00 resultant=0.826 
+## normal flow after 72
+SOAK CSSTART vbus=21.986 mode=0x01 err=0x20 offsets=0x9fb 0x9f8 0x9fd idle_i=0.147 0.147 -0.029 valid=0
+SOAK CSSPIN v=0.0 ipk3=0.09 offsets=0x9fb 0x9f8 0x9fd
+SOAK CSMODE t=0 mode=0x05 v=0.0 ipk3=0.21 offsets=0x9fb 0x9f8 0x9fd s_error=0x0
+SOAK CSMODE t=3954 mode=0x01 v=-8.3 ipk3=2.67 offsets=0x9fa 0x9f8 0x9fd s_error=0x0
+SOAK CSTRACE t_ms:v:mode:ipk3 0:0.0:0x05:0.21 508:0.0:0x05:0.59 1001:0.0:0x05:1.67 1508:0.0:0x05:2.61 
+SOAK CSEND mode=0x01 s_error=0x0 offsets=0x9fa 0x9f8 0x9fd idle_i_abc=0.088 0.029 0.029 v=-0.59 resultant=0.827 

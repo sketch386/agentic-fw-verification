@@ -1,0 +1,117 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk {} { return [f32 [r1 @SYM:t_ipk@]] }
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+# T-2026-10-31-06: phase current above 90 rad/s. Velocity holds at 90, 95 and 98 rad/s rotor (host 6.0, 6.333, 6.533) and a torque-mode run into the limiter (host torque 0.6), 6 captures each.
+# Per capture: IDLE, spin up, hold 600 ms, arm the 10 kHz ring (threshold 0.05 A so it freezes at once; 128 ticks, 16 floats per row: ia ib ic iq id vq vd coasting theta_e vel iq_target vel_valid mech_angle sample_us24 tick_us24 vbus),
+# IDLE, dump. Rows: CP2SUM per capture (hold speed, 3-tick peak since the start of the capture), CAP2 ring rows. Aborts (NMT IDLE): ipk3 3 A, |v| 125 rad/s, bus outside 21.5..25 V, abort.flag, 5 s spin-up.
+set abort ""
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 20000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc one {tag kind val} {
+  global abort
+  if {![waitrest]} { echo "SOAK CP2SKIP $tag not at rest"; return }
+  nmt 0x01
+  sleep 150
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  mww @SYM:t_cap_arm@ 0
+  mww @SYM:t_cap_frozen@ 0; mww @SYM:t_cap_post@ 0; mww @SYM:t_cap_idx@ 0
+  mww @SYM:t_cap_thr@ [f2bits 0.05]
+  if {$kind == "vel"} { nmt 0x12 } else { nmt 0x11 }
+  sleep 100
+  set want [expr {$kind == "vel" ? $val * 15.0 : 95.0}]
+  set t0 [clock milliseconds]
+  while {1} {
+    if {$kind == "vel"} { send 0x301 8 0 [f2bits $val] } else { send 0x401 8 0 [f2bits $val] }
+    if {abs([vel]) >= 0.97 * $want} { break }
+    if {[ipk3] > 3.0 || abs([vel]) > 125.0 || ([clock milliseconds] - $t0) > 5000 || [file exists abort.flag]} { set abort "spin-up $tag v=[vel] ipk3=[ipk3]"; break }
+  }
+  if {$abort == ""} {
+    set t1 [clock milliseconds]
+    while {([clock milliseconds] - $t1) < 600} {
+      if {$kind == "vel"} { send 0x301 8 0 [f2bits $val] } else { send 0x401 8 0 [f2bits $val] }
+      if {[ipk3] > 3.0 || abs([vel]) > 125.0} { set abort "hold $tag v=[vel] ipk3=[ipk3]"; break }
+    }
+  }
+  if {$abort != ""} { nmt 0x01; sleep 200; return }
+  set vhold [vel]
+  mww @SYM:t_cap_arm@ 1
+  set t2 [clock milliseconds]
+  while {([clock milliseconds] - $t2) < 300} {
+    if {$kind == "vel"} { send 0x301 8 0 [f2bits $val] } else { send 0x401 8 0 [f2bits $val] }
+    if {[r1 @SYM:t_cap_frozen@] != 0} { break }
+  }
+  set vend [vel]; set pk [ipk3]
+  nmt 0x01
+  sleep 100
+  echo [format "SOAK CP2SUM,%s,frozen=%d,v_hold=%.1f,v_end=%.1f,ipk3=%.2f,idx=%d,s_error=0x%x" $tag [r1 @SYM:t_cap_frozen@] $vhold $vend $pk [r1 @SYM:t_cap_idx@] [r1 @SYM:s_error@]]
+  set idx [r1 @SYM:t_cap_idx@]
+  for {set j 0} {$j < 128} {incr j} {
+    set e [expr {($idx + $j) & 127}]
+    set a [expr {@SYM:t_cap@ + $e*64}]
+    set vv {}
+    for {set q 0} {$q < 16} {incr q} { lappend vv [format %.3f [f32 [r1 [expr {$a + 4*$q}]]]] }
+    echo "SOAK CAP2,$tag,$j,[join $vv ,]"
+  }
+  mww @SYM:t_cap_arm@ 0
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK CP2START epoch=%d vbus=%.3f mode=0x%02x err=0x%x s_overcurrent_trip_a=%.2f" [clock milliseconds] $v0 [curmode] [r1 @SYM:s_error@] [f32 [r1 @SYM:s_overcurrent_trip_a@]]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK CP2ABORT start state"; shutdown }
+catch {
+  nmt 0x01
+  sleep 300
+  foreach sp {{V90 6.0} {V95 6.3333} {V98 6.5333}} {
+    for {set i 0} {$i < 6} {incr i} {
+      if {$abort != ""} { break }
+      one [format "%s_%d" [lindex $sp 0] $i] vel [lindex $sp 1]
+    }
+  }
+  for {set i 0} {$i < 6} {incr i} {
+    if {$abort != ""} { break }
+    one [format "T_%d" $i] tq 0.6
+  }
+}
+if {$abort != ""} { echo "SOAK CP2ABORT $abort" }
+catch { nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK CP2END mode=0x%02x err=0x%x v=%.1f" [curmode] [r1 @SYM:s_error@] [vel]]
+shutdown

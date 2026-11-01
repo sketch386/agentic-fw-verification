@@ -244,3 +244,11 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-10-30-22 | 2026-10-30 | 5 ms mode alternation still prevents the stall trip because it resets the controller each time: accepted | decisions/2026-10.md |
 | D-FW-2026-10-30-23 | 2026-10-30 | Owner acceptance of the merged FAULT-POLICY commits; stall trip kept (90 % / 2 rad/s / 1 s), reaction IDLE, loaded runs on a bench fixture at <= 70 % of limit until a thermal limit exists | decisions/2026-10.md |
 | D-FW-2026-11-01-01 | 2026-11-01 | OB-01 packet 2 confirmations answered from the code (FUNC_FLASH refused when energized, OC trip 1.5x limit / 3 ticks, calibration refusal by source mode, no erase counter); -01..-09 parked, bench not connected | decisions/2026-11.md |
+| D-FW-2026-11-01-02 | 2026-11-01 | T-2026-10-31-02 energized FUNC_FLASH store refused 27/27 (0x4000), mode kept | decisions/2026-11.md |
+| D-FW-2026-11-01-03 | 2026-11-01 | T-2026-10-31-03 CAN bus-off, 30 s shorts: recovery in ~1 ms; 60 s and touch check not done | decisions/2026-11.md |
+| D-FW-2026-11-01-04 | 2026-11-01 | T-2026-10-31-04 calibration request at 40/50/72 rad/s refused 9/9, peak <= 0.41 A | decisions/2026-11.md |
+| D-FW-2026-11-01-05 | 2026-11-01 | T-2026-10-31-05 mode requests out of POSITION at ~100 rad/s: 24/24, peak <= 2.53 A | decisions/2026-11.md |
+| D-FW-2026-11-01-06 | 2026-11-01 | T-2026-10-31-06 phase current at 90-98 rad/s: peak <= 1.38 A, id std 0.06-0.42 A | decisions/2026-11.md |
+| D-FW-2026-11-01-07 | 2026-11-01 | T-2026-10-31-07 cuts around the calibration store: 40/40 clean (store completes at 3.978 s) | decisions/2026-11.md |
+| D-FW-2026-11-01-08 | 2026-11-01 | T-2026-10-31-08 150 cuts around the config store, CAN-side verdict: 150/150 clean | decisions/2026-11.md |
+| D-FW-2026-11-01-09 | 2026-11-01 | T-2026-10-31-09 cut while spinning at 40/50 rad/s: 6/6 clean; bus excursion not measured | decisions/2026-11.md |
