@@ -95,6 +95,9 @@ void FocController_setVelocityAccelLimit(float accel_rad_s2);
 void FocController_setOvercurrentTripA(float trip_a);
 /* The threshold the last commutated tick compared against, A (SDO 0x254): 1.5 x the effective limit within [1.0 A, ceiling]; the ceiling in MODE_CALIBRATION; 0 before any such tick. */
 float FocController_getActiveOvercurrentTripA(void);
+/* Stall detection thresholds (D-FW-2026-11-01-14): fraction of the effective current limit (0.5 to 1.0, default 0.9), rotor speed below which the rotor counts as stopped (0.5 to 20 rad/s, default 2.0), time (100 to 10000 ms,
+ * default 1000). Returns 1 and applies all three, or 0 and changes nothing. RAM only. */
+uint8_t FocController_setStallParams(float fraction, float speed_rad_s, uint32_t trip_ms);
 /* Bus-voltage policy, Owner decision library D-KB-2026-10-02-02 (values are compiled parameters here):
  *  - OV: above 25.6 V (2 samples) the regen cut engages until the bus falls below 25.4 V: a torque command that would
  *    brake the rotor (iq opposite to the speed) is forced to zero, so no power returns to the bus. Bridge-off alone is

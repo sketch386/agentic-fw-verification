@@ -1087,9 +1087,24 @@ static volatile float s_overcurrent_trip_active_a = 0.f;   /* the threshold used
 
 /* Stall detection (D-FW-2026-10-30-03): demanded vector current >= 90 % of the lesser of the live current limit and the torque limit with the rotor slower than 2 rad/s for 1 s (10600 ticks of 94.1 us). The thresholds are
  * the engineer's choice, no motor rating exists (KGR-20260830-01); a normal start from rest leaves the window in a few ms. */
-#define FOC_STALL_CURRENT_FRACTION     0.9f
-#define FOC_STALL_SPEED_RAD_S          2.0f
-#define FOC_STALL_TRIP_TICKS           10600U
+#define FOC_STALL_CURRENT_FRACTION_DEFAULT  0.9f
+#define FOC_STALL_SPEED_RAD_S_DEFAULT       2.0f
+#define FOC_STALL_TRIP_MS_DEFAULT           1000U
+#define FOC_STALL_TICKS_PER_10_MS           106U    /* 10.6 ticks per ms: 94.1 us ticks, rounded so that 1000 ms = 10600 ticks as before */
+/* Runtime parameters (D-FW-2026-11-01-14, library OB-04): SDO 0x258 / 0x25C / 0x260, RAM only, defaults at every boot (a bad stored value must not be able to disable the trip). Accepted range is
+ * FRACTION 0.5 to 1.0, SPEED 0.5 to 20 rad/s rotor side (the same unit as the check), TIME 100 to 10000 ms; anything else is refused whole. */
+static volatile float s_stall_fraction = FOC_STALL_CURRENT_FRACTION_DEFAULT;
+static volatile float s_stall_speed_rad_s = FOC_STALL_SPEED_RAD_S_DEFAULT;
+static volatile uint32_t s_stall_trip_ticks = (FOC_STALL_TRIP_MS_DEFAULT * FOC_STALL_TICKS_PER_10_MS) / 10U;
+uint8_t FocController_setStallParams(float fraction, float speed_rad_s, uint32_t trip_ms) {
+  if (!(fraction >= 0.5f && fraction <= 1.0f) || !(speed_rad_s >= 0.5f && speed_rad_s <= 20.0f) || trip_ms < 100U || trip_ms > 10000U) {
+    return 0U;
+  }
+  s_stall_fraction = fraction;
+  s_stall_speed_rad_s = speed_rad_s;
+  s_stall_trip_ticks = (trip_ms * FOC_STALL_TICKS_PER_10_MS) / 10U;
+  return 1U;
+}
 static uint32_t s_stall_ticks = 0U;
 /* After a closed-loop to closed-loop request the current target restarts from 0 and the outer loop needs a few ms to refill it: those ticks must not drain the stall counter, or a host that alternates modes every 100 ms keeps a blocked rotor from ever tripping (D-FW-2026-10-30-17). Qualifying ticks still count. */
 #define FOC_STALL_GRACE_TICKS          1000U   /* about 94 ms */
@@ -1649,8 +1664,8 @@ void FocController_tick(void) {
         lim = s_pc.torque_limit / kt_gr;
       }
       float demand = sqrtf(s_cc.i_q_target * s_cc.i_q_target + s_cc.i_d_target * s_cc.i_d_target);
-      if (demand >= FOC_STALL_CURRENT_FRACTION * lim && fabsf(s_pc.velocity_measured) * s_pc.gear_ratio < FOC_STALL_SPEED_RAD_S) {
-        if (++s_stall_ticks >= FOC_STALL_TRIP_TICKS) {
+      if (demand >= s_stall_fraction * lim && fabsf(s_pc.velocity_measured) * s_pc.gear_ratio < s_stall_speed_rad_s) {
+        if (++s_stall_ticks >= s_stall_trip_ticks) {
           s_stall_ticks = 0U;
           tripToIdle(ERROR_STALL);
           return;

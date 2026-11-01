@@ -256,3 +256,4 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-11-01-11 | 2026-11-01 | OB-06: fitted FET not settled by records; tracker constants and velocity estimator; 60 s standstill velocity noise (peak 1.395 rad/s VELOCITY, 0.698 CURRENT) | decisions/2026-11.md |
 | D-FW-2026-11-01-12 | 2026-11-01 | OB-03: keep_pi b0e7897 is in the tested image and indexed; stall thresholds are compile-time constants in foc_controller.c | decisions/2026-11.md |
 | D-FW-2026-11-01-13 | 2026-11-01 | OB-05: the 2.53 A peak was a CURRENT request at 96 rad/s; peak current versus speed table | decisions/2026-11.md |
+| D-FW-2026-11-01-14 | 2026-11-01 | OB-04 FAULT-POLICY: stall thresholds are runtime parameters (SDO 0x258 / 0x25C / 0x260, RAM only, defaults 0.9 / 2.0 rad/s / 1000 ms unchanged); frozen-encoder trips unchanged, time and fraction verified, speed not exercised | decisions/2026-11.md |

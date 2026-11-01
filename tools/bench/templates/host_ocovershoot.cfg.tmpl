@@ -37,7 +37,7 @@ proc send {id size lo hi} {
 proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
 proc hb {} { send 0x701 1 0 0 }
 # OB-02 (D-FW-2026-11-01-10) false-trip check at a low limit: regulated d-axis current steps in MODE_CURRENT with the rotor at rest. For each limit (0.5 and 0.8 A) and target (the limit itself, and 1.0 x / 0.6 x it), @SECS@ steps of 300 ms:
-# IDLE, limit set, id target written (s_cc + 48), CURRENT entered, hold, 3-tick peak recorded, expect NO over-current trip (the floor 1.0 A / 1.5 x limit must clear the PI overshoot and the measurement noise). Row: OV,limit,id,step,ipk3,s_error,mode.
+# IDLE, limit set, CURRENT entered, id target written (s_cc + 48) every loop (mode entry clears it; run 1 wrote it before the entry and tested nothing), hold, 3-tick peak recorded, expect NO over-current trip (the floor 1.0 A / 1.5 x limit must clear the PI overshoot and the measurement noise). Row: OV,limit,id,step,ipk3,s_error,mode.
 set abort ""
 proc setlimit {a} { set b [f2bits $a]; mww @SYM:s_i_limit_base@ $b; mww @SYM:s_cc@ $b }
 sleep 300
@@ -52,14 +52,14 @@ if {[catch {
       for {set k 0} {$k < @SECS@ && $abort == ""} {incr k} {
         nmt 0x01; sleep 150
         setlimit $lim
-        mww [expr {@SYM:s_cc@ + 44}] 0
-        mww [expr {@SYM:s_cc@ + 48}] [f2bits $id]
         mww @SYM:s_error@ 0
         mww @SYM:t_ipk3@ 0
         nmt 0x10
         set t0 [clock milliseconds]
         while {([clock milliseconds] - $t0) < 300} {
           hb
+          mww [expr {@SYM:s_cc@ + 44}] 0
+          mww [expr {@SYM:s_cc@ + 48}] [f2bits $id]
           if {[ipk3] > 3.0 || abs([vel]) > 20.0 || [file exists abort.flag]} { set abort "OV lim=$lim id=$id k=$k ipk3=[ipk3]"; break }
         }
         set p [ipk3]; if {$p > $worst} { set worst $p }

@@ -1,0 +1,11 @@
+
+SOAK STSTART vbus=22.019 mode=0x00 err=0x0 limit_pct=80
+SOAK ST,A,a1,frozen_angle=7,trip_ms=1108,mode=0x01,s_error=0x400000,iq_max=0.973,ipk3=0.97,vel=0.00
+SOAK ST,A,a2,frozen_angle=57,trip_ms=1116,mode=0x01,s_error=0x400000,iq_max=0.942,ipk3=0.91,vel=0.00
+SOAK ST,A,a3,frozen_angle=4080,trip_ms=1145,mode=0x01,s_error=0x400000,iq_max=0.975,ipk3=1.00,vel=0.00
+SOAK ST,B,vel20,held_s=3,mode=0x12,s_error=0x0,iq_max=0.669,v_max=22.9,ipk3=0.65
+SOAK ST,B,start70,held_s=3,mode=0x12,s_error=0x0,iq_max=0.537,v_max=71.3,ipk3=0.70
+SOAK ST,B,pos_hold,held_s=0,mode=0x01,s_error=0x100,iq_max=0.494,v_max=90.6,ipk3=1.20
+SOAK STEND mode=0x00 err=0x0
+
+

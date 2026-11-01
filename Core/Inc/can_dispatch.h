@@ -136,6 +136,9 @@ typedef enum {
    * (an interrupted store leaves an erased page), 0 = a valid record is in use or was saved since. */
   PARAM_CONFIG_DEFAULTED                      = 0x24CU,
   PARAM_CONFIG_SLOT                           = 0x250U,   /* read-only: config record in use, see ConfigStore_getSlotInfo() */
+  PARAM_STALL_CURRENT_FRACTION                = 0x258U,   /* writable float 0.5..1.0, default 0.9 (D-FW-2026-11-01-14); RAM only, rejected writes revert and set RX-fault reason 21 */
+  PARAM_STALL_SPEED_RAD_S                     = 0x25CU,   /* writable float 0.5..20 rad/s rotor side, default 2.0 */
+  PARAM_STALL_TRIP_MS                         = 0x260U,   /* writable uint32 100..10000 ms, default 1000 */
   PARAM_OVERCURRENT_TRIP_ACTIVE               = 0x254U,   /* read-only float, A: software overcurrent threshold of the last commutated tick (D-FW-2026-11-01-10) */
   PARAM_CAN_TERMINATION                       = 0x208U,   /* writable uint32: 0 = off (default), 1 = on (PC14 high);
                                                              other values rejected; persisted by FUNC_FLASH store */
@@ -260,6 +263,7 @@ typedef enum {
   CAN_RXF_TERM_REJECTED        = 17,   /* write to the CAN termination refused (not 0 or 1) (reported by main.c) */
   CAN_RXF_STATS_RESET_REJECTED = 18,   /* Rx-stats reset write other than 1 (reported by main.c) */
   CAN_RXF_RX_FIFO_FLUSHED      = 19,   /* a failed Rx FIFO read was followed by discarding the queued frames; frame word = how many (reported by main.c, D-FW-2026-10-24-12) */
+  CAN_RXF_STALL_PARAM_REJECTED = 21,   /* write to a stall threshold refused (out of range) (reported by main.c, D-FW-2026-11-01-14) */
   CAN_RXF_RX_FIFO_STUCK        = 20,   /* the main loop found the Rx FIFO non-empty with no Rx callback for 5 ms and drained it; frame word = FIFO fill level (reported by main.c, D-FW-2026-10-24-12) */
 } CANDispatch_RxFaultReason;
 
