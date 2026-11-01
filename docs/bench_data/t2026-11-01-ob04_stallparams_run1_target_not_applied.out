@@ -1,0 +1,41 @@
+
+SOAK SPSTART vbus=22.011 mode=0x00 err=0x0 applied=0.90/2.00/1000
+SOAK SP,P0_default_0,write=0.90/2.00/1000,id=0.50,applied=0.90/2.00/1000,trip=no,ms=3511,expect=yes,v_peak=0.70,ipk3=0.
+32,s_error=0x0,verdict=MISMATCH
+SOAK SP,P1_time300_0,write=0.90/2.00/300,id=0.50,applied=0.90/2.00/300,trip=no,ms=3508,expect=yes,v_peak=0.70,ipk3=0.38
+,s_error=0x0,verdict=MISMATCH
+SOAK SP,P2_time2000_0,write=0.90/2.00/2000,id=0.50,applied=0.90/2.00/2000,trip=no,ms=3501,expect=yes,v_peak=0.70,ipk3=0
+.38,s_error=0x0,verdict=MISMATCH
+SOAK SP,P3_speed0.5_0,write=0.90/0.50/1000,id=0.50,applied=0.90/0.50/1000,trip=no,ms=3504,expect=no,v_peak=0.70,ipk3=0.
+29,s_error=0x0,verdict=ok
+SOAK SP,P4_id0.4_default_0,write=0.90/2.00/1000,id=0.40,applied=0.90/2.00/1000,trip=no,ms=3505,expect=no,v_peak=0.70,ip
+k3=0.32,s_error=0x0,verdict=ok
+SOAK SP,P5_id0.4_frac0.7_0,write=0.70/2.00/1000,id=0.40,applied=0.70/2.00/1000,trip=no,ms=3507,expect=yes,v_peak=0.70,i
+pk3=0.32,s_error=0x0,verdict=MISMATCH
+SOAK SP,P0_default_1,write=0.90/2.00/1000,id=0.50,applied=0.90/2.00/1000,trip=no,ms=3509,expect=yes,v_peak=0.70,ipk3=0.
+35,s_error=0x0,verdict=MISMATCH
+SOAK SP,P1_time300_1,write=0.90/2.00/300,id=0.50,applied=0.90/2.00/300,trip=no,ms=3508,expect=yes,v_peak=0.70,ipk3=0.29
+,s_error=0x0,verdict=MISMATCH
+SOAK SP,P2_time2000_1,write=0.90/2.00/2000,id=0.50,applied=0.90/2.00/2000,trip=no,ms=3512,expect=yes,v_peak=0.70,ipk3=0
+.32,s_error=0x0,verdict=MISMATCH
+SOAK SP,P3_speed0.5_1,write=0.90/0.50/1000,id=0.50,applied=0.90/0.50/1000,trip=no,ms=3521,expect=no,v_peak=0.70,ipk3=0.
+32,s_error=0x0,verdict=ok
+SOAK SP,P4_id0.4_default_1,write=0.90/2.00/1000,id=0.40,applied=0.90/2.00/1000,trip=no,ms=3514,expect=no,v_peak=0.70,ip
+k3=0.32,s_error=0x0,verdict=ok
+SOAK SP,P5_id0.4_frac0.7_1,write=0.70/2.00/1000,id=0.40,applied=0.70/2.00/1000,trip=no,ms=3501,expect=yes,v_peak=0.70,i
+pk3=0.35,s_error=0x0,verdict=MISMATCH
+SOAK SP,P0_default_2,write=0.90/2.00/1000,id=0.50,applied=0.90/2.00/1000,trip=no,ms=3503,expect=yes,v_peak=0.69,ipk3=0.
+35,s_error=0x0,verdict=MISMATCH
+SOAK SP,P1_time300_2,write=0.90/2.00/300,id=0.50,applied=0.90/2.00/300,trip=no,ms=3515,expect=yes,v_peak=0.70,ipk3=0.29
+,s_error=0x0,verdict=MISMATCH
+SOAK SP,P2_time2000_2,write=0.90/2.00/2000,id=0.50,applied=0.90/2.00/2000,trip=no,ms=3510,expect=yes,v_peak=0.70,ipk3=0
+.32,s_error=0x0,verdict=MISMATCH
+SOAK SP,P3_speed0.5_2,write=0.90/0.50/1000,id=0.50,applied=0.90/0.50/1000,trip=no,ms=3512,expect=no,v_peak=0.70,ipk3=0.
+35,s_error=0x0,verdict=ok
+SOAK SP,P4_id0.4_default_2,write=0.90/2.00/1000,id=0.40,applied=0.90/2.00/1000,trip=no,ms=3509,expect=no,v_peak=0.70,ip
+k3=0.32,s_error=0x0,verdict=ok
+SOAK SP,P5_id0.4_frac0.7_2,write=0.70/2.00/1000,id=0.40,applied=0.70/2.00/1000,trip=no,ms=3504,expect=yes,v_peak=0.70,i
+pk3=0.32,s_error=0x0,verdict=MISMATCH
+SOAK SPEND mode=0x00 err=0x0 applied=0.90/2.00/1000 limit=5.00
+
+

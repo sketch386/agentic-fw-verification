@@ -1,0 +1,21 @@
+defaults (0.8999999761581421, 2.0, 1000) rxfault (0, 0)
+frac 0.40 (low)              before=(0.8999999761581421, 2.0, 1000) after=(0.8999999761581421, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+frac 1.01 (high)             before=(0.8999999761581421, 2.0, 1000) after=(0.8999999761581421, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+frac NaN                     before=(0.8999999761581421, 2.0, 1000) after=(0.8999999761581421, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+frac +inf                    before=(0.8999999761581421, 2.0, 1000) after=(0.8999999761581421, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+frac -0.9                    before=(0.8999999761581421, 2.0, 1000) after=(0.8999999761581421, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+frac 0.50 (edge)             before=(0.8999999761581421, 2.0, 1000) after=(0.5, 2.0, 1000) rx_reason=21 count_delta=0 -> ok
+frac 1.00 (edge)             before=(0.5, 2.0, 1000) after=(1.0, 2.0, 1000) rx_reason=21 count_delta=0 -> ok
+speed 0.49 (low)             before=(1.0, 2.0, 1000) after=(1.0, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+speed 20.1 (high)            before=(1.0, 2.0, 1000) after=(1.0, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+speed NaN                    before=(1.0, 2.0, 1000) after=(1.0, 2.0, 1000) rx_reason=21 count_delta=1 -> ok
+speed 0.50 (edge)            before=(1.0, 2.0, 1000) after=(1.0, 0.5, 1000) rx_reason=21 count_delta=0 -> ok
+speed 20.0 (edge)            before=(1.0, 0.5, 1000) after=(1.0, 20.0, 1000) rx_reason=21 count_delta=0 -> ok
+time 99 (low)                before=(1.0, 20.0, 1000) after=(1.0, 20.0, 1000) rx_reason=21 count_delta=1 -> ok
+time 10001 (high)            before=(1.0, 20.0, 1000) after=(1.0, 20.0, 1000) rx_reason=21 count_delta=1 -> ok
+time 0                       before=(1.0, 20.0, 1000) after=(1.0, 20.0, 1000) rx_reason=21 count_delta=1 -> ok
+time 0xFFFFFFFF              before=(1.0, 20.0, 1000) after=(1.0, 20.0, 1000) rx_reason=21 count_delta=1 -> ok
+time 100 (edge)              before=(1.0, 20.0, 1000) after=(1.0, 20.0, 100) rx_reason=21 count_delta=0 -> ok
+time 10000 (edge)            before=(1.0, 20.0, 100) after=(1.0, 20.0, 10000) rx_reason=21 count_delta=0 -> ok
+restored (0.8999999761581421, 2.0, 1000) mismatches 0
+error word 1024 mode 1

@@ -97,6 +97,9 @@ static uint32_t s_rxf_frame_param;        /* PARAM_CAN_RX_FAULT_FRAME */
 static uint32_t s_config_defaulted_param; /* PARAM_CONFIG_DEFAULTED, D-FW-2026-10-28-12 */
 static uint32_t s_config_slot_param;      /* PARAM_CONFIG_SLOT, D-FW-2026-10-30-04 */
 static float s_overcurrent_trip_param;    /* PARAM_OVERCURRENT_TRIP_ACTIVE, D-FW-2026-11-01-10 */
+static float s_stall_frac_param = 0.9f, s_stall_frac_applied = 0.9f;     /* PARAM_STALL_*: WRITABLE, validated in the main loop (D-FW-2026-11-01-14) */
+static float s_stall_speed_param = 2.0f, s_stall_speed_applied = 2.0f;
+static uint32_t s_stall_ms_param = 1000U, s_stall_ms_applied = 1000U;
 
 /* Motor Controls Engineer addition (2026-09-10): read-only FOC telemetry entries, backed by
  * foc_controller.c's pointer getters (position/velocity/torque/i_q/i_d measured). NOT
@@ -152,6 +155,9 @@ static CANDispatch_ParamEntry s_param_table[] = {
   { PARAM_CONFIG_DEFAULTED,                &s_config_defaulted_param,     0 },
   { PARAM_CONFIG_SLOT,                     &s_config_slot_param,          0 },
   { PARAM_OVERCURRENT_TRIP_ACTIVE,         &s_overcurrent_trip_param,     0 },
+  { PARAM_STALL_CURRENT_FRACTION,          &s_stall_frac_param,           1 },
+  { PARAM_STALL_SPEED_RAD_S,               &s_stall_speed_param,          1 },
+  { PARAM_STALL_TRIP_MS,                   &s_stall_ms_param,             1 },
 };
 
 /* USER CODE END PV */
@@ -888,6 +894,21 @@ int main(void)
       } else {
         s_can_term_param = s_can_term_applied;
         CANDispatch_reportRxFault(CAN_RXF_TERM_REJECTED);
+      }
+    }
+    /* Stall thresholds (D-FW-2026-11-01-14): a write to any of the three is applied together if all three are in range, otherwise all three revert and one RX fault is counted. Not tied to the energized state, not stored. */
+    if (s_stall_frac_param != s_stall_frac_applied || s_stall_speed_param != s_stall_speed_applied || s_stall_ms_param != s_stall_ms_applied) {
+      float f = s_stall_frac_param, v = s_stall_speed_param;
+      uint32_t ms = s_stall_ms_param;
+      if (FocController_setStallParams(f, v, ms)) {
+        s_stall_frac_applied = f;
+        s_stall_speed_applied = v;
+        s_stall_ms_applied = ms;
+      } else {
+        s_stall_frac_param = s_stall_frac_applied;
+        s_stall_speed_param = s_stall_speed_applied;
+        s_stall_ms_param = s_stall_ms_applied;
+        CANDispatch_reportRxFault(CAN_RXF_STALL_PARAM_REJECTED);
       }
     }
     /* Rx counters: a write of 1 clears them (anything else is rejected). */
