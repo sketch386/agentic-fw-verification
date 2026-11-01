@@ -1,0 +1,17 @@
+
+SOAK HOSTART vbus=22.011 mode=0x00 err=0x100
+SOAK HO,H20_0,host_torque=0.2000,iq_target=0.1626,iq_measured=0.1651,ratio=0.8130,ipk3=0.41,max_stall_ticks=0,trip=no,m
+s=4004,mode=0x11,s_error=0x0
+SOAK HO,H35_0,host_torque=0.4305,iq_target=0.3500,iq_measured=0.3472,ratio=0.8130,ipk3=0.56,max_stall_ticks=0,trip=no,m
+s=4014,mode=0x11,s_error=0x0
+SOAK HO,H45_0,host_torque=0.5658,iq_target=0.0000,iq_measured=0.0000,ratio=0.0000,ipk3=0.59,max_stall_ticks=10499,trip=
+yes,ms=1062,mode=0x01,s_error=0x400000
+SOAK HO,H20_1,host_torque=0.2000,iq_target=0.1626,iq_measured=0.1553,ratio=0.8130,ipk3=0.35,max_stall_ticks=0,trip=no,m
+s=4005,mode=0x11,s_error=0x0
+SOAK HO,H35_1,host_torque=0.4305,iq_target=0.3500,iq_measured=0.3439,ratio=0.8130,ipk3=0.47,max_stall_ticks=0,trip=no,m
+s=4001,mode=0x11,s_error=0x0
+SOAK HO,H45_1,host_torque=0.5658,iq_target=0.0000,iq_measured=0.0000,ratio=0.0000,ipk3=0.56,max_stall_ticks=10495,trip=
+yes,ms=1054,mode=0x01,s_error=0x400000
+SOAK HOEND mode=0x00 err=0x400000
+
+

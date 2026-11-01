@@ -1,0 +1,98 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# OB-08 (D-FW-2026-11-01-17): confirm the 0.35 A hold mode. MODE_TORQUE over CAN (PDO_3 0x401 = [position float, torque float], host units) with the encoder angle frozen (rotor aligned with the field, nothing clamped, no motion), limit 0.5 A.
+# Each case: IDLE, freeze, TORQUE, PDO_3 with the host torque every loop, 4 s hold. Row: host torque, iq target and measured (mean over the last 2 s), the ratio iq_target / host torque, peak 3-tick current, stall counter max, trip yes/no and ms.
+# Aborts (NMT IDLE, unfreeze) on ipk3 3 A, bus out of 21.5..25 V, abort.flag. The freeze and the limit are cleared at the end.
+set abort ""
+proc setlimit {a} { set b [f2bits $a]; mww @SYM:s_i_limit_base@ $b; mww @SYM:s_cc@ $b }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc rawangle {} { return [expr {[lindex [read_memory [expr {@SYM:s_encoder@ + 4}] 16 1] 0] & 0xFFF}] }
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 12000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc hold {name tq} {
+  global abort
+  if {$abort != ""} { return }
+  if {![waitrest]} { echo "SOAK HOSKIP $name"; return }
+  nmt 0x01; sleep 200
+  setlimit 0.5
+  mww @SYM:s_error@ 0; mww @SYM:t_ipk3@ 0; mww @SYM:t_enc_freeze@ 0
+  nmt 0x11; sleep 100
+  set a [rawangle]
+  mww @SYM:t_enc_freeze@ [expr {0x1000 | $a}]
+  set t0 [clock milliseconds]; set n 0; set sq 0.0; set sm 0.0; set tgt 0.0; set maxst 0
+  while {1} {
+    send 0x401 8 0 [f2bits $tq]; hb
+    set t [expr {[clock milliseconds] - $t0}]
+    set st [r1 @SYM:s_stall_ticks@]; if {$st > $maxst} { set maxst $st }
+    if {$t > 2000} { set sq [expr {$sq + [ccf 36]}]; set sm [expr {$sm + [ccf 44]}]; incr n }
+    if {[curmode] != 0x11} { break }
+    if {$t > 4000} { break }
+    if {[ipk3] > 3.0 || [file exists abort.flag]} { set abort "$name t=$t ipk3=[ipk3]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  set t [expr {[clock milliseconds] - $t0}]
+  set err [r1 @SYM:s_error@]
+  set trip [expr {($err & 0x400000) != 0 && [curmode] <= 1}]
+  if {$n > 0} { set iqm [expr {$sq / $n}]; set iqt [expr {$sm / $n}] } else { set iqm 0.0; set iqt [ccf 44] }
+  set ratio [expr {$tq != 0.0 ? $iqt / $tq : 0.0}]
+  echo [format "SOAK HO,%s,host_torque=%.4f,iq_target=%.4f,iq_measured=%.4f,ratio=%.4f,ipk3=%.2f,max_stall_ticks=%d,trip=%s,ms=%d,mode=0x%02x,s_error=0x%x" $name $tq $iqt $iqm $ratio [ipk3] $maxst [expr {$trip ? "yes" : "no"}] $t [curmode] $err]
+  mww @SYM:t_enc_freeze@ 0
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK HOSTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK HOABORT start state"; shutdown }
+if {[catch {
+  nmt 0x01; sleep 300
+  for {set rep 0} {$rep < @SECS@} {incr rep} {
+    hold [format "H20_%d" $rep] 0.2
+    hold [format "H35_%d" $rep] 0.4305
+    hold [format "H45_%d" $rep] 0.5658
+  }
+} err]} { echo "SOAK HOERR $err" }
+if {$abort != ""} { echo "SOAK HOABORT $abort" }
+catch { mww @SYM:t_enc_freeze@ 0; setlimit 5.0; nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK HOEND mode=0x%02x err=0x%x" [curmode] [r1 @SYM:s_error@]]
+shutdown

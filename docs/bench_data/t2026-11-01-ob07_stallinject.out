@@ -1,0 +1,47 @@
+
+SOAK VISTART vbus=21.986 mode=0x00 err=0x0
+SOAK VI,K1_const1.395_0,period=1,bad=0,good=1.395,bad_v=2.09,trip=yes,ms=1072,pred=1062,max_stall_ticks=10576,counter_e
+nd=0,s_error=0x400000
+SOAK VI,K2_const2.09_0,period=1,bad=1,good=1.395,bad_v=2.09,trip=no,ms=6005,pred=none,max_stall_ticks=0,counter_end=0,s
+_error=0x0
+SOAK VI,K3_1in100_0,period=100,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1161,pred=1160,max_stall_ticks=10556,counter_end
+=0,s_error=0x400000
+SOAK VI,K4_5in100_0,period=100,bad=5,good=1.395,bad_v=2.09,trip=yes,ms=1926,pred=1877,max_stall_ticks=10571,counter_end
+=0,s_error=0x400000
+SOAK VI,K5_6in100_0,period=100,bad=6,good=1.395,bad_v=2.09,trip=yes,ms=2304,pred=2232,max_stall_ticks=10596,counter_end
+=0,s_error=0x400000
+SOAK VI,K6_12in100_0,period=100,bad=12,good=1.395,bad_v=2.09,trip=no,ms=6006,pred=none,max_stall_ticks=88,counter_end=3
+1,s_error=0x0
+SOAK VI,K7_1in1000_0,period=1000,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1082,pred=1071,max_stall_ticks=10556,counter_e
+nd=0,s_error=0x400000
+SOAK VI,K1_const1.395_1,period=1,bad=0,good=1.395,bad_v=2.09,trip=yes,ms=1072,pred=1062,max_stall_ticks=10576,counter_e
+nd=0,s_error=0x400000
+SOAK VI,K2_const2.09_1,period=1,bad=1,good=1.395,bad_v=2.09,trip=no,ms=6002,pred=none,max_stall_ticks=0,counter_end=0,s
+_error=0x0
+SOAK VI,K3_1in100_1,period=100,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1180,pred=1160,max_stall_ticks=10572,counter_end
+=0,s_error=0x400000
+SOAK VI,K4_5in100_1,period=100,bad=5,good=1.395,bad_v=2.09,trip=yes,ms=1933,pred=1877,max_stall_ticks=10577,counter_end
+=0,s_error=0x400000
+SOAK VI,K5_6in100_1,period=100,bad=6,good=1.395,bad_v=2.09,trip=yes,ms=2312,pred=2232,max_stall_ticks=10567,counter_end
+=0,s_error=0x400000
+SOAK VI,K6_12in100_1,period=100,bad=12,good=1.395,bad_v=2.09,trip=no,ms=6002,pred=none,max_stall_ticks=88,counter_end=8
+0,s_error=0x0
+SOAK VI,K7_1in1000_1,period=1000,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1070,pred=1071,max_stall_ticks=10525,counter_e
+nd=0,s_error=0x400000
+SOAK VI,K1_const1.395_2,period=1,bad=0,good=1.395,bad_v=2.09,trip=yes,ms=1061,pred=1062,max_stall_ticks=10514,counter_e
+nd=0,s_error=0x400000
+SOAK VI,K2_const2.09_2,period=1,bad=1,good=1.395,bad_v=2.09,trip=no,ms=6011,pred=none,max_stall_ticks=0,counter_end=0,s
+_error=0x0
+SOAK VI,K3_1in100_2,period=100,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1167,pred=1160,max_stall_ticks=10520,counter_end
+=0,s_error=0x400000
+SOAK VI,K4_5in100_2,period=100,bad=5,good=1.395,bad_v=2.09,trip=yes,ms=1930,pred=1877,max_stall_ticks=10545,counter_end
+=0,s_error=0x400000
+SOAK VI,K5_6in100_2,period=100,bad=6,good=1.395,bad_v=2.09,trip=yes,ms=2316,pred=2232,max_stall_ticks=10593,counter_end
+=0,s_error=0x400000
+SOAK VI,K6_12in100_2,period=100,bad=12,good=1.395,bad_v=2.09,trip=no,ms=6003,pred=none,max_stall_ticks=88,counter_end=1
+1,s_error=0x0
+SOAK VI,K7_1in1000_2,period=1000,bad=1,good=1.395,bad_v=2.09,trip=yes,ms=1085,pred=1071,max_stall_ticks=10574,counter_e
+nd=0,s_error=0x400000
+SOAK VIEND mode=0x00 err=0x400000 limit=5.00
+
+

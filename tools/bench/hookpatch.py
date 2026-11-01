@@ -137,6 +137,21 @@ s = s.replace(b, 'if (m > t_ipk) t_ipk = m;' + nl +
               'if (m3_ > t_ipk3) t_ipk3 = m3_; p2_ = p1_; p1_ = m; } }', 1)
 open(p, 'w', newline='').write(s)
 
+
+# --- stall-check velocity injection (OB-07, D-FW-2026-11-01-15): only the stall check sees the injected value, the loops keep the real velocity.
+# t_vi_period = 0: off. Otherwise per tick: (t_vi_cnt++ % t_vi_period) < t_vi_bad ? t_vi_bad_v : t_vi_good_v (rotor rad/s, divided by the position-controller gear ratio to match the check's unit).
+p = sys.argv[2]
+s = open(p, newline='').read()
+nl = chr(13)+chr(10) if chr(13)+chr(10) in s else chr(10)
+k = 'if (demand >= s_stall_fraction * lim && fabsf(s_pc.velocity_measured) * s_pc.gear_ratio < s_stall_speed_rad_s) {'
+if k in s and 't_vi_period' not in s:
+    s = s.replace(k, '{ extern volatile uint32_t t_vi_period, t_vi_bad, t_vi_cnt; extern volatile float t_vi_bad_v, t_vi_good_v; '
+                  'if (t_vi_period) { s_vi_ = (((t_vi_cnt++ % t_vi_period) < t_vi_bad) ? t_vi_bad_v : t_vi_good_v) / s_pc.gear_ratio; } else { s_vi_ = s_pc.velocity_measured; } }' + nl + '      '
+                  + k.replace('fabsf(s_pc.velocity_measured)', 'fabsf(s_vi_)'), 1)
+    a = 'volatile float t_ipk3 = 0.0f;'
+    s = s.replace(a, a + nl + 'volatile uint32_t t_vi_period = 0, t_vi_bad = 0, t_vi_cnt = 0; volatile float t_vi_bad_v = 0.0f, t_vi_good_v = 0.0f; static float s_vi_ = 0.0f;', 1)
+    open(p, 'w', newline='').write(s)
+
 # --- AS5600 AGC / MAGNITUDE read on request (optional 5th file, HW-003) ---
 if len(sys.argv) >= 6:
     p = sys.argv[5]

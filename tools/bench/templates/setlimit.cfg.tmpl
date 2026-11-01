@@ -1,0 +1,43 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+# Sets the current limit for a clamped session by SWD (the firmware has no host path for it): @SECS@ = limit in hundredths of an amp (50 = 0.5 A, 500 = 5 A). Writes s_i_limit_base and s_cc.i_limit (both: the bus-UV code derives the live limit from the base),
+# reads both back and prints SOAK LIM. Plain image. The setting lasts until the next reset or power cycle. Refuses above 100 (1.0 A) unless @SECS@ is exactly 500, the default.
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+# Wrong-ELF guard: run_tcl.ps1 takes the symbol addresses from -Elf (default: the HOOK build); pass -Elf of the image that is flashed. s_overcurrent_trip_a is the 7.317 / 7.5 A threshold ceiling set at init.
+set tr [f32 [r1 @SYM:s_overcurrent_trip_a@]]
+set l0 [ccf 0]; set lb [f32 [r1 @SYM:s_i_limit_base@]]
+if {$tr < 1.0 || $tr > 10.0 || $l0 <= 0.0 || $l0 > 10.0 || ($l0 - $lb > 0.0001 || $lb - $l0 > 0.0001) && ($l0 - 0.5 * $lb > 0.0001 || 0.5 * $lb - $l0 > 0.0001)} { echo "SOAK LIMABORT symbol map does not match the flashed image (s_overcurrent_trip_a=$tr, limit=$l0, base=$lb), pass -Elf of the flashed image"; shutdown }
+set a [expr {@SECS@ / 100.0}]
+if {@SECS@ > 100 && @SECS@ != 500} { echo "SOAK LIMABORT refused @SECS@"; shutdown }
+set b [f2bits $a]
+mww @SYM:s_i_limit_base@ $b
+mww @SYM:s_cc@ $b
+echo [format "SOAK LIM,set=%.3f,s_i_limit_base=%.3f,s_cc_i_limit=%.3f,trip_ceiling=%.3f,mode=0x%02x" $a [f32 [r1 @SYM:s_i_limit_base@]] [ccf 0] [f32 [r1 @SYM:s_overcurrent_trip_a@]] [expr {[r1 @SYM:s_mode@] & 0xff}]]
+shutdown

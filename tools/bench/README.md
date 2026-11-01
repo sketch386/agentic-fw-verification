@@ -96,3 +96,6 @@ vel_valid mech_angle sample_us24 tick_us24 vbus).
 
 ## USB-CAN host (2026-10-30)
 An isolated CANable-2.0-type adapter (slcan, VID 16D0 PID 117E, COM6) is the CAN host: `pip install python-can`; `python tools/bench/host/sdo_read.py COM6 [param_hex ...]` reads SDOs (request 0x601 / reply 0x581), `sdo_rate.py COM6 1000` measures reply loss and round trip. Power board 2 with `relay.ps1 timeout 600000; relay.ps1 on board2` first, board 1 off.
+
+## Session kit and clamped-run scripts (D-FW-2026-11-01-17, -18)
+Full commands, order and stop rules: `docs/run_sheet_owner_session_2026-11-01.md`. `mkplain.sh` builds the plain image; `run_tcl.ps1` takes symbol addresses from `-Elf` (default: the HOOK build), so pass the flashed image's elf. Templates `runlog` (passive SWD logger), `setlimit` (current limit by SWD, 0.5 A for -11), `host_hold035`, `host_stallinject` (needs the `t_vi_*` hook in `hookpatch.py`), `host_torquetrip`, `host_stallparams`, `host_oclimit`, `host_ocovershoot`, `host_stillvel`. Host scripts in `host/`: `run1112.py` (step0, hold11, stall12, `--dry`), `analyze_run.py`, `s10_s09_session.py` (-10 DAMPING captures, -09 cuts), `t_ob04_sdo.py`.

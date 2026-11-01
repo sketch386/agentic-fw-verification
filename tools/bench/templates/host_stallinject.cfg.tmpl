@@ -1,0 +1,112 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc send {id size lo hi} {
+  mww @SYM:t_tx_id@ $id
+  mww @SYM:t_tx_size@ $size
+  mww @SYM:t_tx_lo@ $lo
+  mww @SYM:t_tx_hi@ $hi
+  mww @SYM:t_tx_request@ 1
+  for {set k 0} {$k < 200} {incr k} { if {[r1 @SYM:t_tx_request@] == 0} { break } }
+}
+proc nmt {mode} { send 0x001 2 [expr {0x0100 | $mode}] 0 }
+proc hb {} { send 0x701 1 0 0 }
+set abort ""
+# OB-07 (D-FW-2026-11-01-15): does a single raw velocity sample, or a filtered value, reset the stall timer? Hook build: the stall check alone sees an injected rotor speed (loops keep the real velocity), per tick
+# (cnt % period) < bad ? bad_v : good_v. Rotor at rest, MODE_CURRENT, d-axis target 0.5 A written after the mode entry, limit 0.5 A, defaults 0.9 / 2.0 rad/s / 1000 ms. good_v = 1.395 (2 counts, below the 2.0 threshold), bad_v = 2.09 (3 counts, above).
+# Model from foc_controller.c: +1 per qualifying tick, -8 per non-qualifying tick, trip at 10600 ticks of 94.1 us; with b bad ticks in every P the net rate is (P - 9 b) / P per tick, so the trip comes at 0.997 s / rate (plus about 65 ms loop start, D-FW-2026-11-01-14)
+# and never if 9 b >= P. Row: case, P, b, trip yes/no, ms to the trip, predicted ms or none, the counter s_stall_ticks at the end. Cap 6000 ms. @SECS@ = repeats.
+set abort ""
+proc setlimit {a} { set b [f2bits $a]; mww @SYM:s_i_limit_base@ $b; mww @SYM:s_cc@ $b }
+proc waitrest {} {
+  set t1 [expr {[clock milliseconds] + 12000}]
+  while {[clock milliseconds] < $t1} { if {abs([vel]) < 3.0} { return 1 }; sleep 50 }
+  return 0
+}
+proc inj {period bad good badv} {
+  mww @SYM:t_vi_period@ 0
+  mww @SYM:t_vi_cnt@ 0
+  mww @SYM:t_vi_bad@ $bad
+  mww @SYM:t_vi_bad_v@ [f2bits $badv]
+  mww @SYM:t_vi_good_v@ [f2bits $good]
+  mww @SYM:t_vi_period@ $period
+}
+proc one {name period bad good badv} {
+  global abort
+  if {$abort != ""} { return }
+  if {![waitrest]} { echo "SOAK VISKIP $name"; return }
+  nmt 0x01; sleep 150
+  setlimit 0.5
+  inj 0 0 0.0 0.0
+  mww @SYM:s_error@ 0
+  mww @SYM:t_ipk3@ 0
+  nmt 0x10
+  sleep 20
+  inj $period $bad $good $badv
+  set t0 [clock milliseconds]; set maxc 0
+  while {1} {
+    hb
+    mww [expr {@SYM:s_cc@ + 44}] 0
+    mww [expr {@SYM:s_cc@ + 48}] [f2bits 0.5]
+    set t [expr {[clock milliseconds] - $t0}]
+    set c [r1 @SYM:s_stall_ticks@]; if {$c > $maxc} { set maxc $c }
+    if {[curmode] != 0x10} { break }
+    if {$t > 6000} { break }
+    if {[ipk3] > 3.0 || abs([vel]) > 20.0 || [file exists abort.flag]} { set abort "$name t=$t ipk3=[ipk3] v=[vel]"; break }
+    set vb [vbus]; if {$vb < 21.5 || $vb > 25.0} { set abort "vbus $vb"; break }
+  }
+  set t [expr {[clock milliseconds] - $t0}]
+  set err [r1 @SYM:s_error@]
+  set trip [expr {($err & 0x400000) != 0 && [curmode] <= 1}]
+  set num [expr {$period - 9 * $bad}]
+  if {$num > 0} { set pred [expr {int(997.0 * $period / $num + 65)}] } else { set pred none }
+  echo [format "SOAK VI,%s,period=%d,bad=%d,good=%.3f,bad_v=%.2f,trip=%s,ms=%d,pred=%s,max_stall_ticks=%d,counter_end=%d,s_error=0x%x" $name $period $bad $good $badv [expr {$trip ? "yes" : "no"}] $t $pred $maxc [r1 @SYM:s_stall_ticks@] $err]
+  inj 0 0 0.0 0.0
+  nmt 0x01; sleep 300
+}
+sleep 300
+set v0 [vbus]
+echo [format "SOAK VISTART vbus=%.3f mode=0x%02x err=0x%x" $v0 [curmode] [r1 @SYM:s_error@]]
+if {$v0 < 21.5 || $v0 > 25.0 || [curmode] > 1} { echo "SOAK VIABORT start state"; shutdown }
+if {[catch {
+  nmt 0x01; sleep 300
+  for {set rep 0} {$rep < @SECS@} {incr rep} {
+    one [format "K1_const1.395_%d" $rep] 1 0 1.395 2.09
+    one [format "K2_const2.09_%d" $rep] 1 1 1.395 2.09
+    one [format "K3_1in100_%d" $rep] 100 1 1.395 2.09
+    one [format "K4_5in100_%d" $rep] 100 5 1.395 2.09
+    one [format "K5_6in100_%d" $rep] 100 6 1.395 2.09
+    one [format "K6_12in100_%d" $rep] 100 12 1.395 2.09
+    one [format "K7_1in1000_%d" $rep] 1000 1 1.395 2.09
+  }
+} err]} { echo "SOAK VIERR $err" }
+if {$abort != ""} { echo "SOAK VIABORT $abort" }
+catch { inj 0 0 0.0 0.0; setlimit 5.0; mww [expr {@SYM:s_cc@ + 48}] 0; nmt 0x01; sleep 300; nmt 0x00; sleep 300 }
+echo [format "SOAK VIEND mode=0x%02x err=0x%x limit=%.2f" [curmode] [r1 @SYM:s_error@] [f32 [r1 @SYM:s_cc@]]]
+shutdown

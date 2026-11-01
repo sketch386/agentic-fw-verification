@@ -257,3 +257,7 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-11-01-12 | 2026-11-01 | OB-03: keep_pi b0e7897 is in the tested image and indexed; stall thresholds are compile-time constants in foc_controller.c | decisions/2026-11.md |
 | D-FW-2026-11-01-13 | 2026-11-01 | OB-05: the 2.53 A peak was a CURRENT request at 96 rad/s; peak current versus speed table | decisions/2026-11.md |
 | D-FW-2026-11-01-14 | 2026-11-01 | OB-04 FAULT-POLICY: stall thresholds are runtime parameters (SDO 0x258 / 0x25C / 0x260, RAM only, defaults 0.9 / 2.0 rad/s / 1000 ms unchanged); frozen-encoder trips unchanged, time and fraction verified, speed not exercised | decisions/2026-11.md |
+| D-FW-2026-11-01-15 | 2026-11-01 | OB-07: a single raw speed sample costs 8 ticks and does not reset the stall timer (no filter in the check); 21 injected cases match the model; 11 % bad ticks is the bound | decisions/2026-11.md |
+| D-FW-2026-11-01-16 | 2026-11-01 | OB-10: torque-limit term of the overcurrent threshold forced, SDO 0x254 equals the formula in 12/12 cases (7.317, 2.012, 1.000 A) | decisions/2026-11.md |
+| D-FW-2026-11-01-17 | 2026-11-01 | OB-08: -11/-12 run scripts, step-0 analysis, 0.35 A hold = TORQUE host 0.4305 Nm confirmed (frozen encoder), 0.5 A limit by SWD, dry runs | decisions/2026-11.md |
+| D-FW-2026-11-01-18 | 2026-11-01 | OB-09: Owner session kit (-10 DAMPING captures, -09 relay cuts at 30/40/50) and run sheet, scripts checked without a scope | decisions/2026-11.md |

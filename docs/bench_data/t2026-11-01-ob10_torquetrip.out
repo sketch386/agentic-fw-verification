@@ -1,0 +1,29 @@
+
+SOAK TLSTART vbus=22.003 mode=0x00 err=0x100 torque_limit=0.400 kt=0.08200 gear=1.00 limit=5.00 ceiling=7.50
+SOAK TL,T0_default_0,torque_limit=0.400,i_limit=5.00,kt_gr=0.0820,eff_limit=4.878,formula=7.317,read=7.317,vd=0.90,expe
+ct=no,got=no,ipk3=2.94,s_error=0x0,verdict=ok
+SOAK TL,T1_tl0.11_vd0.5_0,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=0.50
+,expect=no,got=no,ipk3=1.23,s_error=0x0,verdict=ok
+SOAK TL,T2_tl0.11_vd1.0_0,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=1.00
+,expect=yes,got=yes,ipk3=2.11,s_error=0x100,verdict=ok
+SOAK TL,T3_tl0.05_floor_0,torque_limit=0.050,i_limit=5.00,kt_gr=0.0820,eff_limit=0.610,formula=1.000,read=1.000,vd=0.60
+,expect=yes,got=yes,ipk3=1.29,s_error=0x100,verdict=ok
+SOAK TL,T0_default_1,torque_limit=0.400,i_limit=5.00,kt_gr=0.0820,eff_limit=4.878,formula=7.317,read=7.317,vd=0.90,expe
+ct=no,got=no,ipk3=2.94,s_error=0x0,verdict=ok
+SOAK TL,T1_tl0.11_vd0.5_1,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=0.50
+,expect=no,got=no,ipk3=1.29,s_error=0x0,verdict=ok
+SOAK TL,T2_tl0.11_vd1.0_1,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=1.00
+,expect=yes,got=yes,ipk3=2.20,s_error=0x100,verdict=ok
+SOAK TL,T3_tl0.05_floor_1,torque_limit=0.050,i_limit=5.00,kt_gr=0.0820,eff_limit=0.610,formula=1.000,read=1.000,vd=0.60
+,expect=yes,got=yes,ipk3=1.06,s_error=0x100,verdict=ok
+SOAK TL,T0_default_2,torque_limit=0.400,i_limit=5.00,kt_gr=0.0820,eff_limit=4.878,formula=7.317,read=7.317,vd=0.90,expe
+ct=no,got=no,ipk3=2.94,s_error=0x0,verdict=ok
+SOAK TL,T1_tl0.11_vd0.5_2,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=0.50
+,expect=no,got=no,ipk3=1.23,s_error=0x0,verdict=ok
+SOAK TL,T2_tl0.11_vd1.0_2,torque_limit=0.110,i_limit=5.00,kt_gr=0.0820,eff_limit=1.341,formula=2.012,read=2.012,vd=1.00
+,expect=yes,got=yes,ipk3=2.06,s_error=0x100,verdict=ok
+SOAK TL,T3_tl0.05_floor_2,torque_limit=0.050,i_limit=5.00,kt_gr=0.0820,eff_limit=0.610,formula=1.000,read=1.000,vd=0.60
+,expect=yes,got=yes,ipk3=1.20,s_error=0x100,verdict=ok
+SOAK TLEND mode=0x00 err=0x100 torque_limit=0.400
+
+
