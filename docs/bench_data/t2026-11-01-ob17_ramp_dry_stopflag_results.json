@@ -1,0 +1,50 @@
+[
+ {
+  "trial": 0,
+  "dir": 1,
+  "end_label": "?",
+  "host_position_side": "high",
+  "contact_pos_out": 0.2530045807361603,
+  "steps": [
+   {
+    "step": "S1",
+    "iq_demand": 0.5,
+    "limit_A": 0.75,
+    "table_A": 1.125,
+    "torque_out": 0.0,
+    "dwell_s": 7.0,
+    "speed_counts": {
+     "0": 10103,
+     "1": 1708
+    },
+    "vel_rotor_max": 0.701,
+    "above2_edge_s": 0.0,
+    "iq_poll_mean": 0.012,
+    "defl_max_counts": 0,
+    "condition": null
+   },
+   {
+    "step": "S2",
+    "iq_demand": 0.65,
+    "limit_A": 1.0,
+    "table_A": 1.5,
+    "torque_out": 0.0,
+    "dwell_s": 2.61,
+    "speed_counts": {
+     "0": 3386,
+     "1": 1002
+    },
+    "vel_rotor_max": 0.702,
+    "above2_edge_s": 0.0,
+    "iq_poll_mean": 0.004,
+    "defl_max_counts": 0,
+    "condition": "C8 stop.flag"
+   }
+  ],
+  "first_condition": "C8 stop.flag",
+  "last_held": "S1",
+  "unload_pos_out": 0.2530045807361603,
+  "unload_counts_rotor": 2474,
+  "unload_minus_contact_counts": 0.0
+ }
+]

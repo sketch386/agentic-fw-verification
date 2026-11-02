@@ -1,0 +1,287 @@
+[
+ {
+  "epoch_ms": 1793590022905,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_out": 0.0
+ },
+ {
+  "epoch_ms": 1793590025907,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793590026909,
+  "phase": "hold_at_contact",
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474,
+  "counts": 2474,
+  "iq": -0.08899524062871933
+ },
+ {
+  "epoch_ms": 1793590026910,
+  "phase": "end_of_travel",
+  "trial": 0,
+  "dir": 1,
+  "host_position_side": "high",
+  "label": "CW",
+  "contact_pos_out": 0.2530045807361603,
+  "contact_counts_rotor": 2474
+ },
+ {
+  "epoch_ms": 1793590027316,
+  "phase": "limit_change",
+  "L": 0.75,
+  "ack": "SOAK LIMSET,1793590027230,nonce=068747,set=0.750,base=0.750,cc=0.750,mode=0x01"
+ },
+ {
+  "epoch_ms": 1793590027980,
+  "phase": "table_check",
+  "step": "S1",
+  "L": 0.75,
+  "expected": 1.125,
+  "read": 1.125
+ },
+ {
+  "epoch_ms": 1793590027981,
+  "phase": "zero_torque_reference",
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474
+ },
+ {
+  "epoch_ms": 1793590027982,
+  "phase": "step_start",
+  "step": "S1",
+  "iq_demand": 0.5,
+  "L": 0.75,
+  "torque_out": 0.0,
+  "defl_limit_counts": 30.0
+ },
+ {
+  "epoch_ms": 1793590030983,
+  "phase": "step_end",
+  "photo_supply_now": true,
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474,
+  "step": "S1",
+  "iq_demand": 0.5,
+  "limit_A": 0.75,
+  "table_A": 1.125,
+  "torque_out": 0.0,
+  "dwell_s": 3.0,
+  "speed_counts": {
+   "0": 3990,
+   "1": 1063
+  },
+  "vel_rotor_max": 0.702,
+  "above2_edge_s": 0.0,
+  "iq_poll_mean": -0.068,
+  "defl_max_counts": 1.0,
+  "condition": null
+ },
+ {
+  "epoch_ms": 1793590031389,
+  "phase": "limit_change",
+  "L": 1.5,
+  "ack": "SOAK LIMSET,1793590031290,nonce=087635,set=1.500,base=1.500,cc=1.500,mode=0x01"
+ },
+ {
+  "epoch_ms": 1793590032053,
+  "phase": "table_check",
+  "step": "S4",
+  "L": 1.5,
+  "expected": 2.25,
+  "read": 2.25
+ },
+ {
+  "epoch_ms": 1793590032055,
+  "phase": "zero_torque_reference",
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474
+ },
+ {
+  "epoch_ms": 1793590032056,
+  "phase": "step_start",
+  "step": "S4",
+  "iq_demand": 1.0,
+  "L": 1.5,
+  "torque_out": 0.0,
+  "defl_limit_counts": 50.0
+ },
+ {
+  "epoch_ms": 1793590035056,
+  "phase": "step_end",
+  "photo_supply_now": true,
+  "pos_out": 0.2529022991657257,
+  "counts_rotor": 2473,
+  "step": "S4",
+  "iq_demand": 1.0,
+  "limit_A": 1.5,
+  "table_A": 2.25,
+  "torque_out": 0.0,
+  "dwell_s": 3.0,
+  "speed_counts": {
+   "0": 3911,
+   "1": 1106
+  },
+  "vel_rotor_max": 0.702,
+  "above2_edge_s": 0.0,
+  "iq_poll_mean": -0.025,
+  "defl_max_counts": 0,
+  "condition": null
+ },
+ {
+  "epoch_ms": 1793590040109,
+  "phase": "unload",
+  "unload_pos_out": 0.2530045807361603,
+  "unload_counts_rotor": 2474,
+  "unload_minus_contact_counts": 0.0,
+  "end": "CW"
+ },
+ {
+  "epoch_ms": 1793590040515,
+  "phase": "limit_change",
+  "L": 0.5,
+  "ack": "SOAK LIMSET,1793590040420,nonce=516295,set=0.500,base=0.500,cc=0.500,mode=0x01",
+  "reason": "back to 0.5 A for the approach"
+ },
+ {
+  "epoch_ms": 1793590042152,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_out": -0.0
+ },
+ {
+  "epoch_ms": 1793590045155,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793590046207,
+  "phase": "hold_at_contact",
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474,
+  "counts": 2474,
+  "iq": 0.08793248981237411
+ },
+ {
+  "epoch_ms": 1793590046208,
+  "phase": "end_of_travel",
+  "trial": 1,
+  "dir": -1,
+  "host_position_side": "low",
+  "label": "CCW",
+  "contact_pos_out": 0.2530045807361603,
+  "contact_counts_rotor": 2474
+ },
+ {
+  "epoch_ms": 1793590046615,
+  "phase": "limit_change",
+  "L": 0.75,
+  "ack": "SOAK LIMSET,1793590046522,nonce=342574,set=0.750,base=0.750,cc=0.750,mode=0x01"
+ },
+ {
+  "epoch_ms": 1793590047281,
+  "phase": "table_check",
+  "step": "S1",
+  "L": 0.75,
+  "expected": 1.125,
+  "read": 1.125
+ },
+ {
+  "epoch_ms": 1793590047283,
+  "phase": "zero_torque_reference",
+  "pos_out": 0.2530045807361603,
+  "counts_rotor": 2474
+ },
+ {
+  "epoch_ms": 1793590047284,
+  "phase": "step_start",
+  "step": "S1",
+  "iq_demand": 0.5,
+  "L": 0.75,
+  "torque_out": -0.0,
+  "defl_limit_counts": 30.0
+ },
+ {
+  "epoch_ms": 1793590050285,
+  "phase": "step_end",
+  "photo_supply_now": true,
+  "pos_out": 0.2529022991657257,
+  "counts_rotor": 2473,
+  "step": "S1",
+  "iq_demand": 0.5,
+  "limit_A": 0.75,
+  "table_A": 1.125,
+  "torque_out": -0.0,
+  "dwell_s": 3.0,
+  "speed_counts": {
+   "0": 3475,
+   "1": 1579
+  },
+  "vel_rotor_max": 0.701,
+  "above2_edge_s": 0.0,
+  "iq_poll_mean": -0.049,
+  "defl_max_counts": 1.0,
+  "condition": null
+ },
+ {
+  "epoch_ms": 1793590050692,
+  "phase": "limit_change",
+  "L": 1.5,
+  "ack": "SOAK LIMSET,1793590050596,nonce=975656,set=1.500,base=1.500,cc=1.500,mode=0x01"
+ },
+ {
+  "epoch_ms": 1793590051357,
+  "phase": "table_check",
+  "step": "S4",
+  "L": 1.5,
+  "expected": 2.25,
+  "read": 2.25
+ },
+ {
+  "epoch_ms": 1793590051358,
+  "phase": "zero_torque_reference",
+  "pos_out": 0.2529022991657257,
+  "counts_rotor": 2473
+ },
+ {
+  "epoch_ms": 1793590051359,
+  "phase": "step_start",
+  "step": "S4",
+  "iq_demand": 1.0,
+  "L": 1.5,
+  "torque_out": -0.0,
+  "defl_limit_counts": 50.0
+ },
+ {
+  "epoch_ms": 1793590054360,
+  "phase": "step_end",
+  "photo_supply_now": true,
+  "pos_out": 0.2529022991657257,
+  "counts_rotor": 2473,
+  "step": "S4",
+  "iq_demand": 1.0,
+  "limit_A": 1.5,
+  "table_A": 2.25,
+  "torque_out": -0.0,
+  "dwell_s": 3.0,
+  "speed_counts": {
+   "0": 3418,
+   "1": 1662
+  },
+  "vel_rotor_max": 0.702,
+  "above2_edge_s": 0.0,
+  "iq_poll_mean": 0.056,
+  "defl_max_counts": 0,
+  "condition": null
+ },
+ {
+  "epoch_ms": 1793590059410,
+  "phase": "unload",
+  "unload_pos_out": 0.2530045807361603,
+  "unload_counts_rotor": 2474,
+  "unload_minus_contact_counts": -0.0,
+  "end": "CCW"
+ }
+]

@@ -42,6 +42,29 @@ set tr [f32 [r1 @SYM:s_overcurrent_trip_a@]]
 set l0 [ccf 0]; set lb [f32 [r1 @SYM:s_i_limit_base@]]
 if {$tr < 1.0 || $tr > 10.0 || $l0 <= 0.0 || $l0 > 10.0 || ($l0 - $lb > 0.0001 || $lb - $l0 > 0.0001) && ($l0 - 0.5 * $lb > 0.0001 || 0.5 * $lb - $l0 > 0.0001)} { echo "SOAK RLABORT symbol map does not match the flashed image (s_overcurrent_trip_a=$tr, limit=$l0, base=$lb), pass -Elf of the flashed image"; shutdown }
 set Q 0.698
+
+# Limit request (OB-17, D-KB-2026-11-01-15): the host cannot use a second OpenOCD while this logger holds the probe, so the logger performs the SWD limit change itself. The host writes limit_req.txt = "<nonce> <hundredths of an amp>";
+# the logger deletes it, accepts only 50 75 100 120 150 500 and only while the mode is DISABLED or IDLE (0x00 / 0x01), writes s_i_limit_base and s_cc.i_limit like setlimit.cfg.tmpl and echoes
+# "SOAK LIMSET,<epoch>,nonce=<n>,set=<A>,base=<A>,cc=<A>,mode=0x.." (or "SOAK LIMREFUSED,<epoch>,nonce=<n>,reason=...").
+proc limack {line} { set fh [open limit_ack.txt w]; puts $fh $line; close $fh }
+proc limcheck {} {
+  if {![file exists limit_req.txt]} { return }
+  set fh [open limit_req.txt r]; set req [string trim [read $fh]]; close $fh
+  file delete limit_req.txt
+  set nonce [lindex $req 0]; set v [lindex $req 1]
+  set now [clock milliseconds]
+  if {[lsearch -exact {50 75 100 120 150 500} $v] < 0} { set line [format "SOAK LIMREFUSED,%d,nonce=%s,reason=value_%s" $now $nonce $v]; echo $line; limack $line; return }
+  set m [curmode]
+  if {$m > 1} { set line [format "SOAK LIMREFUSED,%d,nonce=%s,reason=mode_0x%02x" $now $nonce $m]; echo $line; limack $line; return }
+  set a [expr {$v / 100.0}]
+  set b [f2bits $a]
+  mww @SYM:s_i_limit_base@ $b
+  mww @SYM:s_cc@ $b
+  set line [format "SOAK LIMSET,%d,nonce=%s,set=%.3f,base=%.3f,cc=%.3f,mode=0x%02x" [clock milliseconds] $nonce $a [f32 [r1 @SYM:s_i_limit_base@]] [ccf 0] [curmode]]
+  echo $line
+  limack $line
+}
+file delete limit_req.txt
 set WIN 10000
 set RLMS 100
 if {[file exists runlog_rl.txt]} { set fh [open runlog_rl.txt r]; set RLMS [string trim [read $fh]]; close $fh }
@@ -58,6 +81,7 @@ echo [format "SOAK RLSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x limit=%.3f st
 while {1} {
   set now [clock milliseconds]
   if {$now - $tstart >= @SECS@ * 1000 || [file exists stop.flag]} { break }
+  limcheck
   set v [vel]; set av [expr {abs($v)}]
   incr wn; set ws [expr {$ws + $v}]; set wss [expr {$wss + $v*$v}]
   if {$av > $wpk} { set wpk $av }

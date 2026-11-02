@@ -1,0 +1,26 @@
+{
+ "epoch_ms": 1793590141568,
+ "cmd": "ramp",
+ "dry": true,
+ "image_sha256": "not given",
+ "sdo_0x24C_booted_on_defaults": 0,
+ "sdo_0x250_config_slot": 0,
+ "gear_ratio": 15.0,
+ "print_material": "",
+ "infill": "",
+ "photo": "",
+ "fixture_attachment": "",
+ "note": "",
+ "winding_thermocouple_file": null,
+ "housing_thermocouple_file": null,
+ "supply_readback_file": null,
+ "supply_readback": "none: photograph the supply display at each step end (the ramp prints a bell and a prompt line)",
+ "limits": {
+  "winding_abs": 50.0,
+  "winding_rise": 15.0,
+  "housing_abs": 45.0,
+  "housing_rise": 10.0
+ },
+ "ends": "+1",
+ "end_labels": ""
+}

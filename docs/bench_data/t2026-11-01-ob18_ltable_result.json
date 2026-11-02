@@ -1,0 +1,82 @@
+[
+ {
+  "step": "S0",
+  "limit_A": 0.5,
+  "table_A": 1.0,
+  "formula_A": 1.0,
+  "read_median_A": 1.0,
+  "reads": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "ok": true,
+  "ack": "SOAK LIMSET,1793589786893,nonce=324379,set=0.500,base=0.500,cc=0.500,mode=0x01"
+ },
+ {
+  "step": "S1",
+  "limit_A": 0.75,
+  "table_A": 1.125,
+  "formula_A": 1.125,
+  "read_median_A": 1.125,
+  "reads": [
+   1.125,
+   1.125,
+   1.125,
+   1.125,
+   1.125
+  ],
+  "ok": true,
+  "ack": "SOAK LIMSET,1793589788056,nonce=344234,set=0.750,base=0.750,cc=0.750,mode=0x01"
+ },
+ {
+  "step": "S2",
+  "limit_A": 1.0,
+  "table_A": 1.5,
+  "formula_A": 1.5,
+  "read_median_A": 1.5,
+  "reads": [
+   1.5,
+   1.5,
+   1.5,
+   1.5,
+   1.5
+  ],
+  "ok": true,
+  "ack": "SOAK LIMSET,1793589789239,nonce=668289,set=1.000,base=1.000,cc=1.000,mode=0x01"
+ },
+ {
+  "step": "S3",
+  "limit_A": 1.2,
+  "table_A": 1.8,
+  "formula_A": 1.8,
+  "read_median_A": 1.8,
+  "reads": [
+   1.8,
+   1.8,
+   1.8,
+   1.8,
+   1.8
+  ],
+  "ok": true,
+  "ack": "SOAK LIMSET,1793589790410,nonce=319726,set=1.200,base=1.200,cc=1.200,mode=0x01"
+ },
+ {
+  "step": "S4",
+  "limit_A": 1.5,
+  "table_A": 2.25,
+  "formula_A": 2.25,
+  "read_median_A": 2.25,
+  "reads": [
+   2.25,
+   2.25,
+   2.25,
+   2.25,
+   2.25
+  ],
+  "ok": true,
+  "ack": "SOAK LIMSET,1793589791583,nonce=283024,set=1.500,base=1.500,cc=1.500,mode=0x01"
+ }
+]

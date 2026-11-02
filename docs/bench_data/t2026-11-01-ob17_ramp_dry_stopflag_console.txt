@@ -1,0 +1,24 @@
+meta: .\stoprun_meta_ramp_20261101_212901.json
+mode 0x00 error 0x0 bus 22.00 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+  [approach_start] {'speed_rotor': 0.0, 'v_out': 0.0}
+  [dry_no_contact] {'secs': 3.0}
+  [hold_at_contact] {'pos_out': 0.2530045807361603, 'counts_rotor': 2474, 'counts': 2474, 'iq': 0.1370595544576645}
+  [end_of_travel] {'trial': 0, 'dir': 1, 'host_position_side': 'high', 'label': '?', 'contact_pos_out': 0.2530045807361603, 'contact_counts_rotor': 2474}
+  [limit_change] {'L': 0.75, 'ack': 'SOAK LIMSET,1793590147733,nonce=196070,set=0.750,base=0.750,cc=0.750,mode=0x01'}
+  [table_check] {'step': 'S1', 'L': 0.75, 'expected': 1.125, 'read': 1.125}
+  [zero_torque_reference] {'pos_out': 0.2530045807361603, 'counts_rotor': 2474}
+  [step_start] {'step': 'S1', 'iq_demand': 0.5, 'L': 0.75, 'torque_out': 0.0, 'defl_limit_counts': 30.0}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.2529022991657257, 'counts_rotor': 2473, 'step': 'S1', 'iq_demand': 0.5, 'limit_A': 0.75, 'table_A': 1.125, 'torque_out': 0.0, 'dwell_s': 7.0, 'speed_counts': {'0': 10103, '1': 1708}, 'vel_rotor_max': 0.701, 'above2_edge_s': 0.0, 'iq_poll_mean': 0.012, 'defl_max_counts': 0, 'condition': None}
+  >>> step end S1: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+  [limit_change] {'L': 1.0, 'ack': 'SOAK LIMSET,1793590155817,nonce=194134,set=1.000,base=1.000,cc=1.000,mode=0x01'}
+  [table_check] {'step': 'S2', 'L': 1.0, 'expected': 1.5, 'read': 1.5}
+  [zero_torque_reference] {'pos_out': 0.2530045807361603, 'counts_rotor': 2474}
+  [step_start] {'step': 'S2', 'iq_demand': 0.65, 'L': 1.0, 'torque_out': 0.0, 'defl_limit_counts': 36.0}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.2530045807361603, 'counts_rotor': 2474, 'step': 'S2', 'iq_demand': 0.65, 'limit_A': 1.0, 'table_A': 1.5, 'torque_out': 0.0, 'dwell_s': 2.61, 'speed_counts': {'0': 3386, '1': 1002}, 'vel_rotor_max': 0.702, 'above2_edge_s': 0.0, 'iq_poll_mean': 0.004, 'defl_max_counts': 0, 'condition': 'C8 stop.flag'}
+  >>> step end S2: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+TRIAL 0 (? end, host side high): last held S1, first limiting condition: C8 stop.flag
+  [unload] {'unload_pos_out': 0.2530045807361603, 'unload_counts_rotor': 2474, 'unload_minus_contact_counts': 0.0, 'end': '?'}
+L is still 1.00 A in RAM: power-cycle the board (a reboot returns 5 A) before anything else
+TolerantBus was not properly shut down

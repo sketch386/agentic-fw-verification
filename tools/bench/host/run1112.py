@@ -39,9 +39,12 @@ class Rig:
         self.t0 = time.time()
         self.rel = None
         self.temp0 = None
+        self.house0 = None
+        self.expect_trip = 1.0            # SDO 0x254 value the safety poll requires (OB-17: the -03 ramp changes it with the live limit)
+        self.enforce_trip = False         # also enforce it in --dry
         self.last_warn = 0.0
         self.csv = open(os.path.join(a.out, "run_%s_%s.csv" % (a.cmd, datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))), "w")
-        self.csv.write("epoch_ms,t_s,mode,error,bus,ia,ib,ic,iq,id,velocity_out,torque_out,trip_threshold,temp\n")
+        self.csv.write("epoch_ms,t_s,mode,error,bus,ia,ib,ic,iq,id,velocity_out,torque_out,trip_threshold,temp,housing,supply_v,supply_a\n")
         self.ocount = 0
     def sdo(self, p, t=0.05): return sdo_read(self.bus, p, t)
     def hb(self): send(self.bus, 0x701, [0])
@@ -49,22 +52,29 @@ class Rig:
     def pdo2(self, pos, vel): send(self.bus, 0x301, list(struct.pack("<ff", pos, vel)))
     def pdo3(self, pos, tq): send(self.bus, 0x401, list(struct.pack("<ff", pos, tq)))
     def idle(self): self.nmt(0x01)
-    def temp(self):
-        f = self.a.temp_file
-        if not f or not os.path.exists(f): return None
+    @staticmethod
+    def _nums(f, n=1):
+        """Last n numeric fields of the last line of a logger CSV (the Owner's thermocouple or supply logger), None if there is no file or no number."""
+        if not f or not os.path.exists(f): return [None] * n
         try:
             last = open(f).read().strip().splitlines()[-1].replace(";", ",").split(",")
+            out = []
             for tok in reversed(last):
-                try: return float(tok)
+                try: out.append(float(tok))
                 except ValueError: pass
-        except Exception: pass
-        return None
+                if len(out) == n: break
+            out.reverse()
+            return out if len(out) == n else [None] * n
+        except Exception: return [None] * n
+    def temp(self): return self._nums(self.a.temp_file)[0]
+    def housing(self): return self._nums(getattr(self.a, "housing_file", None))[0]
+    def supply(self): return tuple(self._nums(getattr(self.a, "supply_file", None), 2))
     def snapshot(self, expect_mode):
         """One poll of the safety set; returns (stop_reason or None, row dict)."""
         r = dict(mode=self.sdo(0x010), error=self.sdo(0x014), bus=fl(self.sdo(0x100)), ia=fl(self.sdo(0x080)), ib=fl(self.sdo(0x084)), ic=fl(self.sdo(0x088)),
-                 iq=fl(self.sdo(0x0C0)), id=fl(self.sdo(0x0C4)), vel_out=fl(self.sdo(0x054)), torque_out=fl(self.sdo(0x048)), trip=fl(self.sdo(0x254)), temp=self.temp())
+                 iq=fl(self.sdo(0x0C0)), id=fl(self.sdo(0x0C4)), vel_out=fl(self.sdo(0x054)), torque_out=fl(self.sdo(0x048)), trip=fl(self.sdo(0x254)), temp=self.temp(), house=self.housing(), supply=self.supply())
         t = time.time()
-        self.csv.write("%d,%.3f,%s,%s,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.3f,%s\n" % (int(t * 1000), t - self.t0, r["mode"], None if r["error"] is None else hex(r["error"]), r["bus"], r["ia"], r["ib"], r["ic"], r["iq"], r["id"], r["vel_out"], r["torque_out"], r["trip"], r["temp"]))
+        self.csv.write("%d,%.3f,%s,%s,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.3f,%s,%s,%s,%s\n" % (int(t * 1000), t - self.t0, r["mode"], None if r["error"] is None else hex(r["error"]), r["bus"], r["ia"], r["ib"], r["ic"], r["iq"], r["id"], r["vel_out"], r["torque_out"], r["trip"], r["temp"], r["house"], r["supply"][0], r["supply"][1]))
         self.csv.flush()
         why = None
         if os.path.exists("stop.flag"): why = "stop.flag"
@@ -72,15 +82,20 @@ class Rig:
         elif r["error"] is not None and (r["error"] & ~0x400) != 0: why = "error word 0x%x" % r["error"]
         elif expect_mode is not None and r["mode"] != expect_mode: why = "mode 0x%02x (expected 0x%02x)" % (r["mode"], expect_mode)
         elif not (BUS_MIN <= r["bus"] <= BUS_MAX): why = "bus %.2f V" % r["bus"]
-        elif not self.a.dry and not (abs(r["trip"] - 1.0) <= 0.005): why = "trip threshold SDO 0x254 = %.3f A, not 1.000 (limit lost or board rebooted)" % r["trip"]
+        elif self.expect_trip is not None and (self.enforce_trip or not self.a.dry) and not (abs(r["trip"] - self.expect_trip) <= 0.005): why = "trip threshold SDO 0x254 = %.3f A, not %.3f (limit lost or board rebooted)" % (r["trip"], self.expect_trip)
         else:
             m = max(abs(r["ia"]), abs(r["ib"]), abs(r["ic"]))
             self.ocount = self.ocount + 1 if m > self.a.iabort else 0
             if self.ocount >= 3: why = "phase current %.2f A" % m
         tmp = r["temp"]
+        wabs, wrise = getattr(self.a, "temp_abs", 60.0), getattr(self.a, "temp_rise", 20.0)       # clamp -11: 60 C / +20 C; stop runs 50 C / +15 C (D-KB-2026-11-01-15)
         if tmp is not None:
             if self.temp0 is None: self.temp0 = tmp
-            if tmp >= 60.0 or tmp >= self.temp0 + 20.0: why = why or "winding %.1f C (start %.1f)" % (tmp, self.temp0)
+            if tmp >= wabs or tmp >= self.temp0 + wrise: why = why or "winding %.1f C (start %.1f, limits %.0f C / +%.0f C)" % (tmp, self.temp0, wabs, wrise)
+        hs = r["house"]
+        if hs is not None:       # housing: 45 C or +10 C over the start, whichever first (stop runs)
+            if self.house0 is None: self.house0 = hs
+            if hs >= getattr(self.a, "house_abs", 45.0) or hs >= self.house0 + getattr(self.a, "house_rise", 10.0): why = why or "housing %.1f C (start %.1f)" % (hs, self.house0)
         elif not self.a.temp_file and t - self.last_warn > 60:
             print("WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)"); self.last_warn = t
         return why, r

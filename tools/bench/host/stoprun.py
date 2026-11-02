@@ -298,9 +298,20 @@ def step0_gate_stop(a):
     except Exception as ex:
         sys.exit("step 0 gate (stop): %s" % ex)
 
+def write_meta(rig, a):
+    """OB-19: run metadata next to the CSV: image hash, config page state, supply / thermocouple channels, the physical configuration (photo, print material, infill, attachment) and the end of travel (per trial in the phase log)."""
+    meta = dict(epoch_ms=int(time.time() * 1000), cmd=a.cmd, dry=a.dry, image_sha256=a.image_sha or "not given", sdo_0x24C_booted_on_defaults=rig.sdo(0x24C, 0.2), sdo_0x250_config_slot=rig.sdo(0x250, 0.2),
+                gear_ratio=fl(rig.sdo(0x01C, 0.2)), print_material=a.print_material, infill=a.infill, photo=a.photo, fixture_attachment=a.attachment, note=a.note,
+                winding_thermocouple_file=a.temp_file, housing_thermocouple_file=a.housing_file, supply_readback_file=a.supply_file,
+                supply_readback="file" if a.supply_file else "none: photograph the supply display at each step end (the ramp prints a bell and a prompt line)",
+                limits=dict(winding_abs=a.temp_abs, winding_rise=a.temp_rise, housing_abs=a.house_abs, housing_rise=a.house_rise), ends=a.ends, end_labels=a.end_labels)
+    path = os.path.join(a.out, "stoprun_meta_%s_%s.json" % (a.cmd, datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
+    json.dump(meta, open(path, "w"), indent=1); print("meta:", path)
+    if not a.dry and (not a.image_sha or not a.print_material or not a.photo): print("WARNING: --image-sha, --print-material and --photo are empty in the run metadata")
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("cmd", choices=["approach", "stiffness", "backlash", "armb", "stop0"])
+    p.add_argument("cmd", choices=["approach", "stiffness", "backlash", "armb", "stop0", "ramp", "ltable"])
     p.add_argument("mode", nargs="?", choices=["velocity", "current"], default="velocity"); p.add_argument("--secs", type=int, default=60)
     p.add_argument("--dir", type=int, choices=[1, -1], default=0); p.add_argument("--dry", action="store_true")
     p.add_argument("--port", default="COM6"); p.add_argument("--relay-port", default="COM5"); p.add_argument("--out", default=".")
@@ -311,14 +322,24 @@ def main():
     p.add_argument("--approach-secs", type=float, default=40.0, dest="approach_secs"); p.add_argument("--dry-secs", type=float, default=3.0, dest="dry_secs")
     p.add_argument("--trials", type=int, default=3); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
     p.add_argument("--pos-offset", type=float, default=0.0233, dest="pos_offset_out"); p.add_argument("--contact-tol", type=int, default=64, dest="contact_tol")
+    p.add_argument("--steps", default="S1,S2,S3,S4"); p.add_argument("--ramp-dwell", type=float, default=20.0, dest="ramp_dwell"); p.add_argument("--ends", default="+1"); p.add_argument("--end-labels", default="", dest="end_labels")
+    p.add_argument("--curve", default="stiffness_curve.json"); p.add_argument("--defl-margin", type=float, default=10.0, dest="defl_margin"); p.add_argument("--dry-ignore-speed", action="store_true", dest="dry_ignore_speed")
+    p.add_argument("--housing-file"); p.add_argument("--supply-file"); p.add_argument("--temp-abs", type=float, default=50.0, dest="temp_abs"); p.add_argument("--temp-rise", type=float, default=15.0, dest="temp_rise")
+    p.add_argument("--house-abs", type=float, default=45.0, dest="house_abs"); p.add_argument("--house-rise", type=float, default=10.0, dest="house_rise")
+    p.add_argument("--print-material", default=""); p.add_argument("--infill", default=""); p.add_argument("--photo", default=""); p.add_argument("--attachment", default=""); p.add_argument("--image-sha", default=""); p.add_argument("--note", default="")
     a = p.parse_args()
     if a.speed_rotor > 1.0: sys.exit("--speed above 1.0 rad/s rotor at contact is not allowed (D-KB-2026-11-01-10)")
     if a.cmd == "stiffness" and a.dry: a.dry_secs = min(a.dry_secs, 3.0)
-    if not a.dry:
+    if a.cmd == "ramp": a.dir = int(a.ends.split(",")[0])
+    if not a.dry and a.cmd != "ltable":
         if a.dir not in (1, -1): sys.exit("--dir +1 or -1 is required (host sign toward the stop)")
         if not os.path.exists("release_stop.txt"): sys.exit("release_stop.txt missing: stop-based runs are released by a dated Chief Engineer entry (gearbox rating known, first contact judged); put its ID in that file")
     rig = Rig(a)
     try:
+        write_meta(rig, a)
+        if a.cmd in ("ramp", "ltable"):
+            import stopramp
+            sys.exit({"ramp": stopramp.cmd_ramp, "ltable": stopramp.cmd_ltable}[a.cmd](rig, a))
         {"approach": cmd_approach, "stiffness": cmd_stiffness, "backlash": cmd_backlash, "armb": cmd_armb, "stop0": cmd_stop0}[a.cmd](rig, a)
     finally:
         rig.close()
