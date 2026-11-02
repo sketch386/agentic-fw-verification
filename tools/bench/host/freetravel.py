@@ -16,7 +16,7 @@ What it does (units: host = output shaft rad; rotor = x15):
               speed limit is entirely the host's trajectory. Position gain kp = 10 (rad/s)/rad with no velocity feedforward: a ramp at v rad/s rotor is followed with a steady lag of v / kp, i.e. 0.10 rad rotor at 1.0 rad/s
               and 0.20 rad at 2.0 rad/s = the 0.20 rad abort level (OB-26 would measure this on a free rotor; it is skipped while the gearbox is coupled), so the default is 1.0 rad/s and the cap 1.5 rad/s.
   rungs       --rung a|b|c = the -00 iq ladder (D-KB-2026-11-02-04): a L 0.5 A, mean level 0.35 A, 0x254 1.000 A; b L 0.75 A, 0.50 A, 1.125 A; c L 1.0 A, 0.65 A, 1.500 A (only after -10: release_rung_c.txt). Set the live limit before the run
-              (`setlimit.cfg.tmpl -Arg 50|75|100`); 0x254 must read the rung's value before the mode request and in every poll. An abort without motion (largest excursion under 20 counts) is recorded as a result.
+              (`setlimit.cfg.tmpl -Arg 50|75|100`); 0x254 must read the rung's value before the mode request and in every poll. An abort without motion (largest excursion under 17 counts = 0.1 deg output) is recorded as a result.
   start       the setpoint at mode entry is the MEASURED position (the firmware sets target = measured when the mode is entered, PositionController_reset), the host streams that value from the first frame, then moves to
               the window centre with the same trajectory. Positions are absolute in the board's unwrapped multi-turn frame (rotor rad / 15 since power-up; the
               travel of 3.75 rotor turns is 1.57 host rad, so no wrap handling is needed on the host: SDO 0x060 and the PDO position use that frame, the same one the end map is written in).
@@ -42,7 +42,7 @@ SPEED_ABORT_ROTOR = 3.0
 SPEED_INSTANT_ROTOR = 4.5
 RIPPLE_ABORT_COUNTS = 20
 RETURN_COUNTS = 10
-MOTION_COUNTS = 20               # a rotor excursion under this many counts (0.11 deg output) from the entry position counts as no motion
+MOTION_COUNTS = 17               # a rotor excursion under this many counts (0.1 deg output, OB-33 / D-KB-2026-11-02-09) from the entry position counts as no motion
 IQ_WIN_MS = 200
 VMAX_CAP = 1.5                   # rotor rad/s (Chief Engineer D-KB-2026-11-02-04: 2 rad/s would equal the 0.20 rad tracking abort); default 1.0
 # -00 iq ladder (D-KB-2026-11-02-04): rung: (live limit L A, mean level A over 200 ms, expected SDO 0x254 A). Instant level = min(level + 0.30, 0.9 L) on 8 consecutive rows: 0.45 / 0.675 / 0.90 A. Rung c only after -10.

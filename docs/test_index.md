@@ -170,3 +170,5 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | OB-30 | Instant guard on 8 consecutive rows: replay of 10 logger records (about 225,000 rows) and 7 live rule cases; ramp cap 1.5 rad/s | Pass: 0 trips at 8 rows (longest S0 run 2); live 7/7; S1..S4 levels have no data | D-FW-2026-11-01-36 |
 | OB-31 | ladder.py (11 offline checks), freetravel rungs a to c (27 offline checks), dry runs of the ladder and of the three rungs on the board | Pass (offline and zero demand); no real pulse yet | D-FW-2026-11-01-37 |
 | OB-32 | Session A checklist and Session B additions in the run sheet | Pass (document) | D-FW-2026-11-01-38 |
+| OB-33 | ladder.py / freetravel.py to the decided thresholds: 26 offline ladder checks (motion definition, series evaluation, stops, start check), freetravel and hostguard offline checks | Pass (offline only); no board run after the change | D-FW-2026-11-01-39 |
+| OB-35 | Session checklist draft and shutdown order into the library 00_incoming and the run sheet | Pass (document) | D-FW-2026-11-01-40 |
