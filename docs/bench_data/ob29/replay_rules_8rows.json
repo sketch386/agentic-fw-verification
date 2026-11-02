@@ -1,0 +1,309 @@
+[
+ {
+  "file": "freetravel_ticks_20261102_051105.csv.gz",
+  "rows": 0,
+  "note": "fewer than 50 rows"
+ },
+ {
+  "file": "ft_dry_runlog.out.gz",
+  "rows": 74059,
+  "row_rate_per_s": 296.2,
+  "median_spacing_ms": 2.0,
+  "largest_spacing_ms": 28,
+  "rows_per_8": 27.0,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 74059,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 74004,
+   "trips": 0,
+   "largest_mean_A": 0.1095
+  }
+ },
+ {
+  "file": "pulses_host_runlog.out.gz",
+  "rows": 34097,
+  "row_rate_per_s": 310.0,
+  "median_spacing_ms": 2.0,
+  "largest_spacing_ms": 18,
+  "rows_per_8": 25.8,
+  "guards": {
+   "S0": {
+    "level": 0.45,
+    "rows_at_step": 184,
+    "longest_run": 2,
+    "trips": 0,
+    "share_above": 0.0543
+   }
+  },
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 33913,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 32670,
+   "trips": 0,
+   "largest_mean_A": 0.0759
+  }
+ },
+ {
+  "file": "pulses_rule0_runlog.out.gz",
+  "rows": 33220,
+  "row_rate_per_s": 302.0,
+  "median_spacing_ms": 2,
+  "largest_spacing_ms": 17,
+  "rows_per_8": 26.5,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 33220,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 33170,
+   "trips": 0,
+   "largest_mean_A": 0.0695
+  }
+ },
+ {
+  "file": "rules_runlog.out.gz",
+  "rows": 18401,
+  "row_rate_per_s": 306.7,
+  "median_spacing_ms": 2.0,
+  "largest_spacing_ms": 23,
+  "rows_per_8": 26.1,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 18401,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 18353,
+   "trips": 0,
+   "largest_mean_A": 0.0677
+  }
+ },
+ {
+  "file": "sigma_runlog.out.gz",
+  "rows": 22462,
+  "row_rate_per_s": 320.9,
+  "median_spacing_ms": 2,
+  "largest_spacing_ms": 47,
+  "rows_per_8": 24.9,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 22462,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 22332,
+   "trips": 0,
+   "largest_mean_A": 0.0802
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob20_pulses_host_logger_trimmed.out",
+  "rows": 6502,
+  "row_rate_per_s": 140.8,
+  "median_spacing_ms": 1,
+  "largest_spacing_ms": 1699,
+  "rows_per_8": 56.8,
+  "guards": {
+   "S0": {
+    "level": 0.45,
+    "rows_at_step": 494,
+    "longest_run": 1,
+    "trips": 0,
+    "share_above": 0.0304
+   }
+  },
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 6008,
+   "longest_run": 1,
+   "trips": 0,
+   "share_above": 0.00017
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 2934,
+   "trips": 0,
+   "largest_mean_A": 0.0516
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob21_reboot_streaming_bootcheck.out",
+  "rows": 0,
+  "note": "fewer than 50 rows"
+ },
+ {
+  "file": "../t2026-11-01-ob21_timeout_logger.out",
+  "rows": 6846,
+  "row_rate_per_s": 428.0,
+  "median_spacing_ms": 2,
+  "largest_spacing_ms": 13,
+  "rows_per_8": 18.7,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 6846,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 6766,
+   "trips": 0,
+   "largest_mean_A": 0.2057
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob22_pulses_rule_attempt1_continuous_rule_FAILED_logger_trimmed.out",
+  "rows": 16936,
+  "row_rate_per_s": 252.4,
+  "median_spacing_ms": 1,
+  "largest_spacing_ms": 1731,
+  "rows_per_8": 31.7,
+  "guards": {
+   "S0": {
+    "level": 0.45,
+    "rows_at_step": 11939,
+    "longest_run": 2,
+    "trips": 0,
+    "share_above": 0.0264
+   }
+  },
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 4997,
+   "longest_run": 1,
+   "trips": 0,
+   "share_above": 0.0002
+  },
+  "band_100ms": {
+   "windows": 11213,
+   "trips": 0,
+   "worst_deviation_A": 0.0293
+  },
+  "minus00_mean_200ms": {
+   "windows": 2411,
+   "trips": 0,
+   "largest_mean_A": 0.0529
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob22_pulses_rule_logger_trimmed.out",
+  "rows": 6915,
+  "row_rate_per_s": 143.5,
+  "median_spacing_ms": 1.0,
+  "largest_spacing_ms": 1708,
+  "rows_per_8": 55.8,
+  "guards": {
+   "S0": {
+    "level": 0.45,
+    "rows_at_step": 1212,
+    "longest_run": 1,
+    "trips": 0,
+    "share_above": 0.0231
+   }
+  },
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 5703,
+   "longest_run": 0,
+   "trips": 0,
+   "share_above": 0.0
+  },
+  "band_100ms": {
+   "windows": 439,
+   "trips": 0,
+   "worst_deviation_A": 0.0206
+  },
+  "minus00_mean_200ms": {
+   "windows": 2767,
+   "trips": 0,
+   "largest_mean_A": 0.0549
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob22_sigma_zero_demand_logger.out",
+  "rows": 6010,
+  "row_rate_per_s": 429.4,
+  "median_spacing_ms": 0,
+  "largest_spacing_ms": 15,
+  "rows_per_8": 18.6,
+  "guards": {},
+  "minus00_instant": {
+   "level": 0.45,
+   "rows": 6010,
+   "longest_run": 1,
+   "trips": 0,
+   "share_above": 0.0005
+  },
+  "band_100ms": {
+   "windows": 0,
+   "trips": 0,
+   "worst_deviation_A": 0.0
+  },
+  "minus00_mean_200ms": {
+   "windows": 5930,
+   "trips": 0,
+   "largest_mean_A": 0.0976
+  }
+ },
+ {
+  "file": "../t2026-11-01-ob23_ramp_dry_S1_S4_logger_no_iq_rows.out",
+  "rows": 0,
+  "note": "fewer than 50 rows"
+ }
+]

@@ -167,3 +167,6 @@ HW-004, 006 to 011, 013 to 017: see `hardware_validation_issues_index.md`. HW-00
 | OB-25 | freetravel.py: 24 offline checks; zero-demand dry run (3 stages, 7 cycles) and a stop.flag abort in POSITION mode | Pass (offline and zero demand); no real motion yet | D-FW-2026-11-01-33 |
 | OB-27 | analyze_freetravel.py self-test (8 checks) and run-sheet section | Pass; dry-run verdict INCOMPLETE as expected | D-FW-2026-11-01-34 |
 | OB-29 | Fast iq band, guard, max rule (live 5 cases), 10 Hz poll, sigma of the 100 ms mean, latency over 20 + 20 pulses, breakaway | Pass with finding: sigma 0.0096 A; latency 27 ms / 171 ms; S0 single-row guard false-trips; coupled output does not move at 0.35 A / 30 ms | D-FW-2026-11-01-35 |
+| OB-30 | Instant guard on 8 consecutive rows: replay of 10 logger records (about 225,000 rows) and 7 live rule cases; ramp cap 1.5 rad/s | Pass: 0 trips at 8 rows (longest S0 run 2); live 7/7; S1..S4 levels have no data | D-FW-2026-11-01-36 |
+| OB-31 | ladder.py (11 offline checks), freetravel rungs a to c (27 offline checks), dry runs of the ladder and of the three rungs on the board | Pass (offline and zero demand); no real pulse yet | D-FW-2026-11-01-37 |
+| OB-32 | Session A checklist and Session B additions in the run sheet | Pass (document) | D-FW-2026-11-01-38 |

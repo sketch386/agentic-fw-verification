@@ -15,6 +15,7 @@ BAND_FLOOR_A = 0.075            # -01 steps and -11b
 BAND_FRACTION = 0.20
 GUARD_PLUS_A = 0.30
 GUARD_L_FRACTION = 0.9
+GUARD_ROWS = 8                  # OB-30 (D-KB-2026-11-02-04): the instant guard needs this many consecutive rows at or above the level; 12 if the replay shows any false trip
 
 def rule_band(iq_demand, sigma_mean, floor=BAND_FLOOR_A):
     """Half width of the band around the demand for the mean of the last 100 ms: max(20 % of the demand, 3 x sigma of the 100 ms mean, floor)."""
@@ -24,13 +25,24 @@ def rule_guard(iq_demand, limit_a):
     """Instant guard on a single measured row: demand + 0.30 A or 0.9 x the live limit, whichever is lower."""
     return min(abs(iq_demand) + GUARD_PLUS_A, GUARD_L_FRACTION * limit_a)
 
-def band_line(demand_signed, sigma_mean, enable_ms, limit_a, floor=BAND_FLOOR_A):
-    """iqrule.txt for the logger, band form."""
-    return "%.4f %.5f %d %.4f %.4f" % (demand_signed, sigma_mean, enable_ms, rule_guard(demand_signed, limit_a), floor)
+def band_line(demand_signed, sigma_mean, enable_ms, limit_a, floor=BAND_FLOOR_A, rows=GUARD_ROWS):
+    """iqrule.txt for the logger, band form (the last field is the number of consecutive rows for the instant guard)."""
+    return "%.4f %.5f %d %.4f %.4f %d" % (demand_signed, sigma_mean, enable_ms, rule_guard(demand_signed, limit_a), floor, rows)
 
-def max_line(mean_limit, window_ms, instant, enable_ms):
-    """iqrule.txt for the logger, max form (-00): mean of |iq| over window_ms above mean_limit, or any single row at or above instant."""
-    return "max %.4f %d %.4f %d" % (mean_limit, window_ms, instant, enable_ms)
+def max_line(mean_limit, window_ms, instant, enable_ms, rows=GUARD_ROWS):
+    """iqrule.txt for the logger, max form (-00): mean of |iq| over window_ms above mean_limit, or `rows` consecutive rows at or above instant."""
+    return "max %.4f %d %.4f %d %d" % (mean_limit, window_ms, instant, enable_ms, rows)
+
+def longest_run(values, level):
+    """Longest run of consecutive |values| at or above level (the Python mirror of the logger's guard counter)."""
+    best = cur = 0
+    for v in values:
+        cur = cur + 1 if abs(v) >= level else 0
+        best = max(best, cur)
+    return best
+
+def guard_fires(values, level, rows=GUARD_ROWS):
+    return longest_run(values, level) >= rows
 
 class StreamStopped(Exception):
     pass

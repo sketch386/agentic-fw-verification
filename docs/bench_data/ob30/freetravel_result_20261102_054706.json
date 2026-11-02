@@ -1,0 +1,113 @@
+{
+ "rung": "b",
+ "limit_a": 0.75,
+ "mean_level_a": 0.5,
+ "instant_a": 0.675,
+ "guard_rows": 8,
+ "expect_trip": 1.125,
+ "started_epoch_ms": 1793620000076,
+ "dry": true,
+ "image_sha256": "d1274278e64f6266b5844a466e942258903b67056e5ffe80aa1bd14e9bd48408",
+ "vmax_rotor": 1.5,
+ "amax_rotor": 4.0,
+ "hz": 100.0,
+ "stages": {
+  "T1": {
+   "amplitude_deg": 5.0,
+   "cycles": [
+    {
+     "segs": [
+      {
+       "label": "T1_c1_+A",
+       "T": 1.64,
+       "goal": 0.27247,
+       "hold_s": 2.0,
+       "mean_counts": -0.02,
+       "p2p_counts": 1.0,
+       "mean_pos_h": 0.185201
+      },
+      {
+       "label": "T1_c1_-A",
+       "T": 3.27,
+       "goal": 0.09794,
+       "hold_s": 2.0,
+       "mean_counts": -0.01,
+       "p2p_counts": 1.0,
+       "mean_pos_h": 0.185202
+      },
+      {
+       "label": "T1_c1_centre",
+       "T": 1.64,
+       "goal": 0.1852,
+       "hold_s": 1.0,
+       "mean_counts": 0.0,
+       "p2p_counts": 0.0,
+       "mean_pos_h": 0.185203
+      }
+     ]
+    },
+    {
+     "segs": [
+      {
+       "label": "T1_c2_+A",
+       "T": 1.64,
+       "goal": 0.27247,
+       "hold_s": 2.0,
+       "mean_counts": 0.0,
+       "p2p_counts": 0.0,
+       "mean_pos_h": 0.185203
+      },
+      {
+       "label": "T1_c2_-A",
+       "T": 3.27,
+       "goal": 0.09794,
+       "hold_s": 2.0,
+       "mean_counts": 0.0,
+       "p2p_counts": 0.0,
+       "mean_pos_h": 0.185203
+      },
+      {
+       "label": "T1_c2_centre",
+       "T": 1.64,
+       "goal": 0.1852,
+       "hold_s": 1.0,
+       "mean_counts": 0.0,
+       "p2p_counts": 0.0,
+       "mean_pos_h": 0.185203
+      }
+     ]
+    }
+   ],
+   "returns": [
+    0.08,
+    0.08
+   ]
+  }
+ },
+ "condition": null,
+ "map": "endmap.json",
+ "map_synthetic": true,
+ "window": {
+  "lo_pos_host_rad": -0.2647973865270615,
+  "hi_pos_host_rad": 0.6352026134729385,
+  "abort_lo_pos_host_rad": -0.3647973865270615,
+  "abort_hi_pos_host_rad": 0.7352026134729386,
+  "width_out_deg": 51.56620156177409
+ },
+ "pos_start_h": 0.18520261347293854,
+ "start_winding": null,
+ "start_housing": null,
+ "worst": {
+  "err": 0.001534000039100647,
+  "vel100": 0.0,
+  "vel_single": 0.6993162073194981,
+  "p2p": 1.0000125498410135,
+  "iq_poll": 0.23008082807064056,
+  "motion_counts": 1.0000125498410135
+ },
+ "poll_worst_gap_s": 0.111,
+ "polls": 237,
+ "end_winding": null,
+ "end_housing": null,
+ "ended_epoch_ms": 1793620026223
+}

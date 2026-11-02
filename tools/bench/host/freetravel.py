@@ -11,16 +11,18 @@ What it does (units: host = output shaft rad; rotor = x15):
               the position frame restarts at 0 and the old map is meaningless) and the position is inside the window.
   stages      T1 +-5 deg output about the window centre for 2 cycles, T2 +-15 deg for 2 cycles, T3 the full window for 3 cycles (default; --stages picks some). One cycle = centre -> +A (hold 2 s) -> -A (hold 2 s) -> centre (hold 1 s).
               Between stages the script stops at the centre in POSITION mode with the stream going and waits for go_<stage>.txt (review; not in --dry).
-  trajectory  host setpoints at --hz 100 (never below 50), minimum-jerk segments, peak rotor speed --vmax rotor rad/s (default 1.0; the plan allows 2.0, see below), peak acceleration --amax 4 rad/s^2 rotor. The firmware has NO
+  trajectory  host setpoints at --hz 100 (never below 50), minimum-jerk segments, peak rotor speed --vmax rotor rad/s (default 1.0, cap 1.5: 2.0 would equal the 0.20 rad tracking abort, D-KB-2026-11-02-04), peak acceleration --amax 4 rad/s^2 rotor. The firmware has NO
               profile speed limit in position mode (velocity_limit 100 rad/s, velocity_accel_limit 100 rad/s^2, braking cap sqrt(2 x 0.8 x 100 x error)): a 0.1 host rad step would ask for about 15 rad/s, so the
               speed limit is entirely the host's trajectory. Position gain kp = 10 (rad/s)/rad with no velocity feedforward: a ramp at v rad/s rotor is followed with a steady lag of v / kp, i.e. 0.10 rad rotor at 1.0 rad/s
-              and 0.20 rad at 2.0 rad/s = the 0.20 rad abort level (OB-26 would measure this on a free rotor; it is skipped while the gearbox is coupled), so the default is 1.0 rad/s.
+              and 0.20 rad at 2.0 rad/s = the 0.20 rad abort level (OB-26 would measure this on a free rotor; it is skipped while the gearbox is coupled), so the default is 1.0 rad/s and the cap 1.5 rad/s.
+  rungs       --rung a|b|c = the -00 iq ladder (D-KB-2026-11-02-04): a L 0.5 A, mean level 0.35 A, 0x254 1.000 A; b L 0.75 A, 0.50 A, 1.125 A; c L 1.0 A, 0.65 A, 1.500 A (only after -10: release_rung_c.txt). Set the live limit before the run
+              (`setlimit.cfg.tmpl -Arg 50|75|100`); 0x254 must read the rung's value before the mode request and in every poll. An abort without motion (largest excursion under 20 counts) is recorded as a result.
   start       the setpoint at mode entry is the MEASURED position (the firmware sets target = measured when the mode is entered, PositionController_reset), the host streams that value from the first frame, then moves to
               the window centre with the same trajectory. Positions are absolute in the board's unwrapped multi-turn frame (rotor rad / 15 since power-up; the
               travel of 3.75 rotor turns is 1.57 host rad, so no wrap handling is needed on the host: SDO 0x060 and the PDO position use that frame, the same one the end map is written in).
   aborts      (abort action = zero torque twice carrying the MEASURED position, NMT IDLE, the stream is STOPPED and cannot resume; hostguard.abort_action(pos=...)):
-              A1 position within 5 deg output of a contact line   A2 tracking error |setpoint - measured| above 0.20 rad rotor   A3 the SWD logger's -00 iq rule (iqrule.txt "max 0.35 200 0.45": mean of |iq| over 200 ms above
-              0.35 A or any row at 0.45 A) writes abort.flag   A4 rotor speed above 3 rad/s: the mean over 100 ms from the position samples, or a single SDO velocity sample above 4.5 rad/s (one encoder count is 0.698 rad/s;
+              A1 position within 5 deg output of a contact line   A2 tracking error |setpoint - measured| above 0.20 rad rotor   A3 the SWD logger's -00 iq rule (iqrule.txt "max <level> 200 <instant> <enable> 8": mean of |iq| over 200 ms above
+              the rung's level, or 8 consecutive rows at or above the instant level; rung a 0.35 / 0.45 A with L 0.5 A, b 0.50 / 0.675 A with L 0.75 A, c 0.65 / 0.90 A with L 1.0 A, --rung) writes abort.flag   A4 rotor speed above 3 rad/s: the mean over 100 ms from the position samples, or a single SDO velocity sample above 4.5 rad/s (one encoder count is 0.698 rad/s;
               the single-sample velocity noise is about +-1 count)   A5 angle peak-to-peak above 20 counts in a hold (after the first 0.5 s)   A6 any trip, error, mode other than 0x13, SDO 0x254 off 1.000 A, reboot (poll 10 Hz, a
               gap above 0.5 s)   A7 winding 50 C / +15 C, housing 45 C / +10 C   A8 stop.flag (Owner hand-stop)   A9 PDO / stream error.
   pass        (Proposed, the Chief Engineer judges) all stages complete with no abort, peak iq under 0.35 A (from the SWD logger rows), return to the first centre arrival within 10 counts at each cycle end, winding rise at most +5 C.
@@ -29,7 +31,7 @@ Outputs: freetravel_ticks_<ts>.csv (every tick), stoprun-style phase log freetra
 import argparse, collections, datetime, json, math, os, statistics, sys, time
 import run1112 as R
 from run1112 import Rig, fl, recheck, limit_gate, preconditions
-from hostguard import Stream, StatusPoll, FileTrigger, abort_action, max_line, POLL_HZ, StreamStopped
+from hostguard import Stream, StatusPoll, FileTrigger, abort_action, max_line, POLL_HZ, StreamStopped, rule_guard, GUARD_ROWS
 from stoprun import Phases
 
 GEAR = 15.0
@@ -40,7 +42,11 @@ SPEED_ABORT_ROTOR = 3.0
 SPEED_INSTANT_ROTOR = 4.5
 RIPPLE_ABORT_COUNTS = 20
 RETURN_COUNTS = 10
-IQ_MEAN_A, IQ_WIN_MS, IQ_INSTANT_A = 0.35, 200, 0.45
+MOTION_COUNTS = 20               # a rotor excursion under this many counts (0.11 deg output) from the entry position counts as no motion
+IQ_WIN_MS = 200
+VMAX_CAP = 1.5                   # rotor rad/s (Chief Engineer D-KB-2026-11-02-04: 2 rad/s would equal the 0.20 rad tracking abort); default 1.0
+# -00 iq ladder (D-KB-2026-11-02-04): rung: (live limit L A, mean level A over 200 ms, expected SDO 0x254 A). Instant level = min(level + 0.30, 0.9 L) on 8 consecutive rows: 0.45 / 0.675 / 0.90 A. Rung c only after -10.
+RUNGS = {"a": (0.5, 0.35, 1.000), "b": (0.75, 0.50, 1.125), "c": (1.0, 0.65, 1.500)}
 HOLD_END_S, HOLD_CENTRE_S = 2.0, 1.0
 STAGES = {"T1": (5.0, 2), "T2": (15.0, 2), "T3": (None, 3)}       # name: (amplitude deg output or None = full window, cycles)
 
@@ -67,7 +73,7 @@ class Ctx:
         self.ticks = open(os.path.join(a.out, "freetravel_ticks_%s.csv" % datetime.datetime.now().strftime("%Y%m%d_%H%M%S")), "w")
         self.ticks.write("epoch_ms,t_s,stage,seg,sp_h,sent_h,pos_h,vel_rotor,err_rotor\n")
         self.stage = ""; self.seg = ""
-        self.worst = dict(err=0.0, vel100=0.0, vel_single=0.0, p2p=0.0, iq_poll=0.0)
+        self.worst = dict(err=0.0, vel100=0.0, vel_single=0.0, p2p=0.0, iq_poll=0.0, motion_counts=0.0)
         self.last = dict(pos=pos0)
         self.pos_lo_abort, self.pos_hi_abort = wmap["window"]["abort_lo_pos_host_rad"], wmap["window"]["abort_hi_pos_host_rad"]
         self.hz = a.hz; self.dt = 1.0 / a.hz; self.next_tick = time.perf_counter()
@@ -97,6 +103,7 @@ def tick(ctx, sp, in_hold=False, hold_t0=None, hold_samples=None):
     if pos != pos or vel != vel: return "A9 no position / velocity reply"
     ctx.last["pos"] = pos; ctx.hist.append((now, pos))
     err = abs(pos - sent) * GEAR
+    ctx.worst["motion_counts"] = max(ctx.worst["motion_counts"], abs(counts_of(pos, ctx.entry)))
     ctx.worst["err"] = max(ctx.worst["err"], err); ctx.worst["vel_single"] = max(ctx.worst["vel_single"], abs(vel))
     ctx.ticks.write("%d,%.3f,%s,%s,%.6f,%.6f,%.6f,%.3f,%.4f\n" % (int(now * 1000), now - ctx.t0, ctx.stage, ctx.seg, sp, sent, pos, vel, err))
     if os.path.exists("stop.flag"): return "A8 stop.flag (Owner)"
@@ -164,7 +171,8 @@ def load_map(a, pos0):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--map", default="endmap.json"); p.add_argument("--stages", default="T1,T2,T3"); p.add_argument("--dry", action="store_true"); p.add_argument("--dry-map-from-current", action="store_true", dest="dry_map_from_current")
-    p.add_argument("--hz", type=float, default=100.0); p.add_argument("--vmax", type=float, default=1.0, help="peak rotor speed rad/s (plan: 2.0 or less)"); p.add_argument("--amax", type=float, default=4.0, help="peak rotor acceleration rad/s^2")
+    p.add_argument("--rung", choices=sorted(RUNGS), default="a", help="-00 iq ladder rung: a L 0.5 A / mean level 0.35 A, b L 0.75 / 0.50 A, c L 1.0 / 0.65 A (only after -10; needs release_rung_c.txt)")
+    p.add_argument("--hz", type=float, default=100.0); p.add_argument("--vmax", type=float, default=1.0, help="peak rotor speed rad/s (cap 1.5, Chief Engineer D-KB-2026-11-02-04)"); p.add_argument("--amax", type=float, default=4.0, help="peak rotor acceleration rad/s^2")
     p.add_argument("--port", default="COM6"); p.add_argument("--relay-port", default="COM5"); p.add_argument("--out", default=".")
     p.add_argument("--limit-file"); p.add_argument("--temp-file"); p.add_argument("--housing-file"); p.add_argument("--supply-file")
     p.add_argument("--temp-abs", type=float, default=50.0, dest="temp_abs"); p.add_argument("--temp-rise", type=float, default=15.0, dest="temp_rise")
@@ -172,16 +180,18 @@ def main():
     p.add_argument("--iabort", type=float, default=1.2); p.add_argument("--start-tol", type=float, default=0.01, dest="start_tol"); p.add_argument("--image-sha", default="", dest="image_sha")
     a = p.parse_args(); a.cmd = "freetravel"
     if a.hz < 50.0: sys.exit("--hz below 50: the plan requires a host trajectory of 50 Hz or more")
-    if a.vmax > 2.0: sys.exit("--vmax above 2.0 rad/s rotor is not allowed (plan Rev 4)")
+    if a.vmax > VMAX_CAP: sys.exit("--vmax above %.1f rad/s rotor is not allowed (D-KB-2026-11-02-04: 2 rad/s equals the 0.20 rad tracking-error abort)" % VMAX_CAP)
+    a.limit_a, level_a, a.expect_trip = RUNGS[a.rung]; instant_a = rule_guard(level_a, a.limit_a)
     stages = [s.strip() for s in a.stages.split(",") if s.strip()]
     for s in stages:
         if s not in STAGES: sys.exit("unknown stage %s (T1 T2 T3)" % s)
     if not a.dry:
         if not os.path.exists("release_T00.txt"): sys.exit("release_T00.txt missing: -00 is released by a dated Chief Engineer entry after OB-24..OB-29 (put its ID in that file)")
         print("release -00:", open("release_T00.txt").read().strip())
+        if a.rung == "c" and not os.path.exists("release_rung_c.txt"): sys.exit("rung c (L 1.0 A, mean level 0.65 A, trip 1.5 A) needs -10 passed: release_rung_c.txt (the Chief Engineer's dated entry) is missing")
         if not (a.temp_file and a.housing_file): sys.exit("--temp-file and --housing-file are required (winding 50 C / +15 C, housing 45 C / +10 C)")
         if input("Owner at the bench, hand on the supply switch, output NOT touched since the end mapping, eye protection on? type HAND ON SUPPLY: ").strip() != "HAND ON SUPPLY": sys.exit("not confirmed")
-    rig = Rig(a); res = dict(started_epoch_ms=int(time.time() * 1000), dry=a.dry, image_sha256=a.image_sha or "not given", vmax_rotor=a.vmax, amax_rotor=a.amax, hz=a.hz, stages={}, condition=None)
+    rig = Rig(a); rig.expect_trip = a.expect_trip; res = dict(rung=a.rung, limit_a=a.limit_a, mean_level_a=level_a, instant_a=instant_a, guard_rows=GUARD_ROWS, expect_trip=a.expect_trip, started_epoch_ms=int(time.time() * 1000), dry=a.dry, image_sha256=a.image_sha or "not given", vmax_rotor=a.vmax, amax_rotor=a.amax, hz=a.hz, stages={}, condition=None)
     ctx = None
     try:
         preconditions(rig, a, need_limit=True)
@@ -191,13 +201,13 @@ def main():
         if abs(pos0 - float(m["last_pos_host_rad"])) > a.start_tol and not a.dry: sys.exit("REFUSED: SDO 0x060 = %.5f differs from the end-map's last position %.5f by more than %.3f host rad: the output was moved since the mapping or the board rebooted. Remap by hand (Chief Engineer entry)." % (pos0, m["last_pos_host_rad"], a.start_tol))
         if not (w["lo_pos_host_rad"] <= pos0 <= w["hi_pos_host_rad"]): sys.exit("REFUSED: the start position %.5f is outside the window %.4f .. %.4f: move the output by hand to the middle after the mapping, then remap/continue under the same power" % (pos0, w["lo_pos_host_rad"], w["hi_pos_host_rad"]))
         res.update(map=a.map, map_synthetic=synthetic, window=w, pos_start_h=pos0)
-        ph = Phases(a); stream = Stream(rig); poll = StatusPoll(0x13, 1.0); ft = FileTrigger(); ft.clear()
+        ph = Phases(a); stream = Stream(rig); poll = StatusPoll(0x13, a.expect_trip); ft = FileTrigger(); ft.clear()
         ctx = Ctx(rig, a, stream, poll, ft, m, pos0)
         for tag, f in (("winding", rig.temp()), ("housing", rig.housing())): res["start_" + tag] = f
         # mode entry: 0x254 re-read, then POSITION; the first frames carry the measured position
         recheck(rig, a)
         rig.nmt(0x13); time.sleep(0.02)
-        open("iqrule.txt", "w").write(max_line(IQ_MEAN_A, IQ_WIN_MS, IQ_INSTANT_A, int(time.time() * 1000) + 1500))
+        open("iqrule.txt", "w").write(max_line(level_a, IQ_WIN_MS, instant_a, int(time.time() * 1000) + 1500))
         ctx.stage, ctx.seg = "entry", "entry"
         for _ in range(int(0.5 * a.hz)):
             c = tick(ctx, pos0)
@@ -213,6 +223,8 @@ def main():
         ph.add("done", worst=ctx.worst)
     except Abort as ab:
         res["condition"] = str(ab)
+        res["abort_without_motion"] = bool(ctx is not None and ctx.worst["motion_counts"] < MOTION_COUNTS)
+        if res["abort_without_motion"]: print("RESULT: abort WITHOUT motion (largest excursion %.0f counts rotor from the entry position): an informative result at rung %s, the Chief Engineer decides the next rung" % (ctx.worst["motion_counts"], a.rung))
         print("ABORT:", ab)
         if ctx is not None:
             res["abort"] = abort_action(ctx.stream, str(ab), pos=ctx.last["pos"])

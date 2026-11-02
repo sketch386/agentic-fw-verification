@@ -124,6 +124,10 @@ cond, ctx, res = run(FakeRig(why=lambda t: "stop.flag" if t > 2 else None), ("T1
 cond, ctx, res = run(FakeRig(why=lambda t: "winding 51.0 C (start 30.0, limits 50 C / +15 C)" if t > 2 else None), ("T1",)); check("winding limit: A7", cond, "A7")
 # 9. return to start
 cond, ctx, res = run(FakeRig(drift_counts_per_s=6.0), ("T1",)); check("slow drift of 6 counts/s: return-to-start criterion", cond, "pass criterion")
+# 9b. abort without motion (the actuator does not break away): gain 0 plant
+cond, ctx, res = run(FakeRig(gain=0.0), ("T1",), vmax=1.5); chk("plant that never moves: A2 and the largest excursion stays under 20 counts (abort without motion)", cond and cond.startswith("A2") and ctx.worst["motion_counts"] < F.MOTION_COUNTS, "motion %.1f counts" % ctx.worst["motion_counts"])
+cond, ctx, res = run(FakeRig(tau=0.05), ("T1",), vmax=1.5); chk("a normal run shows motion well above 20 counts", ctx.worst["motion_counts"] > 500, "motion %.0f counts" % ctx.worst["motion_counts"])
+chk("rung table: instant levels 0.45 / 0.675 / 0.90 A and trips 1.000 / 1.125 / 1.500 A", [round(F.rule_guard(F.RUNGS[k][1], F.RUNGS[k][0]), 3) for k in "abc"] == [0.45, 0.675, 0.9] and [F.RUNGS[k][2] for k in "abc"] == [1.0, 1.125, 1.5] and F.GUARD_ROWS == 8)
 # 10. window refusal helpers and a dry run keeps the setpoint
 rig = FakeRig(); cond, ctx, res = run(rig, ("T1",), dry=True)
 ctx2 = ctx

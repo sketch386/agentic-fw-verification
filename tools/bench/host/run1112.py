@@ -126,7 +126,7 @@ def preconditions(rig, a, need_limit):
         lim = [l for l in open(a.limit_file, errors="ignore") if "RLSTART" in l or "SOAK RL," in l]
         import re
         v = re.findall(r"limit=([\d.]+)", lim[0]) if lim and "RLSTART" in lim[0] else re.findall(r"[^,]*$", lim[0].strip())
-        if not v or abs(float(v[0]) - 0.5) > 0.01: sys.exit("limit read back from %s is %s, not 0.5 A" % (a.limit_file, v))
+        if not v or abs(float(v[0]) - getattr(a, "limit_a", 0.5)) > 0.01: sys.exit("limit read back from %s is %s, not %.2f A" % (a.limit_file, v, getattr(a, "limit_a", 0.5)))
     rig.nmt(0x01); time.sleep(0.2); drain(rig.bus)
     limit_gate(rig, a, True)
 
@@ -138,9 +138,9 @@ def limit_gate(rig, a, prime):
         while time.time() - t < 0.6:
             rig.pdo2(0.0, 0.0); rig.hb(); time.sleep(0.05)
         rig.nmt(0x01); time.sleep(0.3)
-    v = fl(rig.sdo(0x254, 0.2))
-    ok = abs(v - 1.0) <= 0.005
-    print("go/no-go: SDO 0x254 = %.3f A (required 1.000 A at a 0.5 A limit): %s%s" % (v, "GO" if ok else "NO-GO", "" if ok or not a.dry else "  [dry run: carrying on]"))
+    v = fl(rig.sdo(0x254, 0.2)); want = getattr(a, "expect_trip", 1.0)
+    ok = abs(v - want) <= 0.005
+    print("go/no-go: SDO 0x254 = %.3f A (required %.3f A at a %.2f A limit): %s%s" % (v, want, getattr(a, "limit_a", 0.5), "GO" if ok else "NO-GO", "" if ok or not a.dry else "  [dry run: carrying on]"))
     if not ok and not a.dry:
         sys.exit("NO-GO: set the limit (setlimit.cfg.tmpl -Arg 50 -Elf <plain elf>) and check it; a 5 A limit reads 7.317 A, a rebooted board 0 or 7.317 A")
     return ok
@@ -148,8 +148,8 @@ def limit_gate(rig, a, prime):
 def recheck(rig, a):
     """Before every mode request: the limit must still be there. A reboot returns the 5 A limit (7.317 A) or reads 0 until the first commutated tick."""
     v = fl(rig.sdo(0x254, 0.2))
-    if abs(v - 1.0) > 0.005:
-        print("limit check before the mode request: SDO 0x254 = %.3f A" % v)
+    if abs(v - getattr(a, "expect_trip", 1.0)) > 0.005:
+        print("limit check before the mode request: SDO 0x254 = %.3f A (expected %.3f A)" % (v, getattr(a, "expect_trip", 1.0)))
         if not a.dry:
             rig.close(); sys.exit("ABORT: limit lost or board rebooted (0x254 = %.3f A), no mode request sent" % v)
 

@@ -1,0 +1,109 @@
+[
+ {
+  "epoch_ms": 1793619938900,
+  "phase": "mode_entry_position",
+  "pos_h": 0.18520261347293854,
+  "counts": 0
+ },
+ {
+  "epoch_ms": 1793619940220,
+  "phase": "centre_reached",
+  "label": "to_centre",
+  "T": 0.3,
+  "goal": 0.1852,
+  "hold_s": 1.0,
+  "mean_counts": -0.02,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 0.185201
+ },
+ {
+  "epoch_ms": 1793619943870,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 1,
+  "label": "T1_c1_+A",
+  "T": 1.64,
+  "goal": 0.27247,
+  "hold_s": 2.0,
+  "mean_counts": -0.03,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 0.1852
+ },
+ {
+  "epoch_ms": 1793619949160,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 1,
+  "label": "T1_c1_-A",
+  "T": 3.27,
+  "goal": 0.09794,
+  "hold_s": 2.0,
+  "mean_counts": -0.04,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 0.185199
+ },
+ {
+  "epoch_ms": 1793619951801,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 1,
+  "label": "T1_c1_centre",
+  "T": 1.64,
+  "goal": 0.1852,
+  "hold_s": 1.0,
+  "mean_counts": 0.0,
+  "p2p_counts": 0.0,
+  "mean_pos_h": 0.185203
+ },
+ {
+  "epoch_ms": 1793619955440,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 2,
+  "label": "T1_c2_+A",
+  "T": 1.64,
+  "goal": 0.27247,
+  "hold_s": 2.0,
+  "mean_counts": 0.0,
+  "p2p_counts": 0.0,
+  "mean_pos_h": 0.185203
+ },
+ {
+  "epoch_ms": 1793619960730,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 2,
+  "label": "T1_c2_-A",
+  "T": 3.27,
+  "goal": 0.09794,
+  "hold_s": 2.0,
+  "mean_counts": -0.04,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 0.185199
+ },
+ {
+  "epoch_ms": 1793619963376,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 2,
+  "label": "T1_c2_centre",
+  "T": 1.64,
+  "goal": 0.1852,
+  "hold_s": 1.0,
+  "mean_counts": 0.0,
+  "p2p_counts": 0.0,
+  "mean_pos_h": 0.185203
+ },
+ {
+  "epoch_ms": 1793619963377,
+  "phase": "done",
+  "worst": {
+   "err": 0.001534000039100647,
+   "vel100": 0.0,
+   "vel_single": 0.6983054615557194,
+   "p2p": 1.0000125498410135,
+   "iq_poll": 0.17700491845607758,
+   "motion_counts": 1.0000125498410135
+  }
+ }
+]

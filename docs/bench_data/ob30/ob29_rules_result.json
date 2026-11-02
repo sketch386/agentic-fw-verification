@@ -1,0 +1,61 @@
+[
+ {
+  "case": "band",
+  "rule": "0.35 0.010 1793619708746 0.45 0.075 8",
+  "fired": "1793619708842 iqmean100=-0.0203 demand=0.3500 band=0.0750 n=30",
+  "must_fire": true,
+  "enable_ms": 1793619708746,
+  "flag_after_enable_ms": 96,
+  "host_saw_after_flag_ms": 13
+ },
+ {
+  "case": "guard1_level0.12",
+  "rule": "0.0 0.010 1793619709956 0.12 0.075 1",
+  "fired": "1793619709978 instant iq=-0.1250 guard=0.1200 rows=1",
+  "must_fire": true,
+  "enable_ms": 1793619709956,
+  "flag_after_enable_ms": 22,
+  "host_saw_after_flag_ms": 12
+ },
+ {
+  "case": "guard8_level0.05",
+  "rule": "0.0 0.010 1793619711091 0.05 0.075 8",
+  "fired": "1793619712714 instant iq=0.0735 guard=0.0500 rows=8",
+  "must_fire": true,
+  "enable_ms": 1793619711091,
+  "flag_after_enable_ms": 1623,
+  "host_saw_after_flag_ms": 8
+ },
+ {
+  "case": "guard8_level0.12",
+  "rule": "0.0 0.010 1793619713823 0.12 0.075 8",
+  "fired": null,
+  "must_fire": false,
+  "enable_ms": 1793619713823
+ },
+ {
+  "case": "max_mean",
+  "rule": "max 0.0 200 9.0 1793619719328 8",
+  "fired": "1793619719512 iqmean200=0.0557 max=0.0000 n=59",
+  "must_fire": true,
+  "enable_ms": 1793619719328,
+  "flag_after_enable_ms": 184,
+  "host_saw_after_flag_ms": 10
+ },
+ {
+  "case": "max_instant8_level0.05",
+  "rule": "max 9.0 200 0.05 1793619720624 8",
+  "fired": "1793619721908 instant iq=0.0576 guard=0.0500 rows=8",
+  "must_fire": true,
+  "enable_ms": 1793619720624,
+  "flag_after_enable_ms": 1284,
+  "host_saw_after_flag_ms": 16
+ },
+ {
+  "case": "quiet_-00",
+  "rule": "max 0.35 200 0.45 1793619723025 8",
+  "fired": null,
+  "must_fire": false,
+  "enable_ms": 1793619723025
+ }
+]

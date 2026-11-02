@@ -14,7 +14,7 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-2026-08-31-05 | 2026-08-31 | AS11P2TLRQ replacement: NLASB3157MTR2G has no small-quantity buy path; NLAS5123MUR2G identified and pinout-che | decisions/2026-08.md |
 | D-2026-08-31-06 | 2026-08-31 | AS11P2TLRQ replacement APPROVED and ordered: NLAS5123MUR2G, confirmed with primary datasheets (supersedes the  | decisions/2026-08.md |
 | D-2026-08-31-07 | 2026-08-31 | Backup BOM extended to 5-board and 10-board low-volume run pricing | decisions/2026-08.md |
-| D-2026-08-31-08 | 2026-08-31 | LPS4018-333MRC (L2) replacement candidate identified: Vishay/Dale IFSC1515AHER330M01 â€” Owner decision requeste | decisions/2026-08.md |
+| D-2026-08-31-08 | 2026-08-31 | LPS4018-333MRC (L2) replacement candidate identified: Vishay/Dale IFSC1515AHER330M01 — Owner decision requeste | decisions/2026-08.md |
 | D-2026-08-31-09 | 2026-08-31 | LPS4018-333MRC (L2) replacement APPROVED by Owner: Vishay/Dale IFSC1515AHER330M01 | decisions/2026-08.md |
 | D-2026-08-31-10 | 2026-08-31 | 10-assembly production carts built (DigiKey + Mouser), not checked out | decisions/2026-08.md |
 | D-2026-09-01-01 | 2026-09-01 | GRM155R61E105KA12D (C25) replacement APPROVED and purchased by Owner: Taiyo Yuden MSASU105CB5105MFNA01 | decisions/2026-09.md |
@@ -29,7 +29,7 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-2026-09-03-02 | 2026-09-03 | Owner supplied can.c: confirms Standard ID + Classic CAN, but ID bit-packing formula still not located | decisions/2026-09.md |
 | D-2026-09-03-03 | 2026-09-03 | Owner supplied can.h: confirms driver interface/types, no new resolution on ID bit-packing | decisions/2026-09.md |
 | D-2026-09-03-04 | 2026-09-03 | main.c re-supplied (identical, already on file); two new findings from its FDCAN register values | decisions/2026-09.md |
-| D-2026-09-03-05 | 2026-09-03 | RESOLVED: CAN ID bit-packing formula found â€” CAN_ID = (FrameFunction << 7) / DeviceID | decisions/2026-09.md |
+| D-2026-09-03-05 | 2026-09-03 | RESOLVED: CAN ID bit-packing formula found — CAN_ID = (FrameFunction << 7) / DeviceID | decisions/2026-09.md |
 | D-2026-09-03-06 | 2026-09-03 | Claude Code setup delivered; firmware design phase begins (Embedded Firmware Engineer / Motor Controls Enginee | decisions/2026-09.md |
 | D-2026-09-03-07 | 2026-09-03 | Build system chosen: STM32CubeIDE built-in (managed build) | decisions/2026-09.md |
 | D-2026-09-04-01 | 2026-09-04 | LAN9252 (EtherCAT PHY) pins mapped in CubeMX, unconfigured/reserved; one real conflict flagged (PA6); found a  | decisions/2026-09.md |
@@ -43,11 +43,11 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-2026-09-07-03 | 2026-09-07 | BHL/Recoil's actual OPAMP1/2/3 init code pulled as reference: confirms PGA mode + bias-connect pattern recomme | decisions/2026-09.md |
 | D-2026-09-07-04 | 2026-09-07 | KGR-20260830-01 (motor current rating): Owner-directed estimate produced from BHL motor-characterization docs  | decisions/2026-09.md |
 | D-2026-09-07-05 | 2026-09-07 | OPAMP1/2/3 PGA gain recommendation computed: G=16, using the D-2026-09-07-04 current estimate against the D-20 | decisions/2026-09.md |
-| D-2026-09-07-06 | 2026-09-07 | OPAMP1/2/3 applied in CubeMX: Mode = "PGA Internally connected_IO0_BIAS", Gain = 16 â€” closes the D-2026-09-07- | decisions/2026-09.md |
+| D-2026-09-07-06 | 2026-09-07 | OPAMP1/2/3 applied in CubeMX: Mode = "PGA Internally connected_IO0_BIAS", Gain = 16 — closes the D-2026-09-07- | decisions/2026-09.md |
 | D-2026-09-07-07 | 2026-09-07 | Code generation confirmed clean after OPAMP1/2/3 PGA change (closes the open item flagged in D-2026-09-07-06) | decisions/2026-09.md |
 | D-2026-09-07-08 | 2026-09-07 | KGR-20260830-02 (battery chemistry/cell count): Owner-supplied battery confirmed as 6S1P LiPo; D20 TVS margin  | decisions/2026-09.md |
 | D-2026-09-07-09 | 2026-09-07 | FDCAN1 message filters: corrected scope (this is not a CubeMX GUI task) + BHL's actual real filter config pull | decisions/2026-09.md |
-| D-2026-09-07-10 | 2026-09-07 | StdFiltersNbr=1 applied in CubeMX, code regenerated clean â€” closes the CubeMX-side prerequisite from D-2026-09 | decisions/2026-09.md |
+| D-2026-09-07-10 | 2026-09-07 | StdFiltersNbr=1 applied in CubeMX, code regenerated clean — closes the CubeMX-side prerequisite from D-2026-09 | decisions/2026-09.md |
 | D-2026-09-07-11 | 2026-09-07 | Code review of generated `.c`/`.h` files: current-sense signal path has no ADC consumer; FDCAN1 has no NVIC in | decisions/2026-09.md |
 | D-2026-09-07-12 | 2026-09-07 | ADC2 enabled and injected-conversion groups added to ADC1/ADC2, closing the current-sense ADC gap from D-2026- | decisions/2026-09.md |
 | D-2026-09-07-13 | 2026-09-07 | Second code review pass finds a real gap: TIM1 has no PWM period/trigger configured, so the new ADC injected-c | decisions/2026-09.md |
@@ -59,10 +59,10 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-2026-09-07-19 | 2026-09-07 | CAN dispatch architecture (Section 5 Item 5), Part 5/5 (final): current-sense tie-in requires no new protocol  | decisions/2026-09.md |
 | D-2026-09-07-20 | 2026-09-07 | RM0440 (Owner-supplied) confirms the Part 4 flash-stall concern with primary-source certainty; STM32G431.pdf's | decisions/2026-09.md |
 | D-2026-09-07-21 | 2026-09-07 | Section 5 Item 3 (bus-voltage divider ratio) closed: R68=169k/R76=18k independently re-verified directly again | decisions/2026-09.md |
-| D-2026-09-07-22 | 2026-09-07 | : Overnight CAN-dispatch/current-sense draft â€” syntax-check-only verification, not integration-tested | decisions/2026-09.md |
-| D-2026-09-10-01 | 2026-09-10 | : Item 4 sub-decision 1 (watchdog timeout) â€” adopt BHL's actual mechanism (Option A), more precisely character | decisions/2026-09.md |
-| D-2026-09-10-02 | 2026-09-10 | : Item 4 sub-decision 3 (active fault reporting) â€” stays passive; reserved FrameFunction placeholder added at  | decisions/2026-09.md |
-| D-2026-09-10-03 | 2026-09-10 | : Item 4 sub-decision 2 (bus over/undervoltage response) â€” genuinely still open, no BHL pattern exists to adop | decisions/2026-09.md |
+| D-2026-09-07-22 | 2026-09-07 | : Overnight CAN-dispatch/current-sense draft — syntax-check-only verification, not integration-tested | decisions/2026-09.md |
+| D-2026-09-10-01 | 2026-09-10 | : Item 4 sub-decision 1 (watchdog timeout) — adopt BHL's actual mechanism (Option A), more precisely character | decisions/2026-09.md |
+| D-2026-09-10-02 | 2026-09-10 | : Item 4 sub-decision 3 (active fault reporting) — stays passive; reserved FrameFunction placeholder added at  | decisions/2026-09.md |
+| D-2026-09-10-03 | 2026-09-10 | : Item 4 sub-decision 2 (bus over/undervoltage response) — genuinely still open, no BHL pattern exists to adop | decisions/2026-09.md |
 | D-2026-09-10-05 | 2026-09-10 | : CAN dispatch / current-sense drafts integrated into Core/Src, Core/Inc; PWM output stage (motor_hal.c) and A | decisions/2026-09.md |
 | D-2026-09-10-06 | 2026-09-10 | : Mode/ErrorCode enum values and the mode state machine's transition logic adopted from BHL's `motor_controlle | decisions/2026-09.md |
 | D-2026-09-10-07 | 2026-09-10 | : Persistent config storage (flash page 63) implemented; linker script updated to reserve that page | decisions/2026-09.md |
@@ -274,7 +274,11 @@ One line per entry, built 2026-09-26. Find the ID here, then read only that entr
 | D-FW-2026-11-01-29 | 2026-11-01 | OB-21: torque demand is held 983 ms after the host stops, then DAMPING with error 0x40 (latched after IDLE); reboot with the host streaming PDOs: mode 0, MOE 0, CCER 0, iq 0, limit 5 A, no drive | decisions/2026-11.md |
 | D-FW-2026-11-01-30 | 2026-11-01 | OB-22: PDO clamp (+2 %, encoded-frame readback, no CAN target readback), 5 Hz status poll, fast iq rule live in the SWD logger via abort.flag (end to end worst 209 ms); SWD iq sigma 0.097 A at zero demand, 0.050 A under a pulse | decisions/2026-11.md |
 | D-FW-2026-11-01-31 | 2026-11-01 | OB-23: stopramp.py to plan Rev 2 (incremental stiffness, creep, permanent set, baselines, pauses, S3/S4 one end, curve v2) with offline logic test and dry runs | decisions/2026-11.md |
+
 | D-FW-2026-11-01-32 | 2026-11-02 | OB-24: end-mapping logger (endmap.cfg.tmpl) and analyzer (endmap.py); hand-turn on the board: 303 Hz, unwrap within 1 count at rest, travel 1345 deg rotor (99.6 % of 1350); the map is not usable for -00 | decisions/2026-11.md |
 | D-FW-2026-11-01-33 | 2026-11-02 | OB-25: freetravel.py (position mode, minimum-jerk host trajectory, aborts A1..A9), gains kp 10 / no firmware profile speed limit / lag v/kp, start-offset handling; abort_action carries the measured position; 24 offline checks, zero-demand dry run | decisions/2026-11.md |
 | D-FW-2026-11-01-34 | 2026-11-02 | OB-27: run-sheet section for the hand mapping and -00 (power-cycle rule), analyze_freetravel.py (iq vs angle, repeatability, criteria) | decisions/2026-11.md |
 | D-FW-2026-11-01-35 | 2026-11-02 | OB-29: band/guard/max iq rules and 10 Hz poll; sigma of the 100 ms mean 0.0096 A at zero demand; latency 9/27 ms (host) and 171 ms (rule path) over 20 pulses; S0 instant guard false-trips (4.9 % of rows); breakaway above 0.35 A with the gearbox coupled | decisions/2026-11.md |
+| D-FW-2026-11-01-36 | 2026-11-02 | OB-30: -00 ramp cap 1.5 rad/s; instant guard on 8 consecutive rows (logger counter); replay of about 225,000 logged rows: 0 trips at 8 rows, longest S0 run 2, row rate about 300/s (8 rows = 26 ms) | decisions/2026-11.md |
+| D-FW-2026-11-01-37 | 2026-11-02 | OB-31: breakaway pulse ladder (ladder.py, rungs 0.35/0.50/0.65 A, 0x254 per rung) and -00 iq rungs a to c in freetravel.py (abort without motion recorded); offline tests, dry runs | decisions/2026-11.md |
+| D-FW-2026-11-01-38 | 2026-11-02 | OB-32: Session A checklist (clocking marks, photos, restore checks, supply back to 0.3 A) and Session B additions in the run sheet | decisions/2026-11.md |

@@ -1,6 +1,6 @@
 """Offline unit tests of hostguard.py (OB-22, D-FW-2026-11-01-30): Stream, TorqueClamp, abort_action, StatusPoll, FileTrigger. No hardware. Run: python test_hostguard.py"""
 import os, struct, sys, time
-from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StreamStopped, StatusPoll, FileTrigger, abort_action, rule_band, rule_guard, band_line, max_line, POLL_HZ
+from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StreamStopped, StatusPoll, FileTrigger, abort_action, rule_band, rule_guard, band_line, max_line, POLL_HZ, GUARD_ROWS, longest_run, guard_fires
 
 class Rig:
     def __init__(self): self.calls = []
@@ -60,8 +60,13 @@ for name, iq, L, band, guard in (("S0", 0.35, 0.5, 0.075, 0.45), ("S1", 0.50, 0.
     check("%s band %.3f A (sigma of the mean 0.01 A) and instant guard %.3f A" % (name, band, guard), abs(rule_band(iq, 0.01) - band) < 1e-9 and abs(rule_guard(iq, L) - guard) < 1e-9)
 check("band follows 3 sigma of the mean when it is larger (sigma 0.04: 0.12 A at S0)", abs(rule_band(0.35, 0.04) - 0.12) < 1e-9)
 check("the floor 0.075 A holds at a small demand (0.10 A)", abs(rule_band(0.10, 0.005) - 0.075) < 1e-9)
-check("band_line has demand, sigma, enable, guard, floor", band_line(-0.5, 0.0123, 1700000000000, 0.75).split() == ["-0.5000", "0.01230", "1700000000000", "0.6750", "0.0750"])
-check("max_line for -00: 0.35 A over 200 ms, instant 0.45 A", max_line(0.35, 200, 0.45, 1700000000000).split() == ["max", "0.3500", "200", "0.4500", "1700000000000"])
+check("band_line has demand, sigma, enable, guard, floor, rows (8)", band_line(-0.5, 0.0123, 1700000000000, 0.75).split() == ["-0.5000", "0.01230", "1700000000000", "0.6750", "0.0750", "8"])
+check("max_line for -00: 0.35 A over 200 ms, instant 0.45 A on 8 consecutive rows", max_line(0.35, 200, 0.45, 1700000000000).split() == ["max", "0.3500", "200", "0.4500", "1700000000000", "8"])
+check("12-row variant is a parameter", band_line(0.35, 0.01, 1, 0.5, rows=12).split()[-1] == "12" and GUARD_ROWS == 8)
+seq = [0.5] * 7 + [0.2] + [0.5] * 7
+check("guard mirror: seven rows, a gap, seven rows does not fire at 8 rows", longest_run(seq, 0.45) == 7 and not guard_fires(seq, 0.45))
+check("guard mirror: eight consecutive rows fire; a negative row counts by magnitude", guard_fires([0.1] + [-0.5] * 8, 0.45) and not guard_fires([-0.5] * 7, 0.45))
+check("12 rows needs 12", guard_fires([0.5] * 12, 0.45, 12) and not guard_fires([0.5] * 11, 0.45, 12))
 check("status poll rate is 10 Hz", POLL_HZ == 10.0)
 clock = [100.0]; p3 = StatusPoll(0x13, 1.0, min_hz=2.0, clock=lambda: clock[0])
 for _ in range(20):

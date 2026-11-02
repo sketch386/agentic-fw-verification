@@ -1,0 +1,48 @@
+freetravel_ticks_20261102_051105.csv.gz rows 0 fewer than 50 rows
+ft_dry_runlog.out.gz rows 74059 296 rows/s, spacing median 2.0 ms largest 28 ms, 8 rows = 27.0 ms
+   -00 instant 0.45 A on 74059 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 74004 windows (target <= 0.30 A): trips 0, largest mean 0.1095 A
+pulses_host_runlog.out.gz rows 34097 310 rows/s, spacing median 2.0 ms largest 18 ms, 8 rows = 25.8 ms
+   guard S0 level 0.450 A: 184 rows at the step, 5.43 % above, longest run 2, trips at 8 rows: 0
+   -00 instant 0.45 A on 33913 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 32670 windows (target <= 0.30 A): trips 0, largest mean 0.0759 A
+pulses_rule0_runlog.out.gz rows 33220 302 rows/s, spacing median 2 ms largest 17 ms, 8 rows = 26.5 ms
+   -00 instant 0.45 A on 33220 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 33170 windows (target <= 0.30 A): trips 0, largest mean 0.0695 A
+rules_runlog.out.gz rows 18401 307 rows/s, spacing median 2.0 ms largest 23 ms, 8 rows = 26.1 ms
+   -00 instant 0.45 A on 18401 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 18353 windows (target <= 0.30 A): trips 0, largest mean 0.0677 A
+sigma_runlog.out.gz rows 22462 321 rows/s, spacing median 2 ms largest 47 ms, 8 rows = 24.9 ms
+   -00 instant 0.45 A on 22462 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 22332 windows (target <= 0.30 A): trips 0, largest mean 0.0802 A
+../t2026-11-01-ob20_pulses_host_logger_trimmed.out rows 6502 141 rows/s, spacing median 1 ms largest 1699 ms, 8 rows = 56.8 ms
+   guard S0 level 0.450 A: 494 rows at the step, 3.04 % above, longest run 1, trips at 8 rows: 0
+   -00 instant 0.45 A on 6008 rows (target <= 0.30 A): longest run 1, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 2934 windows (target <= 0.30 A): trips 0, largest mean 0.0516 A
+../t2026-11-01-ob21_reboot_streaming_bootcheck.out rows 0 fewer than 50 rows
+../t2026-11-01-ob21_timeout_logger.out rows 6846 428 rows/s, spacing median 2 ms largest 13 ms, 8 rows = 18.7 ms
+   -00 instant 0.45 A on 6846 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 6766 windows (target <= 0.30 A): trips 0, largest mean 0.2057 A
+../t2026-11-01-ob22_pulses_rule_attempt1_continuous_rule_FAILED_logger_trimmed.out rows 16936 252 rows/s, spacing median 1 ms largest 1731 ms, 8 rows = 31.7 ms
+   guard S0 level 0.450 A: 11939 rows at the step, 2.64 % above, longest run 2, trips at 8 rows: 0
+   -00 instant 0.45 A on 4997 rows (target <= 0.30 A): longest run 1, trips 0
+   band 100 ms mean: 11213 windows on steady steps, trips 0, worst deviation 0.0293 A
+   -00 mean 200 ms > 0.35 A on 2411 windows (target <= 0.30 A): trips 0, largest mean 0.0529 A
+../t2026-11-01-ob22_pulses_rule_logger_trimmed.out rows 6915 144 rows/s, spacing median 1.0 ms largest 1708 ms, 8 rows = 55.7 ms
+   guard S0 level 0.450 A: 1212 rows at the step, 2.31 % above, longest run 1, trips at 8 rows: 0
+   -00 instant 0.45 A on 5703 rows (target <= 0.30 A): longest run 0, trips 0
+   band 100 ms mean: 439 windows on steady steps, trips 0, worst deviation 0.0206 A
+   -00 mean 200 ms > 0.35 A on 2767 windows (target <= 0.30 A): trips 0, largest mean 0.0549 A
+../t2026-11-01-ob22_sigma_zero_demand_logger.out rows 6010 429 rows/s, spacing median 0 ms largest 15 ms, 8 rows = 18.6 ms
+   -00 instant 0.45 A on 6010 rows (target <= 0.30 A): longest run 1, trips 0
+   band 100 ms mean: 0 windows on steady steps, trips 0, worst deviation 0.0000 A
+   -00 mean 200 ms > 0.35 A on 5930 windows (target <= 0.30 A): trips 0, largest mean 0.0976 A
+../t2026-11-01-ob23_ramp_dry_S1_S4_logger_no_iq_rows.out rows 0 fewer than 50 rows
+TOTAL trips at 8 rows: 0
