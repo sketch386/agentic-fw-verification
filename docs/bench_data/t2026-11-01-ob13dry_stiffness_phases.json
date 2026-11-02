@@ -1,0 +1,228 @@
+[
+ {
+  "epoch_ms": 1793581404786,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581407838,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793581408889,
+  "phase": "hold_at_contact",
+  "pos_host": 0.24011914432048798,
+  "counts": 2348,
+  "iq": -0.13812632858753204
+ },
+ {
+  "epoch_ms": 1793581409992,
+  "phase": "torque_zero_reference",
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581409993,
+  "phase": "step",
+  "iq_cmd": 0.05,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581411529,
+  "phase": "step_end",
+  "iq_cmd": 0.05,
+  "iq": 0.19272896647453308,
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581411530,
+  "phase": "step",
+  "iq_cmd": 0.1,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581413066,
+  "phase": "step_end",
+  "iq_cmd": 0.1,
+  "iq": 0.014788925647735596,
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581413067,
+  "phase": "step",
+  "iq_cmd": 0.15,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581414601,
+  "phase": "step_end",
+  "iq_cmd": 0.15,
+  "iq": 0.0014607235789299011,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581414601,
+  "phase": "step",
+  "iq_cmd": 0.2,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581416133,
+  "phase": "step_end",
+  "iq_cmd": 0.2,
+  "iq": -0.18382315337657928,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581416134,
+  "phase": "step",
+  "iq_cmd": 0.25,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581417670,
+  "phase": "step_end",
+  "iq_cmd": 0.25,
+  "iq": 0.007187951356172562,
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581417671,
+  "phase": "step",
+  "iq_cmd": 0.3,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581419208,
+  "phase": "step_end",
+  "iq_cmd": 0.3,
+  "iq": -0.04611261188983917,
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581419209,
+  "phase": "step",
+  "iq_cmd": 0.35,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581420741,
+  "phase": "step_end",
+  "iq_cmd": 0.35,
+  "iq": 0.137983039021492,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581420742,
+  "phase": "step",
+  "iq_cmd": 0.3,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581422276,
+  "phase": "step_end",
+  "iq_cmd": 0.3,
+  "iq": -0.09876953065395355,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581422277,
+  "phase": "step",
+  "iq_cmd": 0.25,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581423811,
+  "phase": "step_end",
+  "iq_cmd": 0.25,
+  "iq": -0.0013972860760986805,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581423812,
+  "phase": "step",
+  "iq_cmd": 0.2,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581425346,
+  "phase": "step_end",
+  "iq_cmd": 0.2,
+  "iq": -0.018690597265958786,
+  "pos_host": 0.24011914432048798,
+  "counts": 2348
+ },
+ {
+  "epoch_ms": 1793581425347,
+  "phase": "step",
+  "iq_cmd": 0.15,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581426881,
+  "phase": "step_end",
+  "iq_cmd": 0.15,
+  "iq": 0.12536048889160156,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581426883,
+  "phase": "step",
+  "iq_cmd": 0.1,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581428414,
+  "phase": "step_end",
+  "iq_cmd": 0.1,
+  "iq": 0.4452163875102997,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581428415,
+  "phase": "step",
+  "iq_cmd": 0.05,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581429949,
+  "phase": "step_end",
+  "iq_cmd": 0.05,
+  "iq": -0.003245006315410137,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581429950,
+  "phase": "step",
+  "iq_cmd": 0.0,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1793581431484,
+  "phase": "step_end",
+  "iq_cmd": 0.0,
+  "iq": 0.148689866065979,
+  "pos_host": 0.24022141098976135,
+  "counts": 2349
+ },
+ {
+  "epoch_ms": 1793581431585,
+  "phase": "end",
+  "reason": "completed",
+  "secs": 27.4
+ }
+]

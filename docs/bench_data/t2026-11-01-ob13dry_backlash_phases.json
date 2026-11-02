@@ -1,0 +1,46 @@
+[
+ {
+  "epoch_ms": 1793581535670,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581538671,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793581539724,
+  "phase": "hold_at_contact",
+  "pos_host": 0.24011914432048798,
+  "counts": 2348,
+  "iq": -0.017588509246706963
+ },
+ {
+  "epoch_ms": 1793581539725,
+  "phase": "retreat",
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581542249,
+  "phase": "pause",
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581543252,
+  "phase": "return",
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581545775,
+  "phase": "pause2",
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581546880,
+  "phase": "end",
+  "reason": "completed",
+  "secs": 11.8
+ }
+]

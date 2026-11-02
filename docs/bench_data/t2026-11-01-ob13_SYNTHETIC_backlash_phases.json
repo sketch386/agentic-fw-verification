@@ -1,0 +1,17 @@
+[
+ {
+  "epoch_ms": 1800000000000,
+  "phase": "hold_at_contact",
+  "counts": 1200
+ },
+ {
+  "epoch_ms": 1800000001000,
+  "phase": "retreat",
+  "v_host": -0.0233
+ },
+ {
+  "epoch_ms": 1800000003500,
+  "phase": "pause",
+  "v_host": 0.0
+ }
+]

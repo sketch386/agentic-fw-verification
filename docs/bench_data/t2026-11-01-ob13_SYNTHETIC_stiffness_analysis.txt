@@ -1,0 +1,24 @@
+zero-torque reference: 1201 counts (7 rows)
+  step  iq_cmd  iq_meas  deflection(counts)  rows  direction
+    0    0.05    0.052                   6     9  up
+    1    0.10    0.100                  12     9  up
+    2    0.15    0.150                  17     9  up
+    3    0.20    0.200                  22     9  up
+    4    0.25    0.250                  28     9  up
+    5    0.30    0.299                  34     9  up
+    6    0.35    0.348                  38     9  up
+    7    0.30    0.300                  28     9  down
+    8    0.25    0.250                  24     9  down
+    9    0.20    0.199                  18     9  down
+   10    0.15    0.147                  13     9  down
+   11    0.10    0.097                   8     9  down
+   12    0.05    0.050                   2     9  down
+   13    0.00   -0.000                  -2     8  down
+  up: stiffness 0.495 Nm/rad at the rotor, 111.4 Nm/rad (2 Nm/deg) at the output (x15^2), 6 points
+  down: stiffness 0.532 Nm/rad at the rotor, 119.7 Nm/rad (2 Nm/deg) at the output (x15^2), 5 points
+  hysteresis at iq 0.05 A: up 6, down 2 counts (difference -4)
+  hysteresis at iq 0.10 A: up 12, down 8 counts (difference -4)
+  hysteresis at iq 0.15 A: up 17, down 13 counts (difference -4)
+  hysteresis at iq 0.20 A: up 22, down 18 counts (difference -4)
+  hysteresis at iq 0.25 A: up 28, down 24 counts (difference -4)
+  hysteresis at iq 0.30 A: up 34, down 28 counts (difference -6)

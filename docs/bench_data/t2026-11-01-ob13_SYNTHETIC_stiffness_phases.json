@@ -1,0 +1,162 @@
+[
+ {
+  "epoch_ms": 1800000001500,
+  "phase": "torque_zero_reference",
+  "pos_host": 0.0,
+  "counts": 1200
+ },
+ {
+  "epoch_ms": 1800000001500,
+  "phase": "step",
+  "iq_cmd": 0.05,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000003000,
+  "phase": "step_end",
+  "iq_cmd": 0.05
+ },
+ {
+  "epoch_ms": 1800000003000,
+  "phase": "step",
+  "iq_cmd": 0.1,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000004500,
+  "phase": "step_end",
+  "iq_cmd": 0.1
+ },
+ {
+  "epoch_ms": 1800000004500,
+  "phase": "step",
+  "iq_cmd": 0.15,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000006000,
+  "phase": "step_end",
+  "iq_cmd": 0.15
+ },
+ {
+  "epoch_ms": 1800000006000,
+  "phase": "step",
+  "iq_cmd": 0.2,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000007500,
+  "phase": "step_end",
+  "iq_cmd": 0.2
+ },
+ {
+  "epoch_ms": 1800000007500,
+  "phase": "step",
+  "iq_cmd": 0.25,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000009000,
+  "phase": "step_end",
+  "iq_cmd": 0.25
+ },
+ {
+  "epoch_ms": 1800000009000,
+  "phase": "step",
+  "iq_cmd": 0.3,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000010500,
+  "phase": "step_end",
+  "iq_cmd": 0.3
+ },
+ {
+  "epoch_ms": 1800000010500,
+  "phase": "step",
+  "iq_cmd": 0.35,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000012000,
+  "phase": "step_end",
+  "iq_cmd": 0.35
+ },
+ {
+  "epoch_ms": 1800000012000,
+  "phase": "step",
+  "iq_cmd": 0.3,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000013500,
+  "phase": "step_end",
+  "iq_cmd": 0.3
+ },
+ {
+  "epoch_ms": 1800000013500,
+  "phase": "step",
+  "iq_cmd": 0.25,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000015000,
+  "phase": "step_end",
+  "iq_cmd": 0.25
+ },
+ {
+  "epoch_ms": 1800000015000,
+  "phase": "step",
+  "iq_cmd": 0.2,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000016500,
+  "phase": "step_end",
+  "iq_cmd": 0.2
+ },
+ {
+  "epoch_ms": 1800000016500,
+  "phase": "step",
+  "iq_cmd": 0.15,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000018000,
+  "phase": "step_end",
+  "iq_cmd": 0.15
+ },
+ {
+  "epoch_ms": 1800000018000,
+  "phase": "step",
+  "iq_cmd": 0.1,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000019500,
+  "phase": "step_end",
+  "iq_cmd": 0.1
+ },
+ {
+  "epoch_ms": 1800000019500,
+  "phase": "step",
+  "iq_cmd": 0.05,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000021000,
+  "phase": "step_end",
+  "iq_cmd": 0.05
+ },
+ {
+  "epoch_ms": 1800000021000,
+  "phase": "step",
+  "iq_cmd": 0.0,
+  "host_torque": 0.0
+ },
+ {
+  "epoch_ms": 1800000022500,
+  "phase": "step_end",
+  "iq_cmd": 0.0
+ }
+]

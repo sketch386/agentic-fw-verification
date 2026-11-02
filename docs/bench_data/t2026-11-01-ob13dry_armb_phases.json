@@ -1,0 +1,86 @@
+[
+ {
+  "epoch_ms": 1793581474976,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581477982,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793581478986,
+  "phase": "hold_at_contact",
+  "pos_host": 0.24022141098976135,
+  "counts": 2349,
+  "iq": -0.08694477379322052
+ },
+ {
+  "epoch_ms": 1793581479555,
+  "phase": "demand",
+  "target_host": 0.24022,
+  "offset_host": 0.0,
+  "offset_rotor": 0.0
+ },
+ {
+  "epoch_ms": 1793581482556,
+  "phase": "trial_end",
+  "epoch_demand_ms": 1793581479555,
+  "epoch_ref_ms": null,
+  "epoch_trip_ms": null,
+  "arm": "B",
+  "trial": 0,
+  "cycle": 0,
+  "trip_s": null,
+  "trip_s_from_ref": null,
+  "ref_s_from_demand": null,
+  "mode": null,
+  "error": null,
+  "power_cut": false,
+  "contact_counts": 2349
+ },
+ {
+  "epoch_ms": 1793581485127,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581488130,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793581489183,
+  "phase": "hold_at_contact",
+  "pos_host": 0.24022141098976135,
+  "counts": 2349,
+  "iq": 0.20009064674377441
+ },
+ {
+  "epoch_ms": 1793581489753,
+  "phase": "demand",
+  "target_host": 0.24022,
+  "offset_host": 0.0,
+  "offset_rotor": 0.0
+ },
+ {
+  "epoch_ms": 1793581492754,
+  "phase": "trial_end",
+  "epoch_demand_ms": 1793581489753,
+  "epoch_ref_ms": null,
+  "epoch_trip_ms": null,
+  "arm": "B",
+  "trial": 1,
+  "cycle": 0,
+  "trip_s": null,
+  "trip_s_from_ref": null,
+  "ref_s_from_demand": null,
+  "mode": null,
+  "error": null,
+  "power_cut": false,
+  "contact_counts": 2349
+ }
+]

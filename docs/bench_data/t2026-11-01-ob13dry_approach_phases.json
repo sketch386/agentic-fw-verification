@@ -1,0 +1,26 @@
+[
+ {
+  "epoch_ms": 1793581338070,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_host": 0.0
+ },
+ {
+  "epoch_ms": 1793581341120,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793581342167,
+  "phase": "hold_at_contact",
+  "pos_host": 0.24011914432048798,
+  "counts": 2348,
+  "iq": -0.5671295523643494
+ },
+ {
+  "epoch_ms": 1793581342269,
+  "phase": "end",
+  "reason": "completed",
+  "secs": 4.8
+ }
+]

@@ -1,0 +1,184 @@
+{
+ "multi_turn": [
+  {
+   "start_raw": 0,
+   "direction": "forward",
+   "target_rad": 23.561944901923447,
+   "true_move_rad": 23.55665,
+   "reported_move_rad": 23.55734,
+   "error_rad": -0.000695,
+   "n_rot_end": 3,
+   "vmax": 46.2,
+   "settled_err": 0.0053
+  },
+  {
+   "start_raw": 0,
+   "direction": "reverse",
+   "target_rad": -23.561944901923447,
+   "true_move_rad": -23.55666,
+   "reported_move_rad": -23.55734,
+   "error_rad": 0.000687,
+   "n_rot_end": -4,
+   "vmax": 46.2,
+   "settled_err": -0.0053
+  },
+  {
+   "start_raw": 1024,
+   "direction": "forward",
+   "target_rad": 23.561944901923447,
+   "true_move_rad": 23.55664,
+   "reported_move_rad": 23.55734,
+   "error_rad": -0.000705,
+   "n_rot_end": 3,
+   "vmax": 46.2,
+   "settled_err": 0.0053
+  },
+  {
+   "start_raw": 1024,
+   "direction": "reverse",
+   "target_rad": -23.561944901923447,
+   "true_move_rad": -23.55667,
+   "reported_move_rad": -23.55734,
+   "error_rad": 0.00067,
+   "n_rot_end": -4,
+   "vmax": 46.2,
+   "settled_err": -0.0053
+  },
+  {
+   "start_raw": 3153,
+   "direction": "forward",
+   "target_rad": 23.561944901923447,
+   "true_move_rad": 23.55664,
+   "reported_move_rad": 23.55734,
+   "error_rad": -0.000705,
+   "n_rot_end": 4,
+   "vmax": 46.2,
+   "settled_err": 0.0053
+  },
+  {
+   "start_raw": 3153,
+   "direction": "reverse",
+   "target_rad": -23.561944901923447,
+   "true_move_rad": -23.55664,
+   "reported_move_rad": -23.55734,
+   "error_rad": 0.000702,
+   "n_rot_end": -3,
+   "vmax": 46.2,
+   "settled_err": -0.0053
+  },
+  {
+   "start_raw": 4000,
+   "direction": "forward",
+   "target_rad": 23.561944901923447,
+   "true_move_rad": 23.55661,
+   "reported_move_rad": 23.55734,
+   "error_rad": -0.000738,
+   "n_rot_end": 4,
+   "vmax": 46.2,
+   "settled_err": 0.0053
+  },
+  {
+   "start_raw": 4000,
+   "direction": "reverse",
+   "target_rad": -23.561944901923447,
+   "true_move_rad": -23.55661,
+   "reported_move_rad": -23.55734,
+   "error_rad": 0.00073,
+   "n_rot_end": -3,
+   "vmax": 46.2,
+   "settled_err": -0.0053
+  }
+ ],
+ "stop_offsets_0p5A": [
+  {
+   "offset_rotor_rad": 0.05,
+   "offset_host_rad_at_15": 0.00333,
+   "contact_s": 0.277,
+   "speed_before_contact_rad_s": 0.08,
+   "t_to_90pct_s": 1.693,
+   "t_to_100pct_s": 1.963,
+   "integrator_Nm_at_2s": 0.0288,
+   "integrator_as_A": 0.35
+  },
+  {
+   "offset_rotor_rad": 0.1,
+   "offset_host_rad_at_15": 0.00667,
+   "contact_s": 0.105,
+   "speed_before_contact_rad_s": 2.26,
+   "t_to_90pct_s": 0.475,
+   "t_to_100pct_s": 0.615,
+   "integrator_Nm_at_2s": 0.0568,
+   "integrator_as_A": 0.69
+  },
+  {
+   "offset_rotor_rad": 0.2,
+   "offset_host_rad_at_15": 0.01333,
+   "contact_s": 0.089,
+   "speed_before_contact_rad_s": 3.8,
+   "t_to_90pct_s": 0.121,
+   "t_to_100pct_s": 0.191,
+   "integrator_Nm_at_2s": 0.1175,
+   "integrator_as_A": 1.43
+  },
+  {
+   "offset_rotor_rad": 0.28,
+   "offset_host_rad_at_15": 0.01867,
+   "contact_s": 0.082,
+   "speed_before_contact_rad_s": 4.49,
+   "t_to_90pct_s": 0.028,
+   "t_to_100pct_s": 0.078,
+   "integrator_Nm_at_2s": 0.1664,
+   "integrator_as_A": 2.03
+  },
+  {
+   "offset_rotor_rad": 0.3,
+   "offset_host_rad_at_15": 0.02,
+   "contact_s": 0.081,
+   "speed_before_contact_rad_s": 4.64,
+   "t_to_90pct_s": 0.009,
+   "t_to_100pct_s": 0.059,
+   "integrator_Nm_at_2s": 0.1787,
+   "integrator_as_A": 2.18
+  },
+  {
+   "offset_rotor_rad": 0.35,
+   "offset_host_rad_at_15": 0.02333,
+   "contact_s": 0.079,
+   "speed_before_contact_rad_s": 5.62,
+   "t_to_90pct_s": 0.011,
+   "t_to_100pct_s": 0.021,
+   "integrator_Nm_at_2s": 0.2082,
+   "integrator_as_A": 2.54
+  },
+  {
+   "offset_rotor_rad": 0.5,
+   "offset_host_rad_at_15": 0.03333,
+   "contact_s": 0.075,
+   "speed_before_contact_rad_s": 6.85,
+   "t_to_90pct_s": 0.005,
+   "t_to_100pct_s": 0.005,
+   "integrator_Nm_at_2s": 0.2993,
+   "integrator_as_A": 3.65
+  },
+  {
+   "offset_rotor_rad": 1.0,
+   "offset_host_rad_at_15": 0.06667,
+   "contact_s": 0.075,
+   "speed_before_contact_rad_s": 7.46,
+   "t_to_90pct_s": 0.006,
+   "t_to_100pct_s": 0.006,
+   "integrator_Nm_at_2s": 0.3202,
+   "integrator_as_A": 3.9
+  },
+  {
+   "offset_rotor_rad": 3.0,
+   "offset_host_rad_at_15": 0.2,
+   "contact_s": 0.075,
+   "speed_before_contact_rad_s": 7.46,
+   "t_to_90pct_s": 0.006,
+   "t_to_100pct_s": 0.006,
+   "integrator_Nm_at_2s": 0.2487,
+   "integrator_as_A": 3.03
+  }
+ ]
+}

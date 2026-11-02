@@ -1,0 +1,13 @@
+TolerantBus was not properly shut down
+mode 0x01 error 0x0 bus 22.00 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+  [approach_start] {'speed_rotor': 0.0, 'v_host': 0.0}
+  [dry_no_contact] {'secs': 3.0}
+  [hold_at_contact] {'pos_host': 0.24011914432048798, 'counts': 2348, 'iq': -0.017588509246706963}
+  [retreat] {'v_host': 0.0}
+  [pause] {'v_host': 0.0}
+  [return] {'v_host': 0.0}
+  [pause2] {'v_host': 0.0}
+  [end] {'reason': 'completed', 'secs': 11.8}
+end: completed

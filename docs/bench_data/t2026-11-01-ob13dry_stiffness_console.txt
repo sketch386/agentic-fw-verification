@@ -1,0 +1,38 @@
+TolerantBus was not properly shut down
+mode 0x01 error 0x0 bus 21.95 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+  [approach_start] {'speed_rotor': 0.0, 'v_host': 0.0}
+  [dry_no_contact] {'secs': 3.0}
+  [hold_at_contact] {'pos_host': 0.24011914432048798, 'counts': 2348, 'iq': -0.13812632858753204}
+  [torque_zero_reference] {'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.05, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.05, 'iq': 0.19272896647453308, 'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.1, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.1, 'iq': 0.014788925647735596, 'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.15, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.15, 'iq': 0.0014607235789299011, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.2, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.2, 'iq': -0.18382315337657928, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.25, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.25, 'iq': 0.007187951356172562, 'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.3, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.3, 'iq': -0.04611261188983917, 'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.35, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.35, 'iq': 0.137983039021492, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.3, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.3, 'iq': -0.09876953065395355, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.25, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.25, 'iq': -0.0013972860760986805, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.2, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.2, 'iq': -0.018690597265958786, 'pos_host': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.15, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.15, 'iq': 0.12536048889160156, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.1, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.1, 'iq': 0.4452163875102997, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.05, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.05, 'iq': -0.003245006315410137, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [step] {'iq_cmd': 0.0, 'host_torque': 0.0}
+  [step_end] {'iq_cmd': 0.0, 'iq': 0.148689866065979, 'pos_host': 0.24022141098976135, 'counts': 2349}
+  [end] {'reason': 'completed', 'secs': 27.4}
+end: completed

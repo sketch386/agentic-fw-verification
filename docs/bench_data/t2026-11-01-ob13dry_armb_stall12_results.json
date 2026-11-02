@@ -1,0 +1,32 @@
+[
+ {
+  "epoch_demand_ms": 1793581479555,
+  "epoch_ref_ms": null,
+  "epoch_trip_ms": null,
+  "arm": "B",
+  "trial": 0,
+  "cycle": 0,
+  "trip_s": null,
+  "trip_s_from_ref": null,
+  "ref_s_from_demand": null,
+  "mode": null,
+  "error": null,
+  "power_cut": false,
+  "contact_counts": 2349
+ },
+ {
+  "epoch_demand_ms": 1793581489753,
+  "epoch_ref_ms": null,
+  "epoch_trip_ms": null,
+  "arm": "B",
+  "trial": 1,
+  "cycle": 0,
+  "trip_s": null,
+  "trip_s_from_ref": null,
+  "ref_s_from_demand": null,
+  "mode": null,
+  "error": null,
+  "power_cut": false,
+  "contact_counts": 2349
+ }
+]

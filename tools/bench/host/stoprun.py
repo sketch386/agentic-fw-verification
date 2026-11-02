@@ -1,0 +1,284 @@
+"""OB-13 / OB-14 (D-FW-2026-11-01-20): CAN host side of the hard-stop runs at the gearbox output (Owner's 90 degree fixture, D-KB-2026-11-01-10). USB-CAN on COM6, board 2 = device 1,
+plain master image. Reuses the OB-08 / OB-11 rig (run1112.py): the 0.5 A limit by SWD, SDO 0x254 = 1.000 A go/no-go, the safety poll and the stop rules are the same code.
+
+Commands (all from tools/bench/host; run `runlog.cfg.tmpl` in parallel with `-Elf <plain elf>` for the angle record, see below):
+  approach   --dir +1|-1   first contact: VELOCITY mode (0x12), rotor speed --speed (default 0.8 rad/s rotor, never above 1.0) toward the stop, contact = mean |v| of 3 polls under 0.25 rad/s or 3-poll mean iq
+                           at 0.40 A in the direction of travel (below the 0.45 A stall level). At contact the velocity target goes to 0, 1 s hold, then IDLE. Logs where the contact is (host position,
+                           rotor counts).
+  stiffness  --dir +-1     approach, then TORQUE mode (0x11): iq steps 0.05, 0.10 ... 0.35 A up and back down (--dwell 1.5 s each, iq = host torque / (15 x 0.082)), rotor angle against torque
+                           from the SWD logger rows (analyze_run.py stiffness). Never above 0.35 A (below the 0.45 A stall level).
+  backlash   --dir +-1     approach, then a slow reversal in VELOCITY mode: away from the stop at --bl-speed (default 0.35 rad/s rotor, 18 counts per 100 ms row; use runlog_rl.txt = 20 for 4 counts per
+                           row), hold, back toward the stop (re-contact detected as above), IDLE. analyze_run.py backlash prints the angle / iq table around each reversal.
+  armb       --dir +-1     -12 Arm B on the stop (revised timing, D-KB-2026-11-01-10): approach, hold at velocity 0, read the contact angle (gate against the stop's step 0 rest angle, --contact-tol counts),
+                           POSITION mode (0x13) from the hold, entered at zero demand (target = measured), then the target = contact + dir x --pos-offset (default 0.0233 host rad = 0.35 rotor rad: the
+                           model in ob12_model.py gives 95 % of the limit within 11 ms of contact and the velocity integrator keeps growing, so the demand is pinned at the limit; 0.2 host rad as in
+                           the clamped Arm B would be 3 rotor rad). The reference for the 1.0 to 1.3 s is t_ref = first poll with iq >= 90 % of the limit (0.45 A) and rotor under 2 rad/s (the CAN
+                           polls run at about 30 ms; analyze_run.py stall12 --runlog takes the iq target and the stall counter from the SWD rows). Host-side power cut (relay 2) at --cut-at 2.0 s
+                           after the first demand if the board has not tripped. 3 trials via --trials, --between s (-1 = wait for the Owner).
+Phase log: stoprun_<cmd>_<timestamp>.json (epoch_ms of every phase and command) next to the CSV of run1112.Rig.
+
+Gates (not in --dry): `release_stop.txt` (the dated Chief Engineer entry that releases stop-based runs: gearbox rating known, first-contact characterisation judged), the Owner types HAND ON SUPPLY
+at the prompt, --limit-file (the logger output) reads 0.5 A, SDO 0x254 = 1.000 A before the run and before every mode request, gear 15. armb also needs step0_result.json (analyze_run.py step0 ... --clamped
+--clamp-id "stop, <seating>") passed in both modes and under 2 h old, and the contact angle within --contact-tol counts (default 64, engineer's choice: the step 0 is unpressed, the contact is pressed at
+up to 0.4 A; the Chief Engineer should set it from the stiffness result). Abort rules on top of the run1112.Rig set (error word, mode, bus 21.5..25 V, phase current above --iabort 1.2 A, winding 60 C
+or +20 C): speed 3-poll mean above --vmax (1.2 rad/s rotor) or any poll at 2.0 rad/s or more (the 3-count class) in approach / stiffness / backlash, 5-poll mean |iq| of --iq-stop (0.48 A) or more in approach and backlash, travel beyond
+--max-defl rotor rad (default 0.6) from the start of the torque ramp, no contact within --approach-secs, stop.flag, run time.
+--dry: every velocity, torque and position demand is multiplied by 0 (the rotor does not move, no contact is expected, the approach ends on its timeout after --dry-secs and the script carries on
+as if it had touched), the release file and the prompt are skipped, and the 0x254 verdict is printed but not enforced. It checks the logging, the mode transitions and the timing path."""
+import argparse, json, os, sys, time, math, datetime, collections
+import run1112 as R
+from run1112 import Rig, fl, recheck, preconditions
+
+GEAR = 15.0
+KT = 0.082
+STALL_LEVEL_A = 0.45          # 90 % of the 0.5 A limit (the stall check qualifies a demand from there)
+IQ_STEPS = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35]
+
+def rotor_counts(host_pos):
+    return int(round(host_pos * GEAR / (2 * math.pi) * 4096)) % 4096
+
+def cdiff(a, b):
+    d = (a - b) % 4096
+    return d - 4096 if d > 2048 else d
+
+class Phases:
+    def __init__(self, a):
+        self.a = a; self.rows = []
+        self.path = os.path.join(a.out, "stoprun_%s_%s.json" % (a.cmd, datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
+    def add(self, name, **kw):
+        r = dict(epoch_ms=int(time.time() * 1000), phase=name, **kw); self.rows.append(r); print("  [%s]" % name, {k: v for k, v in kw.items()}); self.save()
+    def save(self): json.dump(self.rows, open(self.path, "w"), indent=1)
+
+class Guard:
+    """Speed and current checks of the contact runs (on top of Rig.snapshot)."""
+    def __init__(self, a, use_iq=True): self.a = a; self.use_iq = use_iq; self.v = collections.deque(maxlen=3); self.q = collections.deque(maxlen=5)
+    def check(self, r, direction):
+        a = self.a
+        if r["vel"] != r["vel"] or r["iq"] != r["iq"]: return "no telemetry"
+        vr = abs(r["vel"]) * GEAR
+        self.v.append(vr)
+        if vr >= 2.0 and not a.dry: return "speed %.2f rad/s rotor (3-count class)" % vr
+        if len(self.v) == 3 and sum(self.v) / 3 > a.vmax and not a.dry: return "3-poll mean speed %.2f rad/s rotor above %.2f" % (sum(self.v) / 3, a.vmax)
+        # a single iq poll over SDO has a standard deviation of about 0.19 A at zero demand (OB-11 dry runs): the check is on the mean of 5 polls and only where the demand is not fixed by the script
+        self.q.append(abs(r["iq"]))
+        if not a.dry and self.use_iq and len(self.q) == 5 and sum(self.q) / 5 >= a.iq_stop: return "5-poll mean |iq| %.3f A at the stall level" % (sum(self.q) / 5)
+        return None
+
+def gates(rig, a, armb=False):
+    if a.dry: return
+    if a.dir not in (1, -1): sys.exit("--dir +1 or -1 is required (host sign toward the stop)")
+    if not os.path.exists("release_stop.txt"): sys.exit("release_stop.txt missing: stop-based runs are released by a dated Chief Engineer entry (gearbox rating known, first contact judged); put its ID in that file")
+    print("release:", open("release_stop.txt").read().strip())
+    if not a.temp_file: print("WARNING: no --temp-file, the winding temperature is not watched by the script")
+    if input("Owner at the bench, hand on the supply switch, fixture free to move toward the stop? type HAND ON SUPPLY: ").strip() != "HAND ON SUPPLY": sys.exit("not confirmed")
+
+def poll(rig, mode, guard, direction):
+    why, r = rig.snapshot(mode)
+    return why or guard.check(r, direction), r
+
+def hold_loop(rig, a, mode, send, secs, guard, direction):
+    """Send the demand + heartbeat every 50 ms and poll every 200 ms for secs; returns (why, last)."""
+    t0 = time.time(); tp = 0.0; why = None; last = None
+    while time.time() - t0 < secs:
+        send(); rig.hb()
+        if time.time() - tp >= 0.2:
+            tp = time.time(); why, last = poll(rig, mode, guard, direction)
+            if why: break
+        time.sleep(0.05)
+    return why, last
+
+def approach(rig, a, ph, guard):
+    """VELOCITY mode toward the stop. Returns (why, contact dict or None)."""
+    k = 0.0 if a.dry else 1.0
+    speed = min(a.speed, 1.0)
+    v_host = a.dir * speed / GEAR * k
+    recheck(rig, a)
+    rig.nmt(0x12); time.sleep(0.05)
+    for _ in range(10): rig.pdo2(0.0, 0.0); rig.hb(); time.sleep(0.05)
+    why, r0 = poll(rig, 0x12, guard, a.dir)
+    if why: return why, None
+    ph.add("approach_start", speed_rotor=round(speed * k, 3), v_host=round(v_host, 5))
+    t0 = time.time(); tp = 0.0; vs = collections.deque(maxlen=3); qs = collections.deque(maxlen=3); last = r0
+    tmax = a.dry_secs if a.dry else a.approach_secs
+    while time.time() - t0 < tmax:
+        rig.pdo2(0.0, v_host); rig.hb()
+        if time.time() - tp >= 0.2:
+            tp = time.time(); why, last = poll(rig, 0x12, guard, a.dir)
+            if why: return why, None
+            vs.append(abs(last["vel"]) * GEAR); qs.append(last["iq"] * a.dir)
+            iq_dir = sum(qs) / len(qs)
+            if not a.dry and time.time() - t0 > 1.0 and ((len(vs) == 3 and sum(vs) / 3 < a.contact_v) or (len(qs) == 3 and iq_dir >= a.contact_iq)):
+                ph.add("contact", iq_dir=round(iq_dir, 3), v_mean=round(sum(vs) / len(vs), 3), after_s=round(time.time() - t0, 2))
+                break
+        time.sleep(0.05)
+    else:
+        if not a.dry: return "no contact within %.0f s" % tmax, None
+        ph.add("dry_no_contact", secs=tmax)
+    # velocity target 0, hold 1 s, read the contact position
+    why, last = hold_loop(rig, a, 0x12, lambda: rig.pdo2(0.0, 0.0), 1.0, guard, a.dir)
+    if why: return why, None
+    pos = fl(rig.sdo(0x060, 0.1))
+    c = dict(pos_host=pos, counts=rotor_counts(pos), iq=last["iq"] if last else None)
+    ph.add("hold_at_contact", **c)
+    return None, c
+
+def finish(rig, ph, why, t0):
+    rig.idle(); time.sleep(0.1)
+    ph.add("end", reason=why or "completed", secs=round(time.time() - t0, 1)); print("end: %s" % (why or "completed"))
+
+def cmd_approach(rig, a):
+    preconditions(rig, a, True); gates(rig, a)
+    ph = Phases(a); g = Guard(a); t0 = time.time()
+    why, c = approach(rig, a, ph, g)
+    finish(rig, ph, why, t0)
+
+def cmd_stiffness(rig, a):
+    preconditions(rig, a, True); gates(rig, a)
+    ph = Phases(a); g = Guard(a); t0 = time.time()
+    why, c = approach(rig, a, ph, g)
+    if why: finish(rig, ph, why, t0); return
+    g = Guard(a, use_iq=False)      # TORQUE steps: the demand is fixed by the script (0.35 A at most), the SDO iq is too noisy to judge it
+    k = 0.0 if a.dry else 1.0
+    cur = {"iq": 0.0}
+    def tq(): rig.pdo3(0.0, a.dir * cur["iq"] * GEAR * KT * k)
+    recheck(rig, a)
+    rig.nmt(0x11); time.sleep(0.05)
+    why, last = hold_loop(rig, a, 0x11, tq, 1.0, g, a.dir)
+    if why: finish(rig, ph, why, t0); return
+    ref = fl(rig.sdo(0x060, 0.1))
+    ph.add("torque_zero_reference", pos_host=ref, counts=rotor_counts(ref))
+    seq = IQ_STEPS + IQ_STEPS[-2::-1] + [0.0]
+    for s in seq:
+        cur["iq"] = s
+        ph.add("step", iq_cmd=s, host_torque=round(a.dir * s * GEAR * KT * k, 4))
+        t1 = time.time(); tp = 0.0; why = None
+        while time.time() - t1 < a.dwell:
+            tq(); rig.hb()
+            if time.time() - tp >= 0.2:
+                tp = time.time(); why, last = poll(rig, 0x11, g, a.dir)
+                if why: break
+                defl = abs(fl(rig.sdo(0x060, 0.05)) - ref) * GEAR
+                if defl > a.max_defl and not a.dry: why = "travel %.3f rotor rad beyond the stiffness-test limit %.2f" % (defl, a.max_defl); break
+            time.sleep(0.05)
+        pos = fl(rig.sdo(0x060, 0.1))
+        ph.add("step_end", iq_cmd=s, iq=None if last is None else last["iq"], pos_host=pos, counts=rotor_counts(pos))
+        if why: break
+    rig.pdo3(0.0, 0.0)
+    finish(rig, ph, why, t0)
+
+def cmd_backlash(rig, a):
+    preconditions(rig, a, True); gates(rig, a)
+    ph = Phases(a); g = Guard(a); t0 = time.time()
+    why, c = approach(rig, a, ph, g)
+    if why: finish(rig, ph, why, t0); return
+    k = 0.0 if a.dry else 1.0
+    vh = a.bl_speed / GEAR * k
+    for name, sign, secs in (("retreat", -1, a.bl_secs), ("pause", 0, 1.0), ("return", +1, a.bl_secs), ("pause2", 0, 1.0)):
+        ph.add(name, v_host=round(sign * a.dir * vh, 5))
+        if name == "return":
+            # contact on the way back: same criterion, ends the phase early
+            t1 = time.time(); tp = 0.0; vs = collections.deque(maxlen=3); qs = collections.deque(maxlen=3); why = None
+            while time.time() - t1 < secs:
+                rig.pdo2(0.0, a.dir * vh); rig.hb()
+                if time.time() - tp >= 0.2:
+                    tp = time.time(); why, last = poll(rig, 0x12, g, a.dir)
+                    if why: break
+                    vs.append(abs(last["vel"]) * GEAR); qs.append(last["iq"] * a.dir)
+                    if not a.dry and time.time() - t1 > 1.0 and ((len(vs) == 3 and sum(vs) / 3 < a.contact_v) or (len(qs) == 3 and sum(qs) / 3 >= a.contact_iq)):
+                        ph.add("contact_on_return", iq_dir=round(sum(qs) / len(qs), 3)); break
+                time.sleep(0.05)
+        else:
+            why, last = hold_loop(rig, a, 0x12, lambda s=sign: rig.pdo2(0.0, s * a.dir * vh), secs, g, a.dir)
+        if why: break
+    rig.pdo2(0.0, 0.0)
+    finish(rig, ph, why, t0)
+
+def cmd_armb(rig, a):
+    preconditions(rig, a, True); gates(rig, a, True)
+    if not a.dry:
+        step0_gate_stop(a)
+    ph = Phases(a); results = []; t00 = time.time(); k = 0.0 if a.dry else 1.0
+    lim = 0.5
+    for trial in range(a.trials):
+        g = Guard(a); t0 = time.time()
+        why, c = approach(rig, a, ph, g)
+        if why: finish(rig, ph, why, t0); break
+        if not a.dry:
+            try: rest = json.load(open("step0_result.json"))["rest_angle"]
+            except Exception: rest = None
+            d = abs(cdiff(c["counts"], rest)) if rest is not None else None
+            ph.add("contact_angle_gate", contact=c["counts"], step0_rest=rest, diff=d, tol=a.contact_tol)
+            if d is None or d > a.contact_tol:
+                finish(rig, ph, "contact angle %s counts differs from the step 0 rest angle %s by %s (tol %d)" % (c["counts"], rest, d, a.contact_tol), t0); break
+        recheck(rig, a)
+        rig.nmt(0x13); time.sleep(0.05)
+        pos0 = fl(rig.sdo(0x060, 0.1))
+        for _ in range(10): rig.pdo2(pos0, 0.0); rig.hb(); time.sleep(0.05)       # entered at zero demand: target = measured
+        why, r = poll(rig, 0x13, Guard(argparse.Namespace(dry=True, vmax=99)), a.dir)
+        if why: finish(rig, ph, "not starting: " + why, t0); break
+        target = pos0 + a.dir * a.pos_offset * k
+        t_dem = time.time(); t_ref = None; t_trip = None; tripped = None; cut = False
+        ph.add("demand", target_host=round(target, 5), offset_host=round(a.dir * a.pos_offset * k, 5), offset_rotor=round(a.pos_offset * GEAR * k, 3))
+        while time.time() - t_dem < a.cut_at + 1.0:
+            rig.pdo2(target, 0.0); rig.hb()
+            m = rig.sdo(0x010, 0.03)
+            if m is not None and m != 0x13:
+                e = rig.sdo(0x014); t_trip = time.time(); tripped = (t_trip - t_dem, m, e); break
+            if t_ref is None:
+                iq = fl(rig.sdo(0x0C0, 0.03)); vv = fl(rig.sdo(0x054, 0.03)) * GEAR
+                if iq * a.dir >= 0.9 * lim and abs(vv) < 2.0: t_ref = time.time()
+            if not cut and time.time() - t_dem >= a.cut_at and not a.dry:
+                rig.cut_power(); cut = True; print("host-side power cut at %.2f s" % (time.time() - t_dem))
+            if os.path.exists("stop.flag"): rig.idle(); print("stop.flag"); return
+        row = dict(epoch_demand_ms=int(t_dem * 1000), epoch_ref_ms=None if t_ref is None else int(t_ref * 1000), epoch_trip_ms=None if t_trip is None else int(t_trip * 1000), arm="B", trial=trial, cycle=0,
+                   trip_s=None if tripped is None else round(tripped[0], 3),
+                   trip_s_from_ref=None if (tripped is None or t_ref is None) else round(t_trip - t_ref, 3),
+                   ref_s_from_demand=None if t_ref is None else round(t_ref - t_dem, 3),
+                   mode=None if tripped is None else tripped[1], error=None if tripped is None else tripped[2], power_cut=cut, contact_counts=c["counts"])
+        if tripped:
+            time.sleep(0.2); w, r = rig.snapshot(None)
+            row["after"] = dict(ia=r["ia"], ib=r["ib"], ic=r["ic"], mode=r["mode"], error=r["error"])
+        results.append(row); print(row); ph.add("trial_end", **{kk: vv for kk, vv in row.items() if kk not in ("after",)})
+        json.dump(results, open("stall12_results.json", "w"), indent=1)
+        rig.idle()
+        if cut: print("power was cut; stopping"); return
+        if trial < a.trials - 1:
+            if a.between < 0: input("winding back at its starting temperature, fixture re-seated? press Enter for the next trial ")
+            else: time.sleep(a.between)
+    if a.dry: print("dry run: zero demand, no trip is expected; the logging, the approach timeout, the mode transitions and the timing path ran")
+
+def step0_gate_stop(a):
+    try:
+        r = json.load(open("step0_result.json")); ms = r["modes"]
+        if not (ms["velocity"]["pass"] and ms["current"]["pass"]): raise ValueError("a mode did not pass")
+        if not r.get("clamped") or "stop" not in r.get("clamp_id", "").lower(): raise ValueError("step 0 was not run on the stop (analyze_run.py step0 ... --clamped --clamp-id \"stop, ...\")")
+        if time.time() - min(ms["velocity"]["epoch"], ms["current"]["epoch"]) > 7200: raise ValueError("older than 2 h")
+    except Exception as ex:
+        sys.exit("step 0 gate (stop): %s" % ex)
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("cmd", choices=["approach", "stiffness", "backlash", "armb"])
+    p.add_argument("--dir", type=int, choices=[1, -1], default=0); p.add_argument("--dry", action="store_true")
+    p.add_argument("--port", default="COM6"); p.add_argument("--relay-port", default="COM5"); p.add_argument("--out", default=".")
+    p.add_argument("--limit-file"); p.add_argument("--temp-file"); p.add_argument("--iabort", type=float, default=1.2)
+    p.add_argument("--speed", type=float, default=0.8); p.add_argument("--bl-speed", type=float, default=0.35, dest="bl_speed"); p.add_argument("--bl-secs", type=float, default=2.5, dest="bl_secs")
+    p.add_argument("--contact-v", type=float, default=0.25, dest="contact_v"); p.add_argument("--contact-iq", type=float, default=0.40, dest="contact_iq")
+    p.add_argument("--vmax", type=float, default=1.2); p.add_argument("--iq-stop", type=float, default=0.48, dest="iq_stop"); p.add_argument("--max-defl", type=float, default=0.6, dest="max_defl"); p.add_argument("--dwell", type=float, default=1.5)
+    p.add_argument("--approach-secs", type=float, default=40.0, dest="approach_secs"); p.add_argument("--dry-secs", type=float, default=3.0, dest="dry_secs")
+    p.add_argument("--trials", type=int, default=3); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
+    p.add_argument("--pos-offset", type=float, default=0.0233, dest="pos_offset"); p.add_argument("--contact-tol", type=int, default=64, dest="contact_tol")
+    a = p.parse_args()
+    if a.speed > 1.0: sys.exit("--speed above 1.0 rad/s rotor at contact is not allowed (D-KB-2026-11-01-10)")
+    if a.cmd == "stiffness" and a.dry: a.dry_secs = min(a.dry_secs, 3.0)
+    if not a.dry:
+        if a.dir not in (1, -1): sys.exit("--dir +1 or -1 is required (host sign toward the stop)")
+        if not os.path.exists("release_stop.txt"): sys.exit("release_stop.txt missing: stop-based runs are released by a dated Chief Engineer entry (gearbox rating known, first contact judged); put its ID in that file")
+    rig = Rig(a)
+    try:
+        {"approach": cmd_approach, "stiffness": cmd_stiffness, "backlash": cmd_backlash, "armb": cmd_armb}[a.cmd](rig, a)
+    finally:
+        rig.close()
+
+if __name__ == "__main__":
+    main()

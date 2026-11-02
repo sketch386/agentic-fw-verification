@@ -1,0 +1,4 @@
+Stall design note: the trip is lost when 1 tick in 9 (11.1 %) or more is above the speed threshold (2.0 rad/s, the 3-count class); 2-count samples (1.395 rad/s) are below it and count as stopped.
+{'epoch_demand_ms': 1793581479555, 'epoch_ref_ms': None, 'epoch_trip_ms': None, 'arm': 'B', 'trial': 0, 'cycle': 0, 'trip_s': None, 'trip_s_from_ref': None, 'ref_s_from_demand': None, 'mode': None, 'error': None, 'power_cut': False, 'contact_counts': 2349} -> FAIL
+{'epoch_demand_ms': 1793581489753, 'epoch_ref_ms': None, 'epoch_trip_ms': None, 'arm': 'B', 'trial': 1, 'cycle': 0, 'trip_s': None, 'trip_s_from_ref': None, 'ref_s_from_demand': None, 'mode': None, 'error': None, 'power_cut': False, 'contact_counts': 2349} -> FAIL
+-12: 2 of 2 fail

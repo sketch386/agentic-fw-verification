@@ -1,0 +1,22 @@
+zero-torque reference: 2349 counts (27 rows)
+  step  iq_cmd  iq_meas  deflection(counts)  rows  direction
+    0    0.05   -0.019                  -1    38  up
+    1    0.10    0.004                   0    38  up
+    2    0.15   -0.001                   0    38  up
+    3    0.20   -0.006                   0    38  up
+    4    0.25   -0.011                   0    38  up
+    5    0.30   -0.021                   0    39  up
+    6    0.35   -0.015                   0    39  up
+    7    0.30    0.038                   0    37  down
+    8    0.25    0.016                   0    38  down
+    9    0.20   -0.034                   0    37  down
+   10    0.15   -0.027                   0    37  down
+   11    0.10    0.004                   0    38  down
+   12    0.05    0.016                   0    38  down
+   13    0.00   -0.015                   0    38  down
+  hysteresis at iq 0.05 A: up -1, down 0 counts (difference 1)
+  hysteresis at iq 0.10 A: up 0, down 0 counts (difference 0)
+  hysteresis at iq 0.15 A: up 0, down 0 counts (difference 0)
+  hysteresis at iq 0.20 A: up 0, down 0 counts (difference 0)
+  hysteresis at iq 0.25 A: up 0, down 0 counts (difference 0)
+  hysteresis at iq 0.30 A: up 0, down 0 counts (difference 0)
