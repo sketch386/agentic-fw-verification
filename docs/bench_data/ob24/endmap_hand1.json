@@ -1,0 +1,118 @@
+{
+ "file": "../../../docs/bench_data/ob24/endmap_hand1.out.gz",
+ "source": "swd",
+ "rows": 27317,
+ "duration_s": 89.99,
+ "mean_rate_hz": 303.5,
+ "max_gap_s": 0.016,
+ "p99_gap_s": 0.01,
+ "implausible_steps": 0,
+ "unwrap_vs_firmware_max_counts": 1.01,
+ "unwrap_vs_firmware_max_counts_moving": 125.0,
+ "modes_seen": [
+  "0x00"
+ ],
+ "errors_seen": [
+  "0x0"
+ ],
+ "min_counts": -1111,
+ "max_counts": 14187,
+ "travel_counts": 15298,
+ "travel_rotor_deg": 1344.6,
+ "travel_out_deg": 89.64,
+ "holds": [
+  {
+   "t0": 0.0,
+   "t1": 2.6,
+   "counts": 0.2
+  },
+  {
+   "t0": 3.44,
+   "t1": 6.35,
+   "counts": 13751.7
+  },
+  {
+   "t0": 9.36,
+   "t1": 15.31,
+   "counts": -45.9
+  },
+  {
+   "t0": 16.73,
+   "t1": 20.01,
+   "counts": 13876.6
+  },
+  {
+   "t0": 22.4,
+   "t1": 26.22,
+   "counts": -167.7
+  },
+  {
+   "t0": 26.81,
+   "t1": 29.0,
+   "counts": 13876.3
+  },
+  {
+   "t0": 30.03,
+   "t1": 89.99,
+   "counts": -683.1
+  }
+ ],
+ "peak_speed_counts_s": 151011,
+ "ends": {
+  "low": {
+   "extreme_counts": -1111,
+   "hold_counts": -683.1,
+   "overshoot_beyond_hold_counts": 427.9,
+   "holds_in_reach": 1,
+   "hold_spread_counts": 0.0,
+   "pos_rotor_rad": -16.07009,
+   "pos_host_rad": -1.071339,
+   "extreme_pos_host_rad": -1.115102,
+   "hold_s": 59.96,
+   "label": "CW"
+  },
+  "high": {
+   "extreme_counts": 14187,
+   "hold_counts": 13876.6,
+   "overshoot_beyond_hold_counts": 310.4,
+   "holds_in_reach": 3,
+   "hold_spread_counts": 124.9,
+   "pos_rotor_rad": 6.26414,
+   "pos_host_rad": 0.41761,
+   "extreme_pos_host_rad": 0.449354,
+   "hold_s": 3.28,
+   "label": "CCW"
+  }
+ },
+ "contact_to_contact_counts": 15298,
+ "contact_to_contact_rotor_deg": 1344.6,
+ "contact_to_contact_out_deg": 89.64,
+ "hold_to_hold_counts": 14559.7,
+ "hold_to_hold_out_deg": 85.31,
+ "expected_rotor_deg": 1350.0,
+ "travel_vs_expected_pct": 99.6,
+ "window": {
+  "margin_counts": 1706.7,
+  "abort_counts": 853.3,
+  "lo_counts": 1023.6,
+  "hi_counts": 12169.9,
+  "width_out_deg": 65.31,
+  "lo_pos_host_rad": -0.896807,
+  "hi_pos_host_rad": 0.243077,
+  "abort_lo_pos_host_rad": -0.984073,
+  "abort_hi_pos_host_rad": 0.330343,
+  "abort_from_extreme_lo_host_rad": -1.027835,
+  "abort_from_extreme_hi_host_rad": 0.362088
+ },
+ "last_pos_host_rad": -1.071332,
+ "final_rest_s": 60.0,
+ "final_in_window": false,
+ "start_ready": false,
+ "logging_ok": true,
+ "map_ok": true,
+ "messages": [
+  "the output does not end the capture at rest (3 s) inside the window: for the -00 run leave the output in the middle, still, until the capture ends, and do not touch it afterwards",
+  "low end: the extreme is 428 counts (2.5 deg output) beyond the hold: an impact or rebound, not light force; the window uses the hold",
+  "high end: the extreme is 310 counts (1.8 deg output) beyond the hold: an impact or rebound, not light force; the window uses the hold"
+ ]
+}

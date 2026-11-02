@@ -6,8 +6,31 @@ TorqueClamp  refuses any torque PDO above the table demand + 2 % (plus 1e-4 Nm f
            the value that was meant (the board has no SDO that returns the torque target; the PDO reply carries the MEASURED torque, so the independent check of the demand is the SWD logger's iq target).
 abort_action  zero torque PDO (twice), then NMT IDLE, then STOP the stream; returns the host timestamps of each step.
 StatusPoll  mode, error, SDO 0x254 poll at >= 2 Hz (target 5 Hz) during a dwell: any change from the expected values, no reply, or a gap between completed polls above 0.5 s returns a reason (the caller aborts).
-FileTrigger  the SWD logger's iq rule (runlog.cfg.tmpl, iqrule.txt) writes abort.flag; the host checks the file every loop."""
+FileTrigger  the SWD logger's iq rule (runlog.cfg.tmpl, iqrule.txt) writes abort.flag; the host checks the file every loop.
+OB-29 (D-FW-2026-11-01-35, Chief Engineer D-KB-2026-11-02-02): rule_band() / rule_guard() / band_line() / max_line() build the logger's iq rule files; POLL_HZ = 10 is the status poll rate of the runs."""
 import os, struct, time
+
+POLL_HZ = 10.0                  # mode / error / SDO 0x254 poll rate of the runs (D-KB-2026-11-02-02); the abort gap stays 0.5 s (minimum 2 Hz)
+BAND_FLOOR_A = 0.075            # -01 steps and -11b
+BAND_FRACTION = 0.20
+GUARD_PLUS_A = 0.30
+GUARD_L_FRACTION = 0.9
+
+def rule_band(iq_demand, sigma_mean, floor=BAND_FLOOR_A):
+    """Half width of the band around the demand for the mean of the last 100 ms: max(20 % of the demand, 3 x sigma of the 100 ms mean, floor)."""
+    return max(BAND_FRACTION * abs(iq_demand), 3.0 * sigma_mean, floor)
+
+def rule_guard(iq_demand, limit_a):
+    """Instant guard on a single measured row: demand + 0.30 A or 0.9 x the live limit, whichever is lower."""
+    return min(abs(iq_demand) + GUARD_PLUS_A, GUARD_L_FRACTION * limit_a)
+
+def band_line(demand_signed, sigma_mean, enable_ms, limit_a, floor=BAND_FLOOR_A):
+    """iqrule.txt for the logger, band form."""
+    return "%.4f %.5f %d %.4f %.4f" % (demand_signed, sigma_mean, enable_ms, rule_guard(demand_signed, limit_a), floor)
+
+def max_line(mean_limit, window_ms, instant, enable_ms):
+    """iqrule.txt for the logger, max form (-00): mean of |iq| over window_ms above mean_limit, or any single row at or above instant."""
+    return "max %.4f %d %.4f %d" % (mean_limit, window_ms, instant, enable_ms)
 
 class StreamStopped(Exception):
     pass
@@ -48,12 +71,13 @@ class TorqueClamp:
         self.stream.pdo3(pos_out, torque_out)
         self.last_sent = torque_out; self.last_readback = back; self.max_sent = max(self.max_sent, abs(back))
 
-def abort_action(stream, reason, now=time.time):
-    """Zero torque (twice), then IDLE, then the stream is stopped. Returns the host timestamps."""
+def abort_action(stream, reason, now=time.time, pos=0.0):
+    """Zero torque (twice), then IDLE, then the stream is stopped. Returns the host timestamps. `pos` is the position field of the PDO_3 frames: every PDO sets the position target in EVERY mode, so in POSITION mode
+    (OB-25, free travel) pass the MEASURED host position (target = measured, no error); the default 0.0 is for the torque / velocity runs where the position target is ignored."""
     t = {"reason": reason, "t_trigger": now()}
     try:
-        stream.rig.pdo3(0.0, 0.0); t["t_zero1"] = now()
-        stream.rig.pdo3(0.0, 0.0); t["t_zero2"] = now()
+        stream.rig.pdo3(pos, 0.0); t["t_zero1"] = now()
+        stream.rig.pdo3(pos, 0.0); t["t_zero2"] = now()
         stream.rig.idle(); t["t_idle"] = now()
     finally:
         stream.stop(reason)
@@ -61,7 +85,7 @@ def abort_action(stream, reason, now=time.time):
 
 class StatusPoll:
     """expect: dict(mode=0x11, trip=2.25). poll(rig) returns None or a reason string."""
-    def __init__(self, expect_mode, expect_trip, min_hz=2.0, clock=time.time):
+    def __init__(self, expect_mode, expect_trip, min_hz=2.0, clock=time.time):       # runs poll at POLL_HZ; the abort gap is 1 / min_hz
         self.mode, self.trip = expect_mode, expect_trip; self.max_gap = 1.0 / min_hz; self.clock = clock
         self.last_ok = clock(); self.polls = 0; self.worst_gap = 0.0
     def poll(self, read_mode, read_error, read_trip):

@@ -1,0 +1,168 @@
+{
+ "ticks": 15285,
+ "runlog_rows": 11559,
+ "condition": null,
+ "dry": true,
+ "tracking": {
+  "T1": {
+   "max_err_rotor": 0.0015,
+   "rms_err_rotor": 0.0005,
+   "max_speed_rotor": 0.7
+  },
+  "T2": {
+   "max_err_rotor": 0.0015,
+   "rms_err_rotor": 0.0003,
+   "max_speed_rotor": 0.701
+  },
+  "T3": {
+   "max_err_rotor": 0.0015,
+   "rms_err_rotor": 0.0002,
+   "max_speed_rotor": 0.703
+  }
+ },
+ "rows_in_motion": 368,
+ "hold_iq_mean": 0.0276,
+ "hold_iq_sd": 0.076,
+ "repeatability": {
+  "T1-1": {
+   "bins": 2,
+   "median_abs_iq": 0.0061,
+   "peak_iq": 0.0014,
+   "bins_with_repeats": 2,
+   "spread_rms": 0.0291,
+   "spread_max": 0.0326,
+   "spread_share_of_median": 4.804
+  },
+  "T1+1": {
+   "bins": 1,
+   "median_abs_iq": 0.0074,
+   "peak_iq": -0.0074,
+   "bins_with_repeats": 1,
+   "spread_rms": 0.01,
+   "spread_max": 0.01,
+   "spread_share_of_median": 1.354
+  },
+  "T2-1": {
+   "bins": 2,
+   "median_abs_iq": 0.037,
+   "peak_iq": -0.0309,
+   "bins_with_repeats": 2,
+   "spread_rms": 0.021,
+   "spread_max": 0.0233,
+   "spread_share_of_median": 0.566
+  },
+  "T2+1": {
+   "bins": 1,
+   "median_abs_iq": 0.0142,
+   "peak_iq": -0.0142,
+   "bins_with_repeats": 1,
+   "spread_rms": 0.0097,
+   "spread_max": 0.0097,
+   "spread_share_of_median": 0.682
+  },
+  "T3-1": {
+   "bins": 2,
+   "median_abs_iq": 0.0342,
+   "peak_iq": -0.012,
+   "bins_with_repeats": 1,
+   "spread_rms": 0.0749,
+   "spread_max": 0.0749,
+   "spread_share_of_median": 2.188
+  },
+  "T3+1": {
+   "bins": 1,
+   "median_abs_iq": 0.0016,
+   "peak_iq": -0.0016,
+   "bins_with_repeats": 1,
+   "spread_rms": 0.0213,
+   "spread_max": 0.0213,
+   "spread_share_of_median": 12.921
+  }
+ },
+ "iq_peak_200ms_mean_A": 0.13,
+ "iq_peak_row_A": 0.355,
+ "returns_counts": [
+  0.33,
+  0.29,
+  0.23,
+  0.39,
+  0.39,
+  0.39,
+  0.39
+ ],
+ "worst_return_counts": 0.39,
+ "winding_rise_C": null,
+ "criteria": {
+  "no abort": true,
+  "stages complete": true,
+  "peak iq 200 ms mean under 0.35 A": true,
+  "every return within 10 counts": true,
+  "winding rise at most +5 C": null
+ },
+ "verdict": "INCOMPLETE (a criterion could not be evaluated)",
+ "profile": [
+  {
+   "stage": "T1",
+   "dir": -1,
+   "bin_counts": -100,
+   "iq_friction_A": 0.0014,
+   "cycles": 2
+  },
+  {
+   "stage": "T1",
+   "dir": -1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0107,
+   "cycles": 2
+  },
+  {
+   "stage": "T1",
+   "dir": 1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0074,
+   "cycles": 2
+  },
+  {
+   "stage": "T2",
+   "dir": -1,
+   "bin_counts": -100,
+   "iq_friction_A": -0.0432,
+   "cycles": 2
+  },
+  {
+   "stage": "T2",
+   "dir": -1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0309,
+   "cycles": 2
+  },
+  {
+   "stage": "T2",
+   "dir": 1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0142,
+   "cycles": 2
+  },
+  {
+   "stage": "T3",
+   "dir": -1,
+   "bin_counts": -100,
+   "iq_friction_A": -0.012,
+   "cycles": 1
+  },
+  {
+   "stage": "T3",
+   "dir": -1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0565,
+   "cycles": 3
+  },
+  {
+   "stage": "T3",
+   "dir": 1,
+   "bin_counts": 0,
+   "iq_friction_A": -0.0016,
+   "cycles": 2
+  }
+ ]
+}

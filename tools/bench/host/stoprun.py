@@ -34,6 +34,7 @@ or +20 C): speed 3-poll mean above --vmax (1.2 rad/s rotor) or any poll at 2.0 r
 as if it had touched), the release file and the prompt are skipped, and the 0x254 verdict is printed but not enforced. It checks the logging, the mode transitions and the timing path."""
 import argparse, json, os, sys, time, math, datetime, collections
 import run1112 as R
+from hostguard import POLL_HZ
 from run1112 import Rig, fl, recheck, preconditions
 
 GEAR = 15.0
@@ -88,7 +89,7 @@ def hold_loop(rig, a, mode, send, secs, guard, direction):
     t0 = time.time(); tp = 0.0; why = None; last = None
     while time.time() - t0 < secs:
         send(); rig.hb()
-        if time.time() - tp >= 0.2:
+        if time.time() - tp >= 1.0 / POLL_HZ:
             tp = time.time(); why, last = poll(rig, mode, guard, direction)
             if why: break
         time.sleep(0.05)
@@ -109,7 +110,7 @@ def approach(rig, a, ph, guard):
     tmax = a.dry_secs if a.dry else a.approach_secs
     while time.time() - t0 < tmax:
         rig.pdo2(0.0, v_out); rig.hb()
-        if time.time() - tp >= 0.2:
+        if time.time() - tp >= 1.0 / POLL_HZ:
             tp = time.time(); why, last = poll(rig, 0x12, guard, a.dir)
             if why: return why, None
             vs.append(abs(last["vel_out"]) * GEAR); qs.append(last["iq"] * a.dir)
@@ -162,7 +163,7 @@ def cmd_stiffness(rig, a):
         dwell = max(a.dwell, a.hold_secs) if (s == IQ_STEPS[-1] and seq.index(s) < len(IQ_STEPS)) else a.dwell
         while time.time() - t1 < dwell:
             torque_out(); rig.hb()
-            if time.time() - tp >= 0.2:
+            if time.time() - tp >= 1.0 / POLL_HZ:
                 tp = time.time(); why, last = poll(rig, 0x11, g, a.dir)
                 if last is not None and last["vel_out"] == last["vel_out"]: vpolls.append(abs(last["vel_out"]) * GEAR)
                 if why: break
@@ -222,7 +223,7 @@ def cmd_backlash(rig, a):
             t1 = time.time(); tp = 0.0; vs = collections.deque(maxlen=3); qs = collections.deque(maxlen=3); why = None
             while time.time() - t1 < secs:
                 rig.pdo2(0.0, a.dir * vel_out); rig.hb()
-                if time.time() - tp >= 0.2:
+                if time.time() - tp >= 1.0 / POLL_HZ:
                     tp = time.time(); why, last = poll(rig, 0x12, g, a.dir)
                     if why: break
                     vs.append(abs(last["vel_out"]) * GEAR); qs.append(last["iq"] * a.dir)
@@ -322,7 +323,7 @@ def main():
     p.add_argument("--approach-secs", type=float, default=40.0, dest="approach_secs"); p.add_argument("--dry-secs", type=float, default=3.0, dest="dry_secs")
     p.add_argument("--trials", type=int, default=3); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
     p.add_argument("--pos-offset", type=float, default=0.0233, dest="pos_offset_out"); p.add_argument("--contact-tol", type=int, default=64, dest="contact_tol")
-    p.add_argument("--steps", default="S1,S2,S3,S4"); p.add_argument("--iq-sigma", type=float, default=0.097, dest="iq_sigma"); p.add_argument("--ramp-dwell", type=float, default=20.0, dest="ramp_dwell"); p.add_argument("--ends", default="+1"); p.add_argument("--end-labels", default="", dest="end_labels")
+    p.add_argument("--steps", default="S1,S2,S3,S4"); p.add_argument("--iq-sigma", type=float, default=0.010, dest="iq_sigma", help="sigma of the 100 ms mean of the SWD iq (A); OB-29 measures it"); p.add_argument("--ramp-dwell", type=float, default=20.0, dest="ramp_dwell"); p.add_argument("--ends", default="+1"); p.add_argument("--end-labels", default="", dest="end_labels")
     p.add_argument("--curve", default="stiffness_curve.json"); p.add_argument("--defl-margin", type=float, default=10.0, dest="defl_margin"); p.add_argument("--dry-ignore-speed", action="store_true", dest="dry_ignore_speed")
     p.add_argument("--housing-file"); p.add_argument("--supply-file"); p.add_argument("--temp-abs", type=float, default=50.0, dest="temp_abs"); p.add_argument("--temp-rise", type=float, default=15.0, dest="temp_rise")
     p.add_argument("--house-abs", type=float, default=45.0, dest="house_abs"); p.add_argument("--house-rise", type=float, default=10.0, dest="house_rise")

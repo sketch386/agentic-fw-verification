@@ -1,0 +1,32 @@
+[
+ {
+  "epoch_ms": 1793618131413,
+  "phase": "mode_entry_position",
+  "pos_h": 1.0229606628417969,
+  "counts": 0
+ },
+ {
+  "epoch_ms": 1793618132723,
+  "phase": "centre_reached",
+  "label": "to_centre",
+  "T": 0.3,
+  "goal": 1.02296,
+  "hold_s": 1.0,
+  "mean_counts": -0.34,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 1.022926
+ },
+ {
+  "epoch_ms": 1793618136114,
+  "phase": "seg",
+  "stage": "T1",
+  "cycle": 1,
+  "label": "T1_c1_+A",
+  "T": 1.37,
+  "goal": 1.11023,
+  "hold_s": 2.0,
+  "mean_counts": -0.41,
+  "p2p_counts": 1.0,
+  "mean_pos_h": 1.022919
+ }
+]

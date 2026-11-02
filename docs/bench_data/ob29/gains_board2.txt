@@ -1,0 +1,7 @@
+﻿
+SOAK GAINS gear_ratio=1.0000 position_kp=10.0000 velocity_kp=0.00600 velocity_ki=0.03000 torque_limit_Nm=0.4000 
+velocity_limit=100.000 friction_ff_Nm=0.0200 velocity_accel_limit=100.00
+SOAK GAINS2 position_limit_lower=0.0000 position_limit_upper=0.0000 position_offset=0.0000 torque_constant=0.0820 
+torque_filter_alpha=0.200 position_measured_rotor_rad=2.77957 i_limit_A=5.000 mode=0x00
+
+

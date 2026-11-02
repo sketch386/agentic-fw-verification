@@ -1,6 +1,6 @@
 """Offline unit tests of hostguard.py (OB-22, D-FW-2026-11-01-30): Stream, TorqueClamp, abort_action, StatusPoll, FileTrigger. No hardware. Run: python test_hostguard.py"""
 import os, struct, sys, time
-from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StreamStopped, StatusPoll, FileTrigger, abort_action
+from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StreamStopped, StatusPoll, FileTrigger, abort_action, rule_band, rule_guard, band_line, max_line, POLL_HZ
 
 class Rig:
     def __init__(self): self.calls = []
@@ -34,6 +34,10 @@ for fn, args in ((st.pdo3, (0.0, 0.1)), (st.hb, ()), (st.pdo2, (0.0, 1.0))):
     except StreamStopped: raised = True
     check("after the abort %s raises StreamStopped (no auto-resend)" % fn.__name__, raised)
 check("no frame was sent after the abort", [c[0] for c in r.calls] == ["pdo3", "pdo3", "idle"])
+class PosRig(Rig):
+    def pdo3(self, p, t): self.calls.append(("pdo3", t, p))
+r = PosRig(); st = Stream(r); abort_action(st, "position mode", pos=-0.6123)
+check("abort action in POSITION mode carries the measured position (target = measured), never 0.0", [c[2] for c in r.calls if c[0] == "pdo3"] == [-0.6123, -0.6123])
 # status poll
 p = StatusPoll(0x11, 2.25)
 check("poll ok", p.poll(lambda: 0x11, lambda: 0, lambda: 2.25) is None)
@@ -51,4 +55,16 @@ ft = FileTrigger("abort_test.flag"); ft.clear()
 check("no file, no trigger", ft.fired() is None)
 open("abort_test.flag", "w").write("123 iqmean100=0.35"); check("file present = trigger with its text", "iqmean100" in (ft.fired() or ""))
 ft.clear(); check("clear removes it", ft.fired() is None)
+# OB-29 band, guard and rule lines (Chief Engineer D-KB-2026-11-02-02): bands S0 0.075 S1 0.10 S2 0.13 S3 0.16 S4 0.20 A; guards S0 0.45 S1 0.675 S2 0.90 S3 1.08 S4 1.30 A
+for name, iq, L, band, guard in (("S0", 0.35, 0.5, 0.075, 0.45), ("S1", 0.50, 0.75, 0.10, 0.675), ("S2", 0.65, 1.0, 0.13, 0.90), ("S3", 0.80, 1.2, 0.16, 1.08), ("S4", 1.00, 1.5, 0.20, 1.30)):
+    check("%s band %.3f A (sigma of the mean 0.01 A) and instant guard %.3f A" % (name, band, guard), abs(rule_band(iq, 0.01) - band) < 1e-9 and abs(rule_guard(iq, L) - guard) < 1e-9)
+check("band follows 3 sigma of the mean when it is larger (sigma 0.04: 0.12 A at S0)", abs(rule_band(0.35, 0.04) - 0.12) < 1e-9)
+check("the floor 0.075 A holds at a small demand (0.10 A)", abs(rule_band(0.10, 0.005) - 0.075) < 1e-9)
+check("band_line has demand, sigma, enable, guard, floor", band_line(-0.5, 0.0123, 1700000000000, 0.75).split() == ["-0.5000", "0.01230", "1700000000000", "0.6750", "0.0750"])
+check("max_line for -00: 0.35 A over 200 ms, instant 0.45 A", max_line(0.35, 200, 0.45, 1700000000000).split() == ["max", "0.3500", "200", "0.4500", "1700000000000"])
+check("status poll rate is 10 Hz", POLL_HZ == 10.0)
+clock = [100.0]; p3 = StatusPoll(0x13, 1.0, min_hz=2.0, clock=lambda: clock[0])
+for _ in range(20):
+    clock[0] += 0.1; r_ = p3.poll(lambda: 0x13, lambda: 0, lambda: 1.0)
+check("20 polls at 10 Hz: no gap alarm, worst gap 0.1 s", r_ is None and abs(p3.worst_gap - 0.1) < 1e-6 and p3.polls == 20)
 print("ALL OK" if ok else "FAILURES"); sys.exit(0 if ok else 1)

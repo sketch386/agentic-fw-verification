@@ -1,0 +1,40 @@
+[
+ {
+  "case": "band",
+  "rule": "0.3500 0.01000 1793617770702 0.4500 0.0750",
+  "fired": "1793617770798 iqmean100=-0.0145 demand=0.3500 band=0.0750 n=29",
+  "enable_ms": 1793617770702,
+  "flag_after_enable_ms": 96,
+  "host_saw_after_flag_ms": 10
+ },
+ {
+  "case": "guard",
+  "rule": "0.0000 0.01000 1793617771910 0.1200 0.0750",
+  "fired": "1793617771984 instant iq=-0.1464 guard=0.1200",
+  "enable_ms": 1793617771910,
+  "flag_after_enable_ms": 74,
+  "host_saw_after_flag_ms": 14
+ },
+ {
+  "case": "max",
+  "rule": "max 0.0000 200 9.0000 1793617773100",
+  "fired": "1793617773287 iqmean200=0.0607 max=0.0000 n=65",
+  "enable_ms": 1793617773100,
+  "flag_after_enable_ms": 187,
+  "host_saw_after_flag_ms": 11
+ },
+ {
+  "case": "maxinst",
+  "rule": "max 9.0000 200 0.1200 1793617774399",
+  "fired": "1793617774415 instant iq=-0.1908 guard=0.1200",
+  "enable_ms": 1793617774399,
+  "flag_after_enable_ms": 16,
+  "host_saw_after_flag_ms": 15
+ },
+ {
+  "case": "quiet",
+  "rule": "max 0.3500 200 0.4500 1793617775531",
+  "fired": null,
+  "enable_ms": 1793617775531
+ }
+]

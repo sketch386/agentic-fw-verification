@@ -71,14 +71,32 @@ file delete limit_req.txt
 # abort.flag ("<epoch> iqm=.. demand=.. band=..") once and echoes SOAK IQRULE; the host aborts on that file. iqrule.txt is read every 100 ms; remove it (or write "off") to switch the rule off. abort.flag is deleted at start.
 set IQF 0
 if {[file exists runlog_iqfast.txt]} { set IQF 1 }
-set RULE_ON 0; set RULE_D 0.0; set RULE_S 0.0; set RULE_E 0; set RULE_LAST 0; set WT {}; set WV {}; set WS 0.0
+# OB-29 (D-FW-2026-11-01-35, Chief Engineer D-KB-2026-11-02-02): two rule forms, both with an INSTANT guard on a single measured row.
+#   band form  "<signed demand A> <sigma of the 100 ms mean A> <enable epoch ms> [<instant guard A> [<floor A>]]": the mean of the last 100 ms must stay within max(20 % of |demand|, 3 x sigma, floor) of the demand;
+#              the instant guard aborts on any single row with |measured iq| at or above the guard (demand + 0.30 A or 0.9 L, whichever is lower, computed by the host).
+#   max form   "max <mean limit A> <window ms> <instant A> <enable epoch ms>" (-00): the mean of |measured iq| over the last <window ms> above the mean limit (0.35 A over 200 ms), or any single row at or above the instant level (0.45 A).
+# The abort.flag text says which test fired (SOAK IQRULE echoes the same line).
+set RULE_ON 0; set RULE_MODE band; set RULE_D 0.0; set RULE_S 0.0; set RULE_E 0; set RULE_G 0.0; set RULE_F 0.0; set RULE_W 100; set RULE_ML 0.0; set RULE_LAST 0; set WT {}; set WV {}; set WS 0.0
 file delete abort.flag
 proc ruleload {} {
-  global RULE_ON RULE_D RULE_S RULE_E
+  global RULE_ON RULE_MODE RULE_D RULE_S RULE_E RULE_G RULE_F RULE_W RULE_ML
   if {![file exists iqrule.txt]} { set RULE_ON 0; return }
   set fh [open iqrule.txt r]; set t [string trim [read $fh]]; close $fh
+  if {[lindex $t 0] eq "max"} {
+    if {[llength $t] < 5} { set RULE_ON 0; return }
+    set RULE_MODE max; set RULE_ML [lindex $t 1]; set RULE_W [lindex $t 2]; set RULE_G [lindex $t 3]; set RULE_E [lindex $t 4]; set RULE_ON 1; return
+  }
   if {[llength $t] < 3} { set RULE_ON 0; return }
-  set RULE_D [lindex $t 0]; set RULE_S [lindex $t 1]; set RULE_E [lindex $t 2]; set RULE_ON 1
+  set RULE_MODE band; set RULE_W 100
+  set RULE_D [lindex $t 0]; set RULE_S [lindex $t 1]; set RULE_E [lindex $t 2]
+  set RULE_G 0.0; if {[llength $t] > 3} { set RULE_G [lindex $t 3] }
+  set RULE_F 0.0; if {[llength $t] > 4} { set RULE_F [lindex $t 4] }
+  set RULE_ON 1
+}
+proc ruleabort {now text} {
+  if {[file exists abort.flag]} { return }
+  set fh [open abort.flag w]; puts $fh [format "%d %s" $now $text]; close $fh
+  echo [format "SOAK IQRULE,%d,%s" $now $text]
 }
 set WIN 10000
 set RLMS 100
@@ -102,14 +120,18 @@ while {1} {
     set iqm [ccf 36]
     if {$IQF} { echo [format "SOAK IQ,%d,%d,%.4f,%.4f" $now [expr {$now - $tstart}] [ccf 44] $iqm] }
     if {$RULE_ON && $now >= $RULE_E} {
-      lappend WT $now; lappend WV $iqm; set WS [expr {$WS + $iqm}]
-      while {[llength $WT] > 0 && [lindex $WT 0] < $now - 100} { set WS [expr {$WS - [lindex $WV 0]}]; set WT [lrange $WT 1 end]; set WV [lrange $WV 1 end] }
-      if {[llength $WT] >= 20 && $now - [lindex $WT 0] >= 90} {
-        set band [expr {0.2 * abs($RULE_D)}]; set b3 [expr {3.0 * $RULE_S}]; if {$b3 > $band} { set band $b3 }
+      # instant guard: a single row
+      if {$RULE_G > 0.0 && abs($iqm) >= $RULE_G} { ruleabort $now [format "instant iq=%.4f guard=%.4f" $iqm $RULE_G] }
+      set xv $iqm; if {$RULE_MODE eq "max"} { set xv [expr {abs($iqm)}] }
+      lappend WT $now; lappend WV $xv; set WS [expr {$WS + $xv}]
+      while {[llength $WT] > 0 && [lindex $WT 0] < $now - $RULE_W} { set WS [expr {$WS - [lindex $WV 0]}]; set WT [lrange $WT 1 end]; set WV [lrange $WV 1 end] }
+      if {[llength $WT] >= 20 && $now - [lindex $WT 0] >= 0.9 * $RULE_W} {
         set wm [expr {$WS / [llength $WT]}]
-        if {abs($wm - $RULE_D) > $band && ![file exists abort.flag]} {
-          set fh [open abort.flag w]; puts $fh [format "%d iqmean100=%.4f demand=%.4f band=%.4f n=%d" $now $wm $RULE_D $band [llength $WT]]; close $fh
-          echo [format "SOAK IQRULE,%d,iqmean100=%.4f,demand=%.4f,band=%.4f,n=%d" $now $wm $RULE_D $band [llength $WT]]
+        if {$RULE_MODE eq "max"} {
+          if {$wm > $RULE_ML} { ruleabort $now [format "iqmean%d=%.4f max=%.4f n=%d" $RULE_W $wm $RULE_ML [llength $WT]] }
+        } else {
+          set band [expr {0.2 * abs($RULE_D)}]; set b3 [expr {3.0 * $RULE_S}]; if {$b3 > $band} { set band $b3 }; if {$RULE_F > $band} { set band $RULE_F }
+          if {abs($wm - $RULE_D) > $band} { ruleabort $now [format "iqmean100=%.4f demand=%.4f band=%.4f n=%d" $wm $RULE_D $band [llength $WT]] }
         }
       }
     } else { set WT {}; set WV {}; set WS 0.0 }

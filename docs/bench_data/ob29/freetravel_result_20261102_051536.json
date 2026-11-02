@@ -1,0 +1,47 @@
+{
+ "started_epoch_ms": 1793618129732,
+ "dry": true,
+ "image_sha256": "not given",
+ "vmax_rotor": 2.0,
+ "amax_rotor": 4.0,
+ "hz": 100.0,
+ "stages": {
+  "T1": {
+   "amplitude_deg": 5.0,
+   "cycles": [],
+   "returns": []
+  }
+ },
+ "condition": "A8 stop.flag (Owner)",
+ "map": "endmap.json",
+ "map_synthetic": true,
+ "window": {
+  "lo_pos_host_rad": 0.5729606628417969,
+  "hi_pos_host_rad": 1.4729606628417968,
+  "abort_lo_pos_host_rad": 0.47296066284179683,
+  "abort_hi_pos_host_rad": 1.572960662841797,
+  "width_out_deg": 51.56620156177409
+ },
+ "pos_start_h": 1.0229606628417969,
+ "start_winding": null,
+ "start_housing": null,
+ "abort": {
+  "reason": "A8 stop.flag (Owner)",
+  "t_trigger": 1793618136.5736454,
+  "t_zero1": 1793618136.5738704,
+  "t_zero2": 1793618136.5740893,
+  "t_idle": 1793618136.5742562
+ },
+ "worst": {
+  "err": 0.0015342235565185547,
+  "vel100": 0.0,
+  "vel_single": 0.6996212527155876,
+  "p2p": 1.0001582605433073,
+  "iq_poll": 0.20887766778469086
+ },
+ "poll_worst_gap_s": 0.111,
+ "polls": 53,
+ "end_winding": null,
+ "end_housing": null,
+ "ended_epoch_ms": 1793618136574
+}

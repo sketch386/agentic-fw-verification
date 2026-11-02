@@ -1,0 +1,40 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [f32 [r1 [expr {@SYM:s_pc@ + 68}]]] }
+proc rawangle {} { return [expr {[lindex [read_memory [expr {@SYM:s_encoder@ + 4}] 16 1] 0] & 0xFFF}] }
+# Read-only dump of the live position-controller parameters and the current limit (OB-25, D-FW-2026-11-01-33): the gains in use for the free-travel test. Writes nothing.
+# s_pc layout (position_controller.h): gear_ratio 0, position_kp 4, velocity_kp 8, velocity_ki 12, torque_limit 16, velocity_limit 20, friction_ff 24, velocity_accel_limit 28, position_limit_lower 32, upper 36, position_offset 40,
+# torque_constant 44, torque_filter_alpha 48, position_measured 72. s_cc.i_limit at offset 0.
+echo [format "SOAK GAINS gear_ratio=%.4f position_kp=%.4f velocity_kp=%.5f velocity_ki=%.5f torque_limit_Nm=%.4f velocity_limit=%.3f friction_ff_Nm=%.4f velocity_accel_limit=%.2f" [pcf 0] [pcf 4] [pcf 8] [pcf 12] [pcf 16] [pcf 20] [pcf 24] [pcf 28]]
+echo [format "SOAK GAINS2 position_limit_lower=%.4f position_limit_upper=%.4f position_offset=%.4f torque_constant=%.4f torque_filter_alpha=%.3f position_measured_rotor_rad=%.5f i_limit_A=%.3f mode=0x%02x" [pcf 32] [pcf 36] [pcf 40] [pcf 44] [pcf 48] [pcf 72] [ccf 0] [curmode]]
+shutdown

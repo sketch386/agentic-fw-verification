@@ -16,10 +16,10 @@ Stop conditions of plan Rev 2 (the first that fires is recorded as C<n>; every o
   C5 speed: outside the edge window (first 2 s of a step: 1 s slew + 1 s settle) any sample of 3 counts (2.09 rad/s) or more; inside it a sample of 5 counts or more, or more than 0.5 s above 2 counts (CAN samples
      at ~1 kHz; the SWD logger records every sample)
   C6 any trip or error word, mode change, reboot, SDO 0x254 off the table. (The 10 s mean of CAN iq polls is only a validity record, not an abort.)   C7 rating: 15 x 0.082 x I above half of rating_nm.txt
-  C9 fast iq rule, live in the SWD logger (runlog.cfg.tmpl, iqrule.txt): the mean measured iq of the last 100 ms outside demand by more than max(20 %, 3 sigma of the SWD iq = 0.097 A) writes abort.flag, the host
-     aborts on it. Host PDO clamp: any torque PDO above the table demand + 2 % is refused (readback of the encoded frame).
+  C9 fast iq rule, live in the SWD logger (runlog.cfg.tmpl, iqrule.txt; OB-29, D-KB-2026-11-02-02): the mean measured iq of the last 100 ms outside demand by more than max(20 %, 3 sigma of the 100 ms mean, 0.075 A) (S0 0.075, S1 0.10,
+     S2 0.13, S3 0.16, S4 0.20 A) or any single row at demand + 0.30 A / 0.9 L (S0 0.45 ... S4 1.30 A) writes abort.flag, the host aborts on it. Host PDO clamp: any torque PDO above the table demand + 2 % is refused (readback of the encoded frame).
   C10 permanent set: the mean angle of a 0.10 A / 3 s reference hold (last 2 s) must return within 10 counts of the previous reference or the next step is not run.
-  C11 mode, error and SDO 0x254 are polled at 5 Hz; a gap between completed polls above 0.5 s (minimum 2 Hz), any change or no reply aborts.   C8 stop.flag or the supply switch.
+  C11 mode, error and SDO 0x254 are polled at 10 Hz (POLL_HZ); a gap between completed polls above 0.5 s (minimum 2 Hz), any change or no reply aborts.   C8 stop.flag or the supply switch.
 Go/no-go pauses: the ramp stops at zero demand (IDLE) before S3 and before S4 and waits for go_S3.txt / go_S4.txt (the Chief Engineer's dated entry); the script prints the computed criteria (stiffness fall under
 15 %, creep at most 4 counts, permanent set at most 5 counts, winding and housing rise at most +5 C); inspection and witness marks are the Owner's. S3 and S4 run on the FIRST end only; a second end needs
 release_second_end.txt (dated entry; it must contain S3S4 to allow S3/S4 there). Temperature baselines are taken at the start of the run and the next trial waits until winding and housing are within 2 C of them.
@@ -30,7 +30,7 @@ The limit change is done BY THE LOGGER (a second OpenOCD cannot run while the lo
 import json, os, re, sys, time, random, math, collections, statistics
 import stoprun as S
 from stoprun import GEAR, KT, Phases, Guard, approach, finish, fl, rotor_counts
-from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StatusPoll, FileTrigger, abort_action
+from hostguard import Stream, TorqueClamp, TorqueLimitExceeded, StatusPoll, FileTrigger, abort_action, band_line, rule_band, rule_guard, POLL_HZ
 
 Q = 0.698
 # name: (iq demand A, live limit L in hundredths of an amp, expected SDO 0x254 A)
@@ -176,7 +176,7 @@ def hold(ctx, name, iq_from, iq_to, slew_s, hold_s, stiff=None, curve_s0=None, m
             p = fl(rig.sdo(0x060, 0.02))
             if p == p: samples.append((el, (p - ctx.ref_out) * GEAR / (2 * math.pi) * 4096 * ctx.dirn))
         if now >= next_poll:
-            next_poll = now + 0.2
+            next_poll = now + 1.0 / POLL_HZ
             why, r = rig.snapshot(0x11)
             if why:
                 cond = ("C2 winding/housing: " + why) if ("winding" in why or "housing" in why) else ("C3 bus: " + why) if why.startswith("bus") else "C8 stop.flag" if why == "stop.flag" else "C6 " + why
@@ -329,7 +329,7 @@ def cmd_ramp(rig, a):
                 prev_ref = rec["mean_counts_last"]
                 ph.add("reference_hold", which="pre", mean_counts=prev_ref)
             # arm the logger's iq rule from the end of the slew + settle (a dry run arms it at a demand of 0)
-            open("iqrule.txt", "w").write("%.4f %.4f %d" % (dirn * iq * k, a.iq_sigma, int(time.time() * 1000) + 1500))
+            open("iqrule.txt", "w").write(band_line(dirn * iq * k, a.iq_sigma, int(time.time() * 1000) + 1500, hund / 100.0))
             pi, pm, pk = previous_point(curve, iq) if prev_pt is None else prev_pt
             stiff = dict(iq_prev=pi, m_prev=pm, k_prev=pk) if name != "S0" else None
             ph.add("step_start", step=name, iq_demand=iq, L=hund / 100.0, torque_out=round(dirn * iq * GEAR * KT * k, 4), k_prev=pk)

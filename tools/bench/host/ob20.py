@@ -6,6 +6,8 @@ Needs the SWD logger running in the same directory with `echo 1 > runlog_iqfast.
             host: the host decides at the end of the pulse (trigger = the moment before the first zero frame). rule: the host streams `--iq` (0.35 A) while the logger's iq rule expects `--rule-demand` (default 0 A, i.e. a
             0.35 A current is a violation of the band max(20 %, 3 x sigma 0.097 A) = 0.29 A): the logger writes abort.flag after 100 ms outside the band and the host aborts on the file (the live fast-rule path); the trigger
             is the moment the host sees the file.
+            rule0 (OB-29): the host streams ZERO torque while the logger's rule expects --rule-demand (0.35 A) with the Chief Engineer's band: the logger sees the mean 0.35 A below demand for 100 ms and writes abort.flag. No motion, so it is allowed with the gearbox coupled.
+            With the gearbox coupled (default) host pulses are 30 ms or less, 700 ms in all, one direction (--away +1|-1 = away from the stop), --free-rotor lifts that.
   timeout   --iq 0.20 --stream-ms 500 --watch 3.0   OB-21: TORQUE mode, stream the demand for stream-ms, then STOP all PDO / heartbeat frames and watch mode, error, iq, speed for `--watch` s by SDO polls only.
   reboot    --iq 0.20   OB-21: BLIND streaming of torque PDOs + heartbeats (no guard) while relay 2 opens at 1.5 s and closes again at 6 s; the host keeps streaming until 14 s and then reads the state. Run bootcheck.cfg.tmpl
             (started by hand ~7 s after the relay closes) in the same window. Evidence for 'no drive and no auto-resend' on the board side; the guarded host variant is covered by the unit tests (Stream cannot send after a stop).
@@ -14,9 +16,10 @@ All demands are real torque in this script (free rotor): a pulse of 0.35 A for 5
 import argparse, json, os, re, struct, sys, time, datetime, statistics, math
 import run1112 as R
 from run1112 import Rig, fl, recheck, limit_gate
-from hostguard import Stream, TorqueClamp, abort_action, StatusPoll, FileTrigger, StreamStopped
+from hostguard import Stream, TorqueClamp, abort_action, StatusPoll, FileTrigger, StreamStopped, band_line, rule_band
 
 GEAR, KT = 15.0, 0.082
+F_DEG = 3.141592653589793 / 180.0
 
 def now_ms(): return int(time.time() * 1000)
 
@@ -53,34 +56,48 @@ def cmd_pulses(rig, a):
     precheck(rig, a); ph = []; rows = []
     demand_out = a.iq * GEAR * KT
     ft = FileTrigger()
+    if a.trigger == "rule" and not a.free_rotor: sys.exit("trigger rule with a real demand runs the rotor for 100 ms or more (26 deg output at 0.35 A): only with --free-rotor; use --trigger rule0 (zero torque streamed, the rule expects --rule-demand) with the gearbox coupled")
+    if a.trigger == "host" and not a.free_rotor and (a.ms > 30.0 or a.n * a.ms > 700): sys.exit("gearbox coupled (OB-29, Owner 2026-11-02): host pulses are limited to 30 ms each and 700 ms in all (about 0.7 deg output each, direction away from the stop); --free-rotor lifts the limit")
+    if a.trigger == "host" and not a.free_rotor and a.away not in (1, -1): sys.exit("--away +1|-1 is required with the gearbox coupled: the host sign of the direction AWAY from the stop the output rests on (the pulses all go that way, nothing alternates)")
+    sign = float(a.away) if (not a.free_rotor and a.away) else 1.0
+    first_disp = None; cum_deg = 0.0; recent = []
     for n in range(a.n):
         st = Stream(rig); clamp = TorqueClamp(st, demand_out)
         ft.clear()
         if os.path.exists("iqrule.txt"): os.remove("iqrule.txt")
         enter_torque_zero(rig, st, 0.3)
-        t_pulse = now_ms()
-        sent_out = a.iq * GEAR * KT
-        if a.trigger == "rule":
-            open("iqrule.txt", "w").write("%.4f %.4f %d" % (a.rule_demand, a.sigma, t_pulse + 30))
+        t_pulse = now_ms(); pos_before = fl(rig.sdo(0x060, 0.2))
+        sent_out = sign * a.iq * GEAR * KT if a.trigger != "rule0" else 0.0
+        if a.trigger in ("rule", "rule0"):
+            open("iqrule.txt", "w").write(band_line(a.rule_demand, a.sigma, t_pulse + 30, a.limit_a))
         t_end = time.time() + (a.ms / 1000.0 if a.trigger == "host" else 1.5)
         why = None
         while time.time() < t_end:
             clamp.send(sent_out); st.hb()
-            if a.trigger == "rule":
+            if a.trigger in ("rule", "rule0"):
                 f = ft.fired()
                 if f: why = "iq rule: " + f; break
             time.sleep(0.01)
         t = abort_action(st, why or "pulse end")
         t["trigger_kind"] = a.trigger; t["epoch_pulse_ms"] = t_pulse
         t["epoch_trigger_ms"] = int(t["t_trigger"] * 1000); t["epoch_idle_ms"] = int(t["t_idle"] * 1000); t["demand_iq"] = a.iq
-        t["rule_demand_iq"] = a.rule_demand if a.trigger == "rule" else None; t["clamp_max_sent_out"] = clamp.max_sent
+        t["rule_demand_iq"] = a.rule_demand if a.trigger in ("rule", "rule0") else None; t["rule_line"] = open("iqrule.txt").read() if os.path.exists("iqrule.txt") else None; t["sign"] = sign; t["clamp_max_sent_out"] = clamp.max_sent
         time.sleep(1.5)
+        pos_after = fl(rig.sdo(0x060, 0.2)); disp = (pos_after - pos_before) * sign / F_DEG if (pos_after == pos_after and pos_before == pos_before) else float("nan")
+        t["pos_before_h"], t["pos_after_h"], t["disp_deg_out_in_pulse_direction"] = pos_before, pos_after, disp
         t["mode_after"] = rig.sdo(0x010, 0.2); t["error_after"] = rig.sdo(0x014, 0.2)
         try: st.pdo3(0.0, 0.0); t["send_after_stop_raised"] = False
         except StreamStopped: t["send_after_stop_raised"] = True
-        ph.append(t); print(n, {k: t[k] for k in ("epoch_pulse_ms", "epoch_trigger_ms", "mode_after", "reason", "send_after_stop_raised")})
+        ph.append(t); print(n, {k: t[k] for k in ("epoch_pulse_ms", "epoch_trigger_ms", "mode_after", "reason", "send_after_stop_raised")}); json.dump(ph, open("ob20_pulses_%s_phases.json" % a.trigger, "w"), indent=1, default=str)
         if os.path.exists("iqrule.txt"): os.remove("iqrule.txt")
         if t["mode_after"] != 1: sys.exit("ABORT: mode %s after the abort action (expected IDLE)" % t["mode_after"])
+        if a.trigger == "host" and not a.free_rotor and a.iq >= 0.3:
+            if first_disp is None: first_disp = disp
+            cum_deg += disp; recent.append(disp); recent[:] = recent[-3:]
+            # stick-slip: a single pulse at 0.35 A may not break the output loose (0.0 to 1.6 deg per pulse on the first run); three pulses in a row with under 0.3 deg in all may be a stop in this direction
+            if len(recent) == 3 and sum(abs(x) for x in recent) < 0.3 and not a.no_stuck_guard: json.dump(ph, open("ob20_pulses_%s_phases.json" % a.trigger, "w"), indent=1, default=str); sys.exit("ABORT: the last three pulses moved the output %.2f deg in all: it may be at a stop in this direction" % sum(recent))
+            if cum_deg > a.max_travel_deg: sys.exit("ABORT: cumulative travel %.1f deg output above %.0f deg" % (cum_deg, a.max_travel_deg))
+            print("   displacement %.2f deg output, cumulative %.1f deg" % (disp, cum_deg))
         time.sleep(0.5)
     json.dump(ph, open("ob20_pulses_%s_phases.json" % a.trigger, "w"), indent=1, default=str)
 
@@ -157,14 +174,22 @@ def cmd_analyze(path_ph, path_log, quiet=False):
         for j in range(len(post) - k - 10):
             if all(abs(statistics.mean([x[2] for x in post[j + m:j + m + k]])) < 0.1 * d for m in (0, 5, 10)):
                 lat_m = post[j][0] - tt; break
-        res.append(dict(i=i, trigger=p["trigger_kind"], demand=d, rise_ms=rise, iqm_mean=statistics.mean([r[2] for r in pre]) if pre else None, iqm_sd=statistics.pstdev([r[2] for r in pre]) if len(pre) > 2 else None,
+        rule = {}
+        m_ = re.match(r"iq rule: (\d+) ", p.get("reason") or "")
+        if m_:
+            fl_ = int(m_.group(1)); en_ = ts + 30
+            rule = dict(rule_detect_ms=fl_ - en_, host_react_ms=tt - fl_, rule_end_to_end_ms=int(p["t_idle"] * 1000) - en_ if "t_idle" in p else None, abort_steps_ms=int((p["t_idle"] - p["t_trigger"]) * 1000))
+        res.append(dict(i=i, trigger=p["trigger_kind"], **rule, demand=d, rise_ms=rise, iqm_mean=statistics.mean([r[2] for r in pre]) if pre else None, iqm_sd=statistics.pstdev([r[2] for r in pre]) if len(pre) > 2 else None,
                         n_pre=len(pre), latency_target_ms=lat_t, latency_measured_ms=lat_m, pulse_to_trigger_ms=tt - ts, reason=p.get("reason")))
     for r in res: print(r)
     lt = [r["latency_target_ms"] for r in res if r["latency_target_ms"] is not None]; lm = [r["latency_measured_ms"] for r in res if r["latency_measured_ms"] is not None]
     summ = dict(n=len(res), worst_target_ms=max(lt) if lt else None, median_target_ms=statistics.median(lt) if lt else None, worst_measured_ms=max(lm) if lm else None, median_measured_ms=statistics.median(lm) if lm else None,
                 iqm_sd_under_pulse_mean=statistics.mean([r["iqm_sd"] for r in res if r["iqm_sd"] is not None]) if any(r["iqm_sd"] is not None for r in res) else None,
                 unresolved=sum(1 for r in res if r["latency_measured_ms"] is None))
+    rd = [r["rule_detect_ms"] for r in res if "rule_detect_ms" in r]; re2 = [r["rule_end_to_end_ms"] for r in res if r.get("rule_end_to_end_ms") is not None]; hr = [r["host_react_ms"] for r in res if "host_react_ms" in r]
+    if rd: summ.update(rule_detect_worst_ms=max(rd), rule_detect_median_ms=statistics.median(rd), host_react_worst_ms=max(hr), rule_end_to_end_worst_ms=max(re2) if re2 else None, rule_pulses=len(rd))
     print("SUMMARY", summ)
+    if rd: print("rule path (enable to abort action done): detect worst %d ms, host reaction worst %d ms, end to end worst %s ms against the 250 ms limit" % (max(rd), max(hr), max(re2) if re2 else None))
     print("limit 250 ms (plan Rev 2): %s" % ("MET" if summ["worst_measured_ms"] is not None and summ["worst_measured_ms"] <= 250 and summ["unresolved"] == 0 else "NOT MET / not resolved"))
     json.dump(dict(pulses=res, summary=summ), open(path_ph.replace("_phases.json", "_analysis.json"), "w"), indent=1)
     return summ
@@ -175,6 +200,26 @@ def sigma_analysis(path_ph, path_log):
     sel = [r[2] for r in rows if t0 + 300 <= r[0] <= t1]
     selt = [r[1] for r in rows if t0 + 300 <= r[0] <= t1]
     out = dict(n=len(sel), iqm_mean=statistics.mean(sel), iqm_sd=statistics.pstdev(sel), iqt_mean=statistics.mean(selt), iqt_sd=statistics.pstdev(selt), can_poll_sd=ph[1].get("can_iq_sd"), can_poll_n=ph[1].get("can_iq_polls_n"))
+    # OB-29: sigma of the 100 ms MEAN. Sliding windows (step 20 ms) over the zero-demand record, and non-overlapping windows; N_eff compares with the sample sigma / sqrt(n per window)
+    sw = [(r[0], r[2]) for r in rows if t0 + 300 <= r[0] <= t1]; means = []; i = 0
+    while i < len(sw):
+        j = i
+        while j < len(sw) and sw[j][0] - sw[i][0] < 100: j += 1
+        if j - i >= 20 and sw[j - 1][0] - sw[i][0] >= 90: means.append(statistics.mean(x[1] for x in sw[i:j]))
+        k = i
+        while k < len(sw) and sw[k][0] - sw[i][0] < 20: k += 1
+        i = max(k, i + 1)
+    nonov = []; i = 0
+    while i < len(sw):
+        j = i
+        while j < len(sw) and sw[j][0] - sw[i][0] < 100: j += 1
+        if j - i >= 20 and sw[j - 1][0] - sw[i][0] >= 90: nonov.append(statistics.mean(x[1] for x in sw[i:j]))
+        i = j
+    per = len(sw) / max(1.0, (sw[-1][0] - sw[0][0]) / 100.0)
+    out.update(sigma_mean100_sliding=statistics.pstdev(means) if len(means) > 5 else None, sigma_mean100_nonoverlap=statistics.pstdev(nonov) if len(nonov) > 5 else None, windows_sliding=len(means), windows_nonoverlap=len(nonov),
+               max_abs_mean100=max(abs(m - statistics.mean(sel)) for m in means) if means else None, samples_per_100ms=round(per, 1), sigma_if_independent=statistics.pstdev(sel) / math.sqrt(per))
+    for b, nm in ((0.075, "S0"), (0.10, "S1"), (0.13, "S2"), (0.16, "S3"), (0.20, "S4")):
+        out["band_" + nm + "_3sigma_A"] = round(3 * (out["sigma_mean100_nonoverlap"] or 0), 4)
     print(out); return out
 
 def main():
@@ -182,7 +227,8 @@ def main():
     p.add_argument("cmd", choices=["sigma", "pulses", "timeout", "reboot", "analyze", "sigma_analyze"])
     p.add_argument("files", nargs="*"); p.add_argument("--secs", type=float, default=6.0)
     p.add_argument("--n", type=int, default=20); p.add_argument("--iq", type=float, default=0.35); p.add_argument("--rule-demand", type=float, default=0.0, dest="rule_demand"); p.add_argument("--ms", type=float, default=50.0)
-    p.add_argument("--trigger", choices=["host", "rule"], default="host"); p.add_argument("--sigma", type=float, default=0.097)
+    p.add_argument("--trigger", choices=["host", "rule", "rule0"], default="host"); p.add_argument("--sigma", type=float, default=0.010, help="sigma of the 100 ms mean of the SWD iq in A (OB-29 measures it with ob20 sigma_analyze)")
+    p.add_argument("--free-rotor", action="store_true", dest="free_rotor"); p.add_argument("--max-travel-deg", type=float, default=40.0, dest="max_travel_deg"); p.add_argument("--no-stuck-guard", action="store_true", dest="no_stuck_guard", help="the Owner placed the output mid-travel: pulses that do not move it are friction (breakaway above 0.35 A), not a stop"); p.add_argument("--away", type=int, default=0); p.add_argument("--limit-a", type=float, default=0.5, dest="limit_a")
     p.add_argument("--stream-ms", type=float, default=500.0, dest="stream_ms"); p.add_argument("--watch", type=float, default=3.0)
     p.add_argument("--port", default="COM6"); p.add_argument("--relay-port", default="COM5"); p.add_argument("--out", default=".")
     a = p.parse_args()

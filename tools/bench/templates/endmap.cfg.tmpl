@@ -1,0 +1,49 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc f2bits {x} {
+  if {$x == 0.0} { return 0 }
+  set sign 0
+  if {$x < 0.0} { set sign 1; set x [expr {-$x}] }
+  set e 0
+  while {$x >= 2.0} { set x [expr {$x / 2.0}]; incr e }
+  while {$x < 1.0} { set x [expr {$x * 2.0}]; incr e -1 }
+  set man [expr {int(($x - 1.0) * 8388608.0 + 0.5)}]
+  return [expr {($sign << 31) | (($e + 127) << 23) | $man}]
+}
+proc ipk3 {} { return [f32 [r1 @SYM:t_ipk3@]] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc pcf {o} { return [f32 [r1 [expr {@SYM:s_pc@ + $o}]]] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [pcf 68] }
+proc vbus {} { return [f32 [r1 [expr {@SYM:s_feedback@ + 12}]]] }
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+proc vel {} { return [f32 [r1 [expr {@SYM:s_pc@ + 68}]]] }
+proc rawangle {} { return [expr {[lindex [read_memory [expr {@SYM:s_encoder@ + 4}] 16 1] 0] & 0xFFF}] }
+# End-mapping logger (OB-24, D-FW-2026-11-01-32, plan Rev 3 T-2026-11-01-00): PASSIVE, writes nothing to the board. The board is powered and DISABLED (or IDLE) while a person moves the output by hand.
+# One row per loop pass (about 100 per second, never fewer than 40 per second is checked by endmap.py): "SOAK EM,<epoch ms>,<ms since start>,<raw AS5600 counts 0..4095>,<position_measured rotor rad (unwrapped, s_pc offset 72)>,<mode>,<error word>,<bus V>".
+# Both columns come from the firmware: the raw count is the sensor reading, position_measured is the firmware's own multi-turn unwrap (n_rotations x 2 pi + angle, gear 1.0 in s_pc), so the offline unwrap of the raw count
+# can be checked against it. @SECS@ seconds, or until the file stop.flag exists.
+set tstart [clock milliseconds]
+echo [format "SOAK EMSTART epoch=%d vbus=%.3f mode=0x%02x err=0x%x raw=%d pos=%.5f" $tstart [vbus] [curmode] [r1 @SYM:s_error@] [rawangle] [pcf 72]]
+set n 0
+while {1} {
+  set now [clock milliseconds]
+  if {$now - $tstart >= @SECS@ * 1000 || [file exists stop.flag]} { break }
+  echo [format "SOAK EM,%d,%d,%d,%.5f,0x%02x,0x%x,%.2f" $now [expr {$now - $tstart}] [rawangle] [pcf 72] [curmode] [r1 @SYM:s_error@] [vbus]]
+  incr n
+}
+echo [format "SOAK EMEND epoch=%d rows=%d secs=%.1f" [clock milliseconds] $n [expr {([clock milliseconds] - $tstart) / 1000.0}]]
+shutdown
