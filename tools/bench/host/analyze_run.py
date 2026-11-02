@@ -6,6 +6,8 @@
       OB-11 additions (D-KB-2026-11-01-08): also prints and stores the raw rest angle (counts) and the share of non-zero counts of every step 0. `--clamped` marks a run on the clamped rotor at the -11 / -12 clamp
       position; without it the result is stored as supporting evidence only (clamped false) and the run gate of run1112.py refuses it. `--clamp-id <text>` is stored. step0_result.json keeps both modes
       (velocity, current) and the rest angle; the 2-count share is recorded, not judged. Repeat both modes after the clamp is re-seated.
+      OB-15: `--phases <stoprun_stop0_*.json>` judges only the zero-demand capture (0.5 s after the release to the end of the 60 s), cut out of the 250 ms RLW windows (put 250 in runlog_win.txt),
+      and takes the rest angle from the rows of that capture; the unpressed step 0 on the stop (stoprun.py stop0) must be judged this way.
       OB-14 (stop, D-KB-2026-11-01-10): the step 0 on the stop is the same command with `--clamped --clamp-id "stop, <seating>"`; it also prints the count histogram (0/1/2/3+ shares) and, from the
       100 ms rows of the same file, the raw rest angle (median) and the angle histogram around it (counts relative to the median, how often each value occurred), and stores both. The 2-count / 3-count
       rule is unchanged.
@@ -38,12 +40,41 @@ def joined(path):
 def kv(line):
     return {k: v for k, v in re.findall(r"(\w+)=([^,\s]+)", line)}
 
-def step0(path, mode, out, clamped=False, clamp_id=""):
+def step0(path, mode, out, clamped=False, clamp_id="", phases=None):
     allrow = None; wins = []; start = {}
     for l in joined(path):
         if "SOAK RLALL" in l: allrow = kv(l)
         elif "SOAK RLW" in l: wins.append(kv(l))
         elif "SOAK RLSTART" in l: start = kv(l)
+    cap = None
+    if phases:
+        # OB-15: step 0 on the stop is judged over the zero-demand capture only (from 0.5 s after the release to the rest_angle phase), cut out of the 250 ms RLW windows
+        # (runlog_win.txt = 250), not over the whole logger run that includes the approach and the 0.05 A ramp
+        ph = json.load(open(phases))
+        t0 = next((p["epoch_ms"] for p in ph if p["phase"] == "released_zero_demand"), None)
+        t1 = next((p["epoch_ms"] for p in ph if p["phase"] == "rest_angle"), None)
+        if t0 is None or t1 is None: sys.exit("%s has no released_zero_demand / rest_angle phase: the capture did not complete" % phases)
+        t0 += 500
+        win = int(start.get("win_ms", "10000"))
+        ww = []
+        for l in joined(path):
+            if "SOAK RLW" in l:
+                e = int(l.split(",")[1]); d = kv(l)
+                if e - win >= t0 and e <= t1 + 50: ww.append((e, d))
+        if not ww: sys.exit("no RLW windows inside the capture: run the logger with runlog_win.txt = 250")
+        tn = sum(int(d["n"]) for e, d in ww)
+        allrow = dict(n=tn, n0=sum(int(d["n0"]) for e, d in ww), n1=sum(int(d["n1"]) for e, d in ww), n2=sum(int(d["n2"]) for e, d in ww), n3p=sum(int(d["n3p"]) for e, d in ww),
+                      peak=max(float(d["peak"]) for e, d in ww), rms=(sum(float(d["rms"]) ** 2 * int(d["n"]) for e, d in ww) / tn) ** 0.5,
+                      secs=int(round((ww[-1][0] - (ww[0][0] - win)) / 1000.0)))
+        cap = (t0, t1)
+        rows_cap = [l.strip().split(",") for l in joined(path) if l.startswith("SOAK RL,")]
+        rr = []
+        for f in rows_cap:
+            try:
+                if len(f) > 16 and t0 <= int(f[1]) <= t1: rr.append(int(f[16]))
+            except ValueError: pass
+        if rr: start = dict(start, raw=str(sorted(rr)[len(rr) // 2]))
+        wins = [d for e, d in ww]
     if not allrow:
         sys.exit("no SOAK RLALL row in %s (the logger did not finish)" % path)
     n = int(allrow["n"]); n0, n1, n2, n3p = (int(allrow[k]) for k in ("n0", "n1", "n2", "n3p"))
@@ -63,7 +94,8 @@ def step0(path, mode, out, clamped=False, clamp_id=""):
         if l.startswith("SOAK RL,"):
             f = l.strip().split(",")
             if len(f) > 16:
-                try: raws.append(int(f[16]))
+                try:
+                    if cap is None or cap[0] <= int(f[1]) <= cap[1]: raws.append(int(f[16]))
                 except ValueError: pass
     angle = None
     if raws:
@@ -177,9 +209,14 @@ def stiffness(phases_path, runlog):
         sel = [r for r in rows if e0 <= r["epoch"] <= e1]
         if not sel: continue
         d = med([cdiff(r["raw"], ref) for r in sel]); iq = med([r["iq"] for r in sel])
-        table.append(dict(i=i, iq_cmd=st["iq_cmd"], iq_meas=round(iq, 3), defl_counts=d, rows=len(sel), up=(i < len(IQ))))
-    print("  step  iq_cmd  iq_meas  deflection(counts)  rows  direction")
-    for t in table: print("  %3d  %6.2f  %7.3f  %18d  %4d  %s" % (t["i"], t["iq_cmd"], t["iq_meas"], t["defl_counts"], t["rows"], "up" if t["up"] else "down"))
+        cls = [int(min(3, round(abs(r["v"]) / Q))) for r in sel]   # speed class in encoder counts (0, 1, 2, 3 = 3 or more) of the logger rows
+        sh = [100.0 * cls.count(c) / len(cls) for c in range(4)]
+        table.append(dict(i=i, iq_cmd=st["iq_cmd"], iq_meas=round(iq, 3), defl_counts=d, rows=len(sel), up=(i < len(IQ)), v_shares=sh, v_mean=sum(abs(r["v"]) for r in sel) / len(sel),
+                          v_max=max(abs(r["v"]) for r in sel), can_v_max=ends[i].get("vel_rotor_max")))
+    print("  step  iq_cmd  iq_meas  deflection(counts)  rows  direction   speed in counts 0/1/2/3+ (% of rows)   mean/max |v| rad/s   CAN max")
+    for t in table:
+        print("  %3d  %6.2f  %7.3f  %18d  %4d  %-9s  %5.1f/%5.1f/%5.1f/%5.1f   %.3f / %.3f   %s%s" % (t["i"], t["iq_cmd"], t["iq_meas"], t["defl_counts"], t["rows"], "up" if t["up"] else "down",
+              *t["v_shares"], t["v_mean"], t["v_max"], t["can_v_max"], "   <- 3-count sample while pressed (fails for -12 use)" if t["v_shares"][3] > 0 and t["iq_cmd"] > 0 else ""))
     for lab, sel in (("up", [t for t in table if t["up"] and t["iq_cmd"] >= 0.1]), ("down", [t for t in table if not t["up"] and t["iq_cmd"] >= 0.1])):
         if len(sel) >= 3:
             x = [t["defl_counts"] * 2 * 3.14159265 / 4096 for t in sel]; y = [0.082 * t["iq_meas"] for t in sel]
@@ -207,7 +244,7 @@ def backlash(phases_path, runlog):
         nxt = [p for p in ph if p["epoch_ms"] > p0["epoch_ms"] and p["phase"] != nm]
         e1 = nxt[0]["epoch_ms"] if nxt else p0["epoch_ms"] + 3000
         sel = [r for r in rows if p0["epoch_ms"] <= r["epoch"] <= e1]
-        print("%s (v_host %s, %d rows): t_s  rel_counts  iq_target  iq_meas  v_rotor" % (nm, p0.get("v_host"), len(sel)))
+        print("%s (v_out %s, %d rows): t_s  rel_counts  iq_target  iq_meas  v_rotor" % (nm, p0.get("v_out", p0.get("v_host")), len(sel)))
         for r in sel: print("   %6.2f %8d %9.3f %8.3f %8.3f" % ((r["epoch"] - p0["epoch_ms"]) / 1000.0, cdiff(r["raw"], ref), r["iqt"], r["iq"], r["v"]))
         if nm == "retreat" and len(sel) > 8:
             pre = med([r["iq"] for r in rows if p0["epoch_ms"] - 800 <= r["epoch"] < p0["epoch_ms"]] or [0.0])
@@ -239,7 +276,8 @@ if __name__ == "__main__":
         mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv else "velocity"
         out = sys.argv[sys.argv.index("--json") + 1] if "--json" in sys.argv else "step0_result.json"
         cid = sys.argv[sys.argv.index("--clamp-id") + 1] if "--clamp-id" in sys.argv else ""
-        sys.exit(step0(sys.argv[2], mode, out, "--clamped" in sys.argv, cid))
+        ph = sys.argv[sys.argv.index("--phases") + 1] if "--phases" in sys.argv else None
+        sys.exit(step0(sys.argv[2], mode, out, "--clamped" in sys.argv, cid, ph))
     elif c == "hold11": sys.exit(hold11(sys.argv[2]))
     elif c == "stall12": sys.exit(stall12(sys.argv[2], sys.argv[sys.argv.index("--runlog") + 1] if "--runlog" in sys.argv else None))
     elif c == "stiffness": sys.exit(stiffness(sys.argv[2], sys.argv[3]))

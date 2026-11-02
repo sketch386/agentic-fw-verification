@@ -19,14 +19,15 @@ hold11 / stall12 also need `step0_result.json` with BOTH modes passed on a CLAMP
 Stop rules (any of them sends NMT IDLE and ends the run with a reason): file stop.flag, error word other than 0 (the latched RX-fault bit 0x400 is ignored), mode other than the commanded one,
 bus outside 21.5..25.0 V, phase current above --iabort (default 1.2 A, 3 consecutive polls; the firmware trip is 1.0 A at a 0.5 A limit and single zero-demand polls reach 0.8 A), winding temperature from --temp-file (the Owner's logger CSV, last numeric field
 in deg C) at 60 C or +20 C over the first reading (no temp file: the script prints a warning every 60 s and the Owner aborts by hand with stop.flag), run time over the limit.
-Logs: run_<cmd>_<timestamp>.csv (epoch_ms, t_s, mode, error, bus, ia, ib, ic, iq, id, velocity_host, torque_host, trip_threshold, temp) in --out (default current dir).
+Units (OB-15, D-KB-2026-11-01-12): variables ending _out are output-shaft host units (rad, rad/s, Nm), _rotor are rotor side; host torque is output-side (x15) while the torque limit is rotor-side (docs/run_sheet_owner_session_2026-11-01.md, units table).
+Logs: run_<cmd>_<timestamp>.csv (epoch_ms, t_s, mode, error, bus, ia, ib, ic, iq, id, velocity_out, torque_out, trip_threshold, temp) in --out (default current dir).
 """
 import argparse, json, os, sys, time, struct, datetime
 import serial
 from hostlib import *
 
-HOST_TORQUE_035A = 0.4305      # host Nm for iq 0.350 A: iq = host / (gear 15 x Kt 0.082) (D-FW-2026-11-01-17, frozen-encoder check)
-HOST_TORQUE_046A = 0.5658      # iq 0.46 A, 92 % of a 0.5 A limit (above the 90 % stall fraction)
+TORQUE_OUT_035A = 0.4305      # output-shaft Nm (host unit) for iq 0.350 A: iq = host / (gear 15 x Kt 0.082) (D-FW-2026-11-01-17, frozen-encoder check)
+TORQUE_OUT_046A = 0.5658      # iq 0.46 A, 92 % of a 0.5 A limit (above the 90 % stall fraction)
 BUS_MIN, BUS_MAX = 21.5, 25.0
 
 def fl(b): return bitsf32(b) if b is not None else float("nan")
@@ -40,7 +41,7 @@ class Rig:
         self.temp0 = None
         self.last_warn = 0.0
         self.csv = open(os.path.join(a.out, "run_%s_%s.csv" % (a.cmd, datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))), "w")
-        self.csv.write("epoch_ms,t_s,mode,error,bus,ia,ib,ic,iq,id,velocity_host,torque_host,trip_threshold,temp\n")
+        self.csv.write("epoch_ms,t_s,mode,error,bus,ia,ib,ic,iq,id,velocity_out,torque_out,trip_threshold,temp\n")
         self.ocount = 0
     def sdo(self, p, t=0.05): return sdo_read(self.bus, p, t)
     def hb(self): send(self.bus, 0x701, [0])
@@ -61,9 +62,9 @@ class Rig:
     def snapshot(self, expect_mode):
         """One poll of the safety set; returns (stop_reason or None, row dict)."""
         r = dict(mode=self.sdo(0x010), error=self.sdo(0x014), bus=fl(self.sdo(0x100)), ia=fl(self.sdo(0x080)), ib=fl(self.sdo(0x084)), ic=fl(self.sdo(0x088)),
-                 iq=fl(self.sdo(0x0C0)), id=fl(self.sdo(0x0C4)), vel=fl(self.sdo(0x054)), tq=fl(self.sdo(0x048)), trip=fl(self.sdo(0x254)), temp=self.temp())
+                 iq=fl(self.sdo(0x0C0)), id=fl(self.sdo(0x0C4)), vel_out=fl(self.sdo(0x054)), torque_out=fl(self.sdo(0x048)), trip=fl(self.sdo(0x254)), temp=self.temp())
         t = time.time()
-        self.csv.write("%d,%.3f,%s,%s,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.3f,%s\n" % (int(t * 1000), t - self.t0, r["mode"], None if r["error"] is None else hex(r["error"]), r["bus"], r["ia"], r["ib"], r["ic"], r["iq"], r["id"], r["vel"], r["tq"], r["trip"], r["temp"]))
+        self.csv.write("%d,%.3f,%s,%s,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.3f,%s\n" % (int(t * 1000), t - self.t0, r["mode"], None if r["error"] is None else hex(r["error"]), r["bus"], r["ia"], r["ib"], r["ic"], r["iq"], r["id"], r["vel_out"], r["torque_out"], r["trip"], r["temp"]))
         self.csv.flush()
         why = None
         if os.path.exists("stop.flag"): why = "stop.flag"
@@ -182,9 +183,9 @@ def cmd_hold11(rig, a):
     preconditions(rig, a, True)
     if not a.dry: step0_gate(a, open(a.limit_file, errors="ignore").read())
     k = 0.0 if a.dry else 1.0
-    tq = HOST_TORQUE_035A * k
-    print("-11 hold: TORQUE host %.4f Nm (iq %.3f A), %d s%s" % (tq, tq / (15 * 0.082), a.secs, "  [DRY: zero demand]" if a.dry else ""))
-    why, dt, last = run_mode(rig, a, 0x11, lambda: rig.pdo3(0.0, tq), a.secs, "hold11")
+    torque_out = TORQUE_OUT_035A * k
+    print("-11 hold: TORQUE host (output) %.4f Nm (iq %.3f A rotor), %d s%s" % (torque_out, torque_out / (15 * 0.082), a.secs, "  [DRY: zero demand]" if a.dry else ""))
+    why, dt, last = run_mode(rig, a, 0x11, lambda: rig.pdo3(0.0, torque_out), a.secs, "hold11")
     rig.pdo3(0.0, 0.0); rig.idle(); print("end: %s after %.1f s" % (why or "completed", dt))
 
 def cmd_stall12(rig, a):
@@ -196,10 +197,10 @@ def cmd_stall12(rig, a):
     for trial in range(a.trials):
         for cyc in range(a.cycles if a.arm == "C" else 1):
             mode = 0x13 if a.arm == "B" else 0x11
-            pos0 = fl(rig.sdo(0x060)) if a.arm == "B" else 0.0
+            pos0_out = fl(rig.sdo(0x060)) if a.arm == "B" else 0.0
             def demand(on, kk=k):
-                if a.arm == "B": rig.pdo2(pos0 + (a.pos_offset * kk if on else 0.0), 0.0)
-                else: rig.pdo3(0.0, HOST_TORQUE_046A * kk if on else 0.0)
+                if a.arm == "B": rig.pdo2(pos0_out + (a.pos_offset_out * kk if on else 0.0), 0.0)
+                else: rig.pdo3(0.0, TORQUE_OUT_046A * kk if on else 0.0)
             recheck(rig, a)
             rig.nmt(mode); time.sleep(0.05)
             for _ in range(10): demand(False); rig.hb(); time.sleep(0.05)       # entered at zero demand
@@ -239,7 +240,7 @@ def main():
     p.add_argument("--limit-file"); p.add_argument("--temp-file"); p.add_argument("--iabort", type=float, default=1.2)
     p.add_argument("--arm", choices=["A", "B", "C"], default="A"); p.add_argument("--trials", type=int, default=3); p.add_argument("--cycles", type=int, default=3)
     p.add_argument("--cooldown", type=float, default=0.0); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
-    p.add_argument("--pos-offset", type=float, default=0.2, dest="pos_offset"); p.add_argument("--angle-tol", type=int, default=4, dest="angle_tol")
+    p.add_argument("--pos-offset", type=float, default=0.2, dest="pos_offset_out"); p.add_argument("--angle-tol", type=int, default=4, dest="angle_tol")
     a = p.parse_args()
     if a.cmd == "hold11" and a.secs == 60: a.secs = 600
     if a.cmd == "stall12": a.iabort = max(a.iabort, 1.2)

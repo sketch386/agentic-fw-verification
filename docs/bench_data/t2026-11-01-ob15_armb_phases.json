@@ -1,0 +1,45 @@
+[
+ {
+  "epoch_ms": 1793586938432,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_out": 0.0
+ },
+ {
+  "epoch_ms": 1793586941438,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793586942441,
+  "phase": "hold_at_contact",
+  "pos_out": 0.2400168776512146,
+  "counts_rotor": 2347,
+  "counts": 2347,
+  "iq": 0.24008524417877197
+ },
+ {
+  "epoch_ms": 1793586943010,
+  "phase": "demand",
+  "target_out": 0.24002,
+  "offset_out": 0.0,
+  "offset_rotor": 0.0
+ },
+ {
+  "epoch_ms": 1793586946012,
+  "phase": "trial_end",
+  "epoch_demand_ms": 1793586943010,
+  "epoch_ref_ms": null,
+  "epoch_trip_ms": null,
+  "arm": "B",
+  "trial": 0,
+  "cycle": 0,
+  "trip_s": null,
+  "trip_s_from_ref": null,
+  "ref_s_from_demand": null,
+  "mode": null,
+  "error": null,
+  "power_cut": false,
+  "contact_counts": 2347
+ }
+]

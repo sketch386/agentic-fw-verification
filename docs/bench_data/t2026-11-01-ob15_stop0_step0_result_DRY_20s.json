@@ -1,0 +1,47 @@
+{
+ "clamped": true,
+ "clamp_id": "stop, unpressed, dry free rotor",
+ "rest_angle": 2348,
+ "modes": {
+  "velocity": {
+   "angle": {
+    "median": 2348,
+    "rows": 192,
+    "hist": {
+     "-1": 26,
+     "0": 166
+    }
+   },
+   "pass": false,
+   "epoch": 1793587076.126468,
+   "peak": 1.394,
+   "rms": 0.3118145688915315,
+   "n": 24329,
+   "n1": 5655,
+   "n2": 3,
+   "n3p": 0,
+   "secs": 19,
+   "nonzero_share": 0.2325619630893173
+  },
+  "current": {
+   "angle": {
+    "median": 2348,
+    "rows": 191,
+    "hist": {
+     "-1": 19,
+     "0": 172
+    }
+   },
+   "pass": false,
+   "epoch": 1793587124.7613845,
+   "peak": 0.701,
+   "rms": 0.274512699621036,
+   "n": 25084,
+   "n1": 4500,
+   "n2": 0,
+   "n3p": 0,
+   "secs": 19,
+   "nonzero_share": 0.179397225322915
+  }
+ }
+}

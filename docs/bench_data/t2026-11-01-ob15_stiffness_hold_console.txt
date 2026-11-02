@@ -1,0 +1,38 @@
+TolerantBus was not properly shut down
+mode 0x01 error 0x0 bus 21.92 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+  [approach_start] {'speed_rotor': 0.0, 'v_out': 0.0}
+  [dry_no_contact] {'secs': 3.0}
+  [hold_at_contact] {'pos_out': 0.24011914432048798, 'counts_rotor': 2348, 'counts': 2348, 'iq': 0.10923713445663452}
+  [torque_zero_reference] {'pos_out': 0.24011914432048798, 'counts': 2348}
+  [step] {'iq_cmd': 0.05, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.05, 'iq': -0.014331095851957798, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.084, 'vel_rotor_max': 0.674, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.1, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.1, 'iq': 0.09218835085630417, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.54, 'vel_rotor_mean': 0.074, 'vel_rotor_max': 0.59, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.15, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.15, 'iq': -0.08875387907028198, 'pos_out': 0.2400168776512146, 'counts': 2347, 'dwell_s': 1.54, 'vel_rotor_mean': 0.087, 'vel_rotor_max': 0.697, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.2, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.2, 'iq': -0.044072944670915604, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.0, 'vel_rotor_max': 0.0, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.25, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.25, 'iq': -0.136580228805542, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.086, 'vel_rotor_max': 0.692, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.3, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.3, 'iq': -0.09106901288032532, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.152, 'vel_rotor_max': 0.638, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.35, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.35, 'iq': 0.14377763867378235, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 3.02, 'vel_rotor_mean': 0.045, 'vel_rotor_max': 0.668, 'vel_polls': 15}
+  [step] {'iq_cmd': 0.3, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.3, 'iq': 0.020121078938245773, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.54, 'vel_rotor_mean': 0.087, 'vel_rotor_max': 0.696, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.25, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.25, 'iq': 0.0710095465183258, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.246, 'vel_rotor_max': 0.699, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.2, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.2, 'iq': 0.005441434681415558, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.16, 'vel_rotor_max': 0.69, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.15, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.15, 'iq': 0.03720288351178169, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.087, 'vel_rotor_max': 0.693, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.1, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.1, 'iq': -0.21527233719825745, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.171, 'vel_rotor_max': 0.696, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.05, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.05, 'iq': 0.13120849430561066, 'pos_out': 0.2400168776512146, 'counts': 2347, 'dwell_s': 1.53, 'vel_rotor_mean': 0.234, 'vel_rotor_max': 0.693, 'vel_polls': 8}
+  [step] {'iq_cmd': 0.0, 'torque_out': 0.0}
+  [step_end] {'iq_cmd': 0.0, 'iq': -0.11737098544836044, 'pos_out': 0.24011914432048798, 'counts': 2348, 'dwell_s': 1.53, 'vel_rotor_mean': 0.0, 'vel_rotor_max': 0.0, 'vel_polls': 8}
+  [end] {'reason': 'completed', 'secs': 28.8}
+end: completed

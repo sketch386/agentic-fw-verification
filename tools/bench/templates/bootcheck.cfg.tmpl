@@ -1,0 +1,26 @@
+init
+proc r1 {a} { return [lindex [read_memory $a 32 1] 0] }
+proc f32 {w} {
+  set sign [expr {($w >> 31) & 1}]
+  set ex [expr {($w >> 23) & 0xFF}]
+  set man [expr {$w & 0x7FFFFF}]
+  if {$ex == 0 && $man == 0} { return 0.0 }
+  set pw 1.0
+  set n [expr {$ex - 127}]
+  if {$n > 0} { for {set k 0} {$k < $n} {incr k} { set pw [expr {$pw * 2.0}] } } else { for {set k 0} {$k < -$n} {incr k} { set pw [expr {$pw / 2.0}] } }
+  set v [expr {(1.0 + $man/8388608.0) * $pw}]
+  if {$sign} { return [expr {-$v}] } else { return $v }
+}
+proc curmode {} { return [expr {[r1 @SYM:s_mode@] & 0xff}] }
+proc ccf {o} { return [f32 [r1 [expr {@SYM:s_cc@ + $o}]]] }
+# Boot no-drive check (OB-15, D-KB-2026-11-01-12): passive SWD reads only, no CAN traffic, for @SECS@ seconds starting as soon as OpenOCD is connected after a power-up: prints a row every 200 ms with the
+# mode, the error word, the current limit (a reboot returns the configured 5 A, the SWD 0.5 A is gone), TIM1 BDTR (bit 15 = MOE, the gate-driver outputs), CCER (channel enables), CR1 (counter enable) and CCR1..3 (duties).
+# Reading is not driving: the expected result after a cold start with no host frames is mode 0x00 (DISABLED), MOE = 0, CCER = 0. Plain image; writes nothing.
+echo [format "SOAK BOOTSTART epoch=%d" [clock milliseconds]]
+set t0 [clock milliseconds]
+while {[clock milliseconds] - $t0 < @SECS@ * 1000} {
+  set now [clock milliseconds]
+  echo [format "SOAK BOOT,%d,%d,mode=0x%02x,err=0x%x,limit=%.3f,limit_base=%.3f,bdtr=0x%08x,moe=%d,ccer=0x%08x,cr1=0x%08x,ccr1=%d,ccr2=%d,ccr3=%d" $now [expr {$now - $t0}] [curmode] [r1 @SYM:s_error@] [ccf 0] [f32 [r1 @SYM:s_i_limit_base@]] [r1 0x40012C44] [expr {([r1 0x40012C44] >> 15) & 1}] [r1 0x40012C20] [r1 0x40012C00] [r1 0x40012C34] [r1 0x40012C38] [r1 0x40012C3C]]
+  sleep 150
+}
+shutdown

@@ -1,0 +1,6 @@
+TolerantBus was not properly shut down
+mode 0x00 error 0x0 bus 21.97 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+step 0: current mode, zero demand, 25 s (run runlog.cfg.tmpl for 30 s in parallel)
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+end: no SDO reply after 9.4 s

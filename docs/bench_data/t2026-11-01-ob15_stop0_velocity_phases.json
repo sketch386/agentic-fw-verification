@@ -1,0 +1,44 @@
+[
+ {
+  "epoch_ms": 1793587035829,
+  "phase": "approach_start",
+  "speed_rotor": 0.0,
+  "v_out": 0.0
+ },
+ {
+  "epoch_ms": 1793587038834,
+  "phase": "dry_no_contact",
+  "secs": 3.0
+ },
+ {
+  "epoch_ms": 1793587039837,
+  "phase": "hold_at_contact",
+  "pos_out": 0.24011914432048798,
+  "counts_rotor": 2348,
+  "counts": 2348,
+  "iq": 0.004971940070390701
+ },
+ {
+  "epoch_ms": 1793587040960,
+  "phase": "ramp_0p05A",
+  "torque_out": 0.0
+ },
+ {
+  "epoch_ms": 1793587041745,
+  "phase": "released_zero_demand",
+  "mode": "velocity",
+  "secs": 20
+ },
+ {
+  "epoch_ms": 1793587061754,
+  "phase": "rest_angle",
+  "pos_out": 0.24011914432048798,
+  "counts_rotor": 2348
+ },
+ {
+  "epoch_ms": 1793587061856,
+  "phase": "end",
+  "reason": "completed",
+  "secs": 26.6
+ }
+]

@@ -1,0 +1,82 @@
+
+SOAK BOOTSTART epoch=1793586698354
+SOAK BOOT,1793586698354,0,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x00
+000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586698519,165,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586698688,334,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586698846,492,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586698999,645,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699155,801,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699311,957,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699474,1120,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699630,1276,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699785,1431,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586699947,1593,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700106,1752,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700264,1910,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700420,2066,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700573,2219,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700735,2381,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586700885,2531,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701044,2690,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701200,2846,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701356,3002,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701516,3162,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701675,3321,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701838,3484,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586701990,3636,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702147,3793,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702300,3946,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702463,4109,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702621,4267,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702791,4437,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586702947,4593,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703100,4746,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703252,4898,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703403,5049,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703559,5205,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703710,5356,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586703880,5526,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586704044,5690,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586704197,5843,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+SOAK BOOT,1793586704351,5997,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0
+
+
