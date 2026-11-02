@@ -322,7 +322,7 @@ def main():
     p.add_argument("--approach-secs", type=float, default=40.0, dest="approach_secs"); p.add_argument("--dry-secs", type=float, default=3.0, dest="dry_secs")
     p.add_argument("--trials", type=int, default=3); p.add_argument("--between", type=float, default=-1); p.add_argument("--cut-at", type=float, default=2.0, dest="cut_at")
     p.add_argument("--pos-offset", type=float, default=0.0233, dest="pos_offset_out"); p.add_argument("--contact-tol", type=int, default=64, dest="contact_tol")
-    p.add_argument("--steps", default="S1,S2,S3,S4"); p.add_argument("--ramp-dwell", type=float, default=20.0, dest="ramp_dwell"); p.add_argument("--ends", default="+1"); p.add_argument("--end-labels", default="", dest="end_labels")
+    p.add_argument("--steps", default="S1,S2,S3,S4"); p.add_argument("--iq-sigma", type=float, default=0.097, dest="iq_sigma"); p.add_argument("--ramp-dwell", type=float, default=20.0, dest="ramp_dwell"); p.add_argument("--ends", default="+1"); p.add_argument("--end-labels", default="", dest="end_labels")
     p.add_argument("--curve", default="stiffness_curve.json"); p.add_argument("--defl-margin", type=float, default=10.0, dest="defl_margin"); p.add_argument("--dry-ignore-speed", action="store_true", dest="dry_ignore_speed")
     p.add_argument("--housing-file"); p.add_argument("--supply-file"); p.add_argument("--temp-abs", type=float, default=50.0, dest="temp_abs"); p.add_argument("--temp-rise", type=float, default=15.0, dest="temp_rise")
     p.add_argument("--house-abs", type=float, default=45.0, dest="house_abs"); p.add_argument("--house-rise", type=float, default=10.0, dest="house_rise")

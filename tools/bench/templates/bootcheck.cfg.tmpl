@@ -20,7 +20,7 @@ echo [format "SOAK BOOTSTART epoch=%d" [clock milliseconds]]
 set t0 [clock milliseconds]
 while {[clock milliseconds] - $t0 < @SECS@ * 1000} {
   set now [clock milliseconds]
-  echo [format "SOAK BOOT,%d,%d,mode=0x%02x,err=0x%x,limit=%.3f,limit_base=%.3f,bdtr=0x%08x,moe=%d,ccer=0x%08x,cr1=0x%08x,ccr1=%d,ccr2=%d,ccr3=%d" $now [expr {$now - $t0}] [curmode] [r1 @SYM:s_error@] [ccf 0] [f32 [r1 @SYM:s_i_limit_base@]] [r1 0x40012C44] [expr {([r1 0x40012C44] >> 15) & 1}] [r1 0x40012C20] [r1 0x40012C00] [r1 0x40012C34] [r1 0x40012C38] [r1 0x40012C3C]]
+  echo [format "SOAK BOOT,%d,%d,mode=0x%02x,err=0x%x,limit=%.3f,limit_base=%.3f,bdtr=0x%08x,moe=%d,ccer=0x%08x,cr1=0x%08x,ccr1=%d,ccr2=%d,ccr3=%d,iqt=%.4f,iqm=%.4f" $now [expr {$now - $t0}] [curmode] [r1 @SYM:s_error@] [ccf 0] [f32 [r1 @SYM:s_i_limit_base@]] [r1 0x40012C44] [expr {([r1 0x40012C44] >> 15) & 1}] [r1 0x40012C20] [r1 0x40012C00] [r1 0x40012C34] [r1 0x40012C38] [r1 0x40012C3C] [ccf 44] [ccf 36]]
   sleep 150
 }
 shutdown

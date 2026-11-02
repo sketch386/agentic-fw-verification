@@ -1,0 +1,16 @@
+TolerantBus was not properly shut down
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+{'epoch_ms': 1793592653729, 't_since_stop': 0.016, 'mode': 17, 'error': 0, 'vel_rotor': 0.0, 'iq': 0.094}
+{'epoch_ms': 1793592653943, 't_since_stop': 0.23, 'mode': 17, 'error': 0, 'vel_rotor': 0.0, 'iq': 0.224}
+{'epoch_ms': 1793592654156, 't_since_stop': 0.443, 'mode': 17, 'error': 0, 'vel_rotor': 0.0, 'iq': 0.141}
+{'epoch_ms': 1793592654371, 't_since_stop': 0.658, 'mode': 17, 'error': 0, 'vel_rotor': 0.0, 'iq': 0.183}
+{'epoch_ms': 1793592654585, 't_since_stop': 0.872, 'mode': 17, 'error': 0, 'vel_rotor': 0.0, 'iq': 0.234}
+{'epoch_ms': 1793592654798, 't_since_stop': 1.085, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': -0.119}
+{'epoch_ms': 1793592655012, 't_since_stop': 1.299, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': 0.037}
+{'epoch_ms': 1793592655227, 't_since_stop': 1.514, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': -0.0}
+{'epoch_ms': 1793592655440, 't_since_stop': 1.727, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': -0.101}
+{'epoch_ms': 1793592655654, 't_since_stop': 1.941, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': -0.105}
+{'epoch_ms': 1793592655868, 't_since_stop': 2.155, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': -0.092}
+{'epoch_ms': 1793592656081, 't_since_stop': 2.368, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': 0.042}
+{'epoch_ms': 1793592656296, 't_since_stop': 2.583, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': 0.088}
+{'epoch_ms': 1793592656510, 't_since_stop': 2.797, 'mode': 2, 'error': 64, 'vel_rotor': 0.0, 'iq': 0.002}

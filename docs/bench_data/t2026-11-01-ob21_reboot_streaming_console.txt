@@ -1,0 +1,5 @@
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+RELAY OFF
+RELAY ON
+{'mode': 0, 'error': 0, 'iq': 0.0644785612821579, 'vel_rotor': 0.0, 'rx_frames': 1537, 'defaulted': 0, 'trip': 0.0}
+TolerantBus was not properly shut down

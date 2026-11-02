@@ -1,0 +1,578 @@
+[
+ {
+  "phase": "stream_start",
+  "epoch_ms": 1793592653206,
+  "iq": 0.2,
+  "torque_out": 0.246
+ },
+ {
+  "phase": "stream_stopped",
+  "epoch_ms": 1793592653713
+ },
+ {
+  "phase": "watch_end",
+  "epoch_ms": 1793592656721,
+  "rows": [
+   {
+    "epoch_ms": 1793592653729,
+    "t_since_stop": 0.016,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.094
+   },
+   {
+    "epoch_ms": 1793592653772,
+    "t_since_stop": 0.059,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.06
+   },
+   {
+    "epoch_ms": 1793592653815,
+    "t_since_stop": 0.102,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.154
+   },
+   {
+    "epoch_ms": 1793592653858,
+    "t_since_stop": 0.145,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.167
+   },
+   {
+    "epoch_ms": 1793592653900,
+    "t_since_stop": 0.187,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.224
+   },
+   {
+    "epoch_ms": 1793592653943,
+    "t_since_stop": 0.23,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.224
+   },
+   {
+    "epoch_ms": 1793592653986,
+    "t_since_stop": 0.273,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.28
+   },
+   {
+    "epoch_ms": 1793592654028,
+    "t_since_stop": 0.315,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.089
+   },
+   {
+    "epoch_ms": 1793592654071,
+    "t_since_stop": 0.358,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.237
+   },
+   {
+    "epoch_ms": 1793592654113,
+    "t_since_stop": 0.4,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.136
+   },
+   {
+    "epoch_ms": 1793592654156,
+    "t_since_stop": 0.443,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.141
+   },
+   {
+    "epoch_ms": 1793592654200,
+    "t_since_stop": 0.487,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.191
+   },
+   {
+    "epoch_ms": 1793592654243,
+    "t_since_stop": 0.529,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.158
+   },
+   {
+    "epoch_ms": 1793592654285,
+    "t_since_stop": 0.572,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.201
+   },
+   {
+    "epoch_ms": 1793592654328,
+    "t_since_stop": 0.615,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.276
+   },
+   {
+    "epoch_ms": 1793592654371,
+    "t_since_stop": 0.658,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.183
+   },
+   {
+    "epoch_ms": 1793592654414,
+    "t_since_stop": 0.701,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.168
+   },
+   {
+    "epoch_ms": 1793592654457,
+    "t_since_stop": 0.744,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.206
+   },
+   {
+    "epoch_ms": 1793592654499,
+    "t_since_stop": 0.786,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.109
+   },
+   {
+    "epoch_ms": 1793592654542,
+    "t_since_stop": 0.829,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.263
+   },
+   {
+    "epoch_ms": 1793592654585,
+    "t_since_stop": 0.872,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.234
+   },
+   {
+    "epoch_ms": 1793592654628,
+    "t_since_stop": 0.915,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.136
+   },
+   {
+    "epoch_ms": 1793592654670,
+    "t_since_stop": 0.957,
+    "mode": 17,
+    "error": 0,
+    "vel_rotor": 0.0,
+    "iq": 0.084
+   },
+   {
+    "epoch_ms": 1793592654713,
+    "t_since_stop": 1.0,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": -0.6,
+    "iq": 0.016
+   },
+   {
+    "epoch_ms": 1793592654755,
+    "t_since_stop": 1.042,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.058
+   },
+   {
+    "epoch_ms": 1793592654798,
+    "t_since_stop": 1.085,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.119
+   },
+   {
+    "epoch_ms": 1793592654841,
+    "t_since_stop": 1.128,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.053
+   },
+   {
+    "epoch_ms": 1793592654883,
+    "t_since_stop": 1.17,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.015
+   },
+   {
+    "epoch_ms": 1793592654926,
+    "t_since_stop": 1.213,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.022
+   },
+   {
+    "epoch_ms": 1793592654969,
+    "t_since_stop": 1.256,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.023
+   },
+   {
+    "epoch_ms": 1793592655012,
+    "t_since_stop": 1.299,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.037
+   },
+   {
+    "epoch_ms": 1793592655055,
+    "t_since_stop": 1.342,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.125
+   },
+   {
+    "epoch_ms": 1793592655098,
+    "t_since_stop": 1.385,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.053
+   },
+   {
+    "epoch_ms": 1793592655142,
+    "t_since_stop": 1.428,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.055
+   },
+   {
+    "epoch_ms": 1793592655184,
+    "t_since_stop": 1.471,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.022
+   },
+   {
+    "epoch_ms": 1793592655227,
+    "t_since_stop": 1.514,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.0
+   },
+   {
+    "epoch_ms": 1793592655270,
+    "t_since_stop": 1.557,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.053
+   },
+   {
+    "epoch_ms": 1793592655312,
+    "t_since_stop": 1.599,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.035
+   },
+   {
+    "epoch_ms": 1793592655355,
+    "t_since_stop": 1.642,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.061
+   },
+   {
+    "epoch_ms": 1793592655398,
+    "t_since_stop": 1.685,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.071
+   },
+   {
+    "epoch_ms": 1793592655440,
+    "t_since_stop": 1.727,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.101
+   },
+   {
+    "epoch_ms": 1793592655483,
+    "t_since_stop": 1.77,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.032
+   },
+   {
+    "epoch_ms": 1793592655526,
+    "t_since_stop": 1.813,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.056
+   },
+   {
+    "epoch_ms": 1793592655568,
+    "t_since_stop": 1.855,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.095
+   },
+   {
+    "epoch_ms": 1793592655611,
+    "t_since_stop": 1.898,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.03
+   },
+   {
+    "epoch_ms": 1793592655654,
+    "t_since_stop": 1.941,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.105
+   },
+   {
+    "epoch_ms": 1793592655697,
+    "t_since_stop": 1.983,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.053
+   },
+   {
+    "epoch_ms": 1793592655739,
+    "t_since_stop": 2.026,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.011
+   },
+   {
+    "epoch_ms": 1793592655782,
+    "t_since_stop": 2.069,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.108
+   },
+   {
+    "epoch_ms": 1793592655825,
+    "t_since_stop": 2.112,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.048
+   },
+   {
+    "epoch_ms": 1793592655868,
+    "t_since_stop": 2.155,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.092
+   },
+   {
+    "epoch_ms": 1793592655910,
+    "t_since_stop": 2.197,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.002
+   },
+   {
+    "epoch_ms": 1793592655953,
+    "t_since_stop": 2.24,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.024
+   },
+   {
+    "epoch_ms": 1793592655996,
+    "t_since_stop": 2.283,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.056
+   },
+   {
+    "epoch_ms": 1793592656038,
+    "t_since_stop": 2.325,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.002
+   },
+   {
+    "epoch_ms": 1793592656081,
+    "t_since_stop": 2.368,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.042
+   },
+   {
+    "epoch_ms": 1793592656125,
+    "t_since_stop": 2.412,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.105
+   },
+   {
+    "epoch_ms": 1793592656167,
+    "t_since_stop": 2.454,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.021
+   },
+   {
+    "epoch_ms": 1793592656210,
+    "t_since_stop": 2.497,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.029
+   },
+   {
+    "epoch_ms": 1793592656253,
+    "t_since_stop": 2.54,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.029
+   },
+   {
+    "epoch_ms": 1793592656296,
+    "t_since_stop": 2.583,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.088
+   },
+   {
+    "epoch_ms": 1793592656339,
+    "t_since_stop": 2.626,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.005
+   },
+   {
+    "epoch_ms": 1793592656381,
+    "t_since_stop": 2.668,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.051
+   },
+   {
+    "epoch_ms": 1793592656424,
+    "t_since_stop": 2.711,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.069
+   },
+   {
+    "epoch_ms": 1793592656467,
+    "t_since_stop": 2.754,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.037
+   },
+   {
+    "epoch_ms": 1793592656510,
+    "t_since_stop": 2.797,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.002
+   },
+   {
+    "epoch_ms": 1793592656553,
+    "t_since_stop": 2.84,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.05
+   },
+   {
+    "epoch_ms": 1793592656596,
+    "t_since_stop": 2.882,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": 0.059
+   },
+   {
+    "epoch_ms": 1793592656639,
+    "t_since_stop": 2.926,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.013
+   },
+   {
+    "epoch_ms": 1793592656681,
+    "t_since_stop": 2.968,
+    "mode": 2,
+    "error": 64,
+    "vel_rotor": 0.0,
+    "iq": -0.003
+   }
+  ]
+ }
+]

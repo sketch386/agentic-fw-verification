@@ -1,0 +1,78 @@
+
+SOAK BOOTSTART epoch=1793592711919
+SOAK BOOT,1793592711919,0,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x00
+000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.1222
+SOAK BOOT,1793592712080,161,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0562
+SOAK BOOT,1793592712243,324,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0900
+SOAK BOOT,1793592712403,484,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0063
+SOAK BOOT,1793592712571,652,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0421
+SOAK BOOT,1793592712730,811,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0385
+SOAK BOOT,1793592712894,975,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0x
+00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.1238
+SOAK BOOT,1793592713051,1132,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0031
+SOAK BOOT,1793592713210,1291,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0224
+SOAK BOOT,1793592713373,1454,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0900
+SOAK BOOT,1793592713538,1619,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0161
+SOAK BOOT,1793592713700,1781,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0051
+SOAK BOOT,1793592713870,1951,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0613
+SOAK BOOT,1793592714033,2114,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0271
+SOAK BOOT,1793592714203,2284,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0114
+SOAK BOOT,1793592714361,2442,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0401
+SOAK BOOT,1793592714529,2610,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0177
+SOAK BOOT,1793592714697,2778,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0031
+SOAK BOOT,1793592714864,2945,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0437
+SOAK BOOT,1793592715033,3114,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0161
+SOAK BOOT,1793592715197,3278,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0853
+SOAK BOOT,1793592715355,3436,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0016
+SOAK BOOT,1793592715518,3599,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0432
+SOAK BOOT,1793592715676,3757,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0260
+SOAK BOOT,1793592715843,3924,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0063
+SOAK BOOT,1793592716009,4090,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0047
+SOAK BOOT,1793592716166,4247,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.1301
+SOAK BOOT,1793592716324,4405,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0031
+SOAK BOOT,1793592716485,4566,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0562
+SOAK BOOT,1793592716646,4727,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.1270
+SOAK BOOT,1793592716803,4884,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0515
+SOAK BOOT,1793592716973,5054,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0146
+SOAK BOOT,1793592717130,5211,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0146
+SOAK BOOT,1793592717286,5367,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=-0.0708
+SOAK BOOT,1793592717445,5526,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0484
+SOAK BOOT,1793592717609,5690,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000021,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0629
+SOAK BOOT,1793592717767,5848,mode=0x00,err=0x0,limit=5.000,limit_base=5.000,bdtr=0x02002090,moe=0,ccer=0x00000000,cr1=0
+x00000031,ccr1=0,ccr2=0,ccr3=0,iqt=0.0000,iqm=0.0146
+
+

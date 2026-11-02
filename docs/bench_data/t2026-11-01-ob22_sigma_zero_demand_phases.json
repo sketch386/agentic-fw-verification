@@ -1,0 +1,13 @@
+[
+ {
+  "phase": "zero_start",
+  "epoch_ms": 1793592214906
+ },
+ {
+  "phase": "zero_end",
+  "epoch_ms": 1793592220927,
+  "can_iq_polls_n": 281,
+  "can_iq_mean": -0.007314724934882289,
+  "can_iq_sd": 0.2122435116333793
+ }
+]

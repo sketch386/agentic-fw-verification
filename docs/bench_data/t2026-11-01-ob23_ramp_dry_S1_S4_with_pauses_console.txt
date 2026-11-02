@@ -1,0 +1,48 @@
+meta: .\stoprun_meta_ramp_20261101_222151.json
+mode 0x00 error 0x0 bus 21.98 V host gear 15.0 defaulted 0
+go/no-go: SDO 0x254 = 1.000 A (required 1.000 A at a 0.5 A limit): GO
+  [baseline] {'winding': None, 'housing': None}
+WARNING: no --temp-file, the winding temperature is NOT watched by this script (60 C or +20 C: touch stop.flag)
+  [approach_start] {'speed_rotor': 0.0, 'v_out': 0.0}
+  [dry_no_contact] {'secs': 3.0}
+  [hold_at_contact] {'pos_out': 0.29002463817596436, 'counts_rotor': 2836, 'counts': 2836, 'iq': 0.0016755466349422932}
+  [end_of_travel] {'trial': 0, 'dir': 1, 'host_position_side': 'high', 'label': 'CW', 'contact_pos_out': 0.29002463817596436, 'contact_counts_rotor': 2836}
+  [limit_change] {'L': 0.75, 'ack': 'SOAK LIMSET,1793593317908,nonce=492212,set=0.750,base=0.750,cc=0.750,mode=0x01'}
+  [table_check] {'step': 'S1', 'L': 0.75, 'expected': 1.125, 'read': 1.125}
+  [zero_torque_reference] {'pos_out': 0.2899223566055298, 'counts_rotor': 2835}
+  [reference_hold] {'which': 'pre', 'mean_counts': 0.3}
+  [step_start] {'step': 'S1', 'iq_demand': 0.5, 'L': 0.75, 'torque_out': 0.0, 'k_prev': 0.024999999999999998}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.29002463817596436, 'hold': 'S1', 'iq_from': 0.1, 'iq_to': 0.5, 'torque_out': 0.0, 'dwell_s': 5.0, 'speed_counts': {'0': 3909, '1': 3421}, 'vel_rotor_max': 0.703, 'above2_edge_s': 0.0, 'iq_poll_mean': -0.002, 'n_pos': 100, 'stiffness_k_now': None, 'stiffness_worst_fall': None, 'creep_max_counts': 0.0, 'warning': None, 'condition': None, 'mean_last_s': 5.0, 'mean_counts_last': 0.47, 'sd_counts_last': 0.5, 'step': 'S1', 'limit_A': 0.75, 'table_A': 1.125}
+  >>> step end S1: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+  [reference_hold] {'which': 'post S1', 'mean_counts': 0.33, 'set_counts': 0.03}
+  [limit_change] {'L': 1.0, 'ack': 'SOAK LIMSET,1793593330988,nonce=101640,set=1.000,base=1.000,cc=1.000,mode=0x01'}
+  [table_check] {'step': 'S2', 'L': 1.0, 'expected': 1.5, 'read': 1.5}
+  [zero_torque_reference] {'pos_out': 0.2899223566055298, 'counts_rotor': 2835}
+  [step_start] {'step': 'S2', 'iq_demand': 0.65, 'L': 1.0, 'torque_out': 0.0, 'k_prev': -0.01108647450110865}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.2899223566055298, 'hold': 'S2', 'iq_from': 0.1, 'iq_to': 0.65, 'torque_out': 0.0, 'dwell_s': 5.0, 'speed_counts': {'0': 6526, '1': 762}, 'vel_rotor_max': 0.702, 'above2_edge_s': 0.0, 'iq_poll_mean': 0.005, 'n_pos': 100, 'stiffness_k_now': None, 'stiffness_worst_fall': None, 'creep_max_counts': 0.0, 'warning': None, 'condition': None, 'mean_last_s': 5.0, 'mean_counts_last': 0.06, 'sd_counts_last': 0.24, 'step': 'S2', 'limit_A': 1.0, 'table_A': 1.5}
+  >>> step end S2: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+  [reference_hold] {'which': 'post S2', 'mean_counts': 0.1, 'set_counts': -0.23}
+PAUSE before S3: go/no-go entry required (go_S3.txt). Computed criteria: S1: stiffness fall n/a, creep 0.0 counts; S2: stiffness fall n/a, creep 0.0 counts; permanent set [0.03, -0.23] counts; rise winding None C housing None C
+Owner: power-off rock-and-inspect of tab root, output pin holes and brass inserts, witness marks unmoved, no cracks; the Chief Engineer writes the dated entry into go_S3.txt
+[dry run: continuing]
+  [limit_change] {'L': 1.2, 'ack': 'SOAK LIMSET,1793593340567,nonce=007056,set=1.200,base=1.200,cc=1.200,mode=0x01'}
+  [table_check] {'step': 'S3', 'L': 1.2, 'expected': 1.8, 'read': 1.8}
+  [zero_torque_reference] {'pos_out': 0.2899223566055298, 'counts_rotor': 2835}
+  [step_start] {'step': 'S3', 'iq_demand': 0.8, 'L': 1.2, 'torque_out': 0.0, 'k_prev': None}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.2899223566055298, 'hold': 'S3', 'iq_from': 0.1, 'iq_to': 0.8, 'torque_out': 0.0, 'dwell_s': 5.0, 'speed_counts': {'0': 5576, '1': 1715}, 'vel_rotor_max': 0.702, 'above2_edge_s': 0.0, 'iq_poll_mean': -0.001, 'n_pos': 100, 'stiffness_k_now': None, 'stiffness_worst_fall': None, 'creep_max_counts': 0.0, 'warning': None, 'condition': None, 'mean_last_s': 5.0, 'mean_counts_last': 0.13, 'sd_counts_last': 0.34, 'step': 'S3', 'limit_A': 1.2, 'table_A': 1.8}
+  >>> step end S3: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+  [reference_hold] {'which': 'post S3', 'mean_counts': 0.13, 'set_counts': 0.03}
+PAUSE before S4: go/no-go entry required (go_S4.txt). Computed criteria: S1: stiffness fall n/a, creep 0.0 counts; S2: stiffness fall n/a, creep 0.0 counts; S3: stiffness fall n/a, creep 0.0 counts; permanent set [0.03, -0.23, 0.03] counts; rise winding None C housing None C
+Owner: power-off rock-and-inspect of tab root, output pin holes and brass inserts, witness marks unmoved, no cracks; the Chief Engineer writes the dated entry into go_S4.txt
+[dry run: continuing]
+  [limit_change] {'L': 1.5, 'ack': 'SOAK LIMSET,1793593350149,nonce=251526,set=1.500,base=1.500,cc=1.500,mode=0x01'}
+  [table_check] {'step': 'S4', 'L': 1.5, 'expected': 2.25, 'read': 2.25}
+  [zero_torque_reference] {'pos_out': 0.2899223566055298, 'counts_rotor': 2835}
+  [step_start] {'step': 'S4', 'iq_demand': 1.0, 'L': 1.5, 'torque_out': 0.0, 'k_prev': None}
+  [step_end] {'photo_supply_now': True, 'pos_out': 0.2899223566055298, 'hold': 'S4', 'iq_from': 0.1, 'iq_to': 1.0, 'torque_out': 0.0, 'dwell_s': 5.0, 'speed_counts': {'0': 5062, '1': 2173}, 'vel_rotor_max': 0.702, 'above2_edge_s': 0.0, 'iq_poll_mean': 0.024, 'n_pos': 100, 'stiffness_k_now': None, 'stiffness_worst_fall': None, 'creep_max_counts': 0.0, 'warning': None, 'condition': None, 'mean_last_s': 5.0, 'mean_counts_last': 0.26, 'sd_counts_last': 0.44, 'step': 'S4', 'limit_A': 1.5, 'table_A': 2.25}
+  >>> step end S4: read / photograph the supply V and A now (and the IR spot on the ring housing near the output pin holes)
+  [reference_hold] {'which': 'post S4', 'mean_counts': 0.28, 'set_counts': 0.15}
+TRIAL 0 (CW end, host side high): last held S4, first limiting condition: C1 ceiling reached, not limited (last step S4)
+  [unload] {'end': 'CW', 'unload_pos_out': 0.2899223566055298, 'unload_counts_rotor': 2835, 'unload_minus_contact_counts': -1.0}
+L is still 1.50 A in RAM: power-cycle the board (a reboot returns 5 A) before anything else
+TolerantBus was not properly shut down
