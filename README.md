@@ -53,7 +53,7 @@ Real defects found by bench campaigns and fixed. Most fixes live on their own `f
 
 | Bug | How it showed up | Fix |
 |---|---|---|
-| Torn config write lost the stored calibration | 7 to 23 percent of power-cut tests | Two-page record with a sequence trailer |
+| Torn config write lost the stored calibration | 14 of 40 cuts in the first campaign, 7 of 60 in the second | Two-page record with a sequence trailer |
 | No stall detection | A blocked rotor held the current limit indefinitely | Stall error, trip after 1 s |
 | Over-voltage not raised when already above the trip | Board energized at 25.8 V did not flag it | Error raised while energized above the trip |
 | Stall counter carried into the next session | Trip at 340 ms instead of 1.09 s | Reset on every mode change |
@@ -61,7 +61,7 @@ Real defects found by bench campaigns and fixed. Most fixes live on their own `f
 | Current spikes over 3 A | 91 events in a 32 min soak on the old commutation code | Alpha-beta tracked encoder angle: 0 events |
 | One failed encoder poll dropped the commutation projection | 5.6 to 11 A at 40 to 70 rad/s, a trip at 70 rad/s | Tracked state kept: 48 of 48 forced failures stayed under 1 A |
 
-<!-- TODO(owner): link a one-page case study for the torn config store -->
+Full write-up: [`docs/case_studies/torn_config_write.md`](docs/case_studies/torn_config_write.md).
 
 ## Keeping the agent safe
 
@@ -84,7 +84,7 @@ The agent roles work under written rules in a companion knowledge base:
 
 This is a written protocol with a few mechanical checks (a pre-commit hook for decision IDs and a test-index check), not a gate enforced in code.
 
-<!-- TODO(owner): link the companion repo ai-engineering-org-kit -->
+The roles, charter, decision logs and knowledge-gap requests behind this work are in the companion repo `ai-engineering-org-kit` (published alongside this one).
 
 ## Tests and evidence
 
@@ -93,7 +93,7 @@ This is a written protocol with a few mechanical checks (a pre-commit hook for d
 - `docs/bench_data/`: raw logs and CSV from the bench runs.
 - [`docs/hardware_validation_issues.md`](docs/hardware_validation_issues.md): open hardware questions and what equipment each needs.
 
-<!-- TODO: docs/test_plans/ with the latest bench plans and the plan checker -->
+- [`docs/test_plans/`](docs/test_plans/): the newer bench test plans (plans, not results). The plan checker script lives in the companion repo.
 
 ## Saleae from Claude Code
 
