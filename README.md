@@ -6,7 +6,20 @@ Claude Code builds, flashes, runs bench tests, and files findings. A human owner
 
 > **Status (December 2026):** no-load bench testing on one board. Loaded runs, thermal behavior, and a real stall are **not yet tested**. See [`docs/FINAL_VERIFICATION_REPORT.md`](docs/FINAL_VERIFICATION_REPORT.md), which says "NOT FINAL" on purpose.
 
-<!-- TODO(owner): add Owner Console screenshot here -->
+## The Owner Console
+
+The AI roles read and write a shared library. The owner's console is a small dashboard over that library: which role is active, and what the humans must answer or do at the bench.
+
+![Owner Console overview](docs/images/owner_console_overview.png)
+
+Testing sat paused for **29 days** waiting on one answer from the owner: L8, a yes/no confirmation that the gearbox was built as designed, which sets the current ceiling (yes keeps 1.0 A, no or unsure caps it at 0.5 A). It is a one-person project, and a human in the loop is slow. The tooling is built to show that, not hide it.
+
+![L8 gearbox build confirmation, the blocker](docs/images/owner_console_l8_blocker.png)
+
+More of the queue: [hard questions and lab tasks](docs/images/owner_console_hard_questions.png), [low priority items](docs/images/owner_console_low_priority.png). The roles behind it: [cross-functional](docs/images/org_roles_cross_functional.png) and [specialist](docs/images/org_roles_specialist.png). Their rules and records are in the companion repo `ai-engineering-org-kit`.
+
+**Simulation, not bench data:** [`dynamometer_simulation.png`](docs/images/dynamometer_simulation.png) is a simulated dynamometer rig the owner had Claude build as a visualization idea. Nothing in it is measured, and it is not part of the test evidence.
+
 
 ## What is in here
 
