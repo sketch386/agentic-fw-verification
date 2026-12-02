@@ -1,0 +1,12 @@
+agentic-fw-verification
+Copyright 2026 Lorenzo R
+
+The original firmware, tools, test plans, and documentation in this repository
+are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository also contains third-party material under its own license.
+Those licenses apply to those files and are kept next to them:
+
+- Drivers/STM32G4xx_HAL_Driver: STMicroelectronics, BSD-3-Clause
+- Drivers/CMSIS, Drivers/CMSIS/Device: Arm and STMicroelectronics, Apache-2.0
+- reference/BHL_Recoil: T.K., MIT License (Recoil motor controller project)
