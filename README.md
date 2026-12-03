@@ -6,6 +6,10 @@ Claude Code builds, flashes, runs bench tests, and files findings. A human owner
 
 > **Status (December 2026):** no-load bench testing on one board. Loaded runs, thermal behavior, and a real stall are **not yet tested**. See [`docs/FINAL_VERIFICATION_REPORT.md`](docs/FINAL_VERIFICATION_REPORT.md), which says "NOT FINAL" on purpose.
 
+![Bench rig block diagram](docs/images/bench_rig.png)
+
+*The bench: a Windows host runs Claude Code, which drives two controller boards through ST-LINK probes, a relay board, a USB-CAN adapter, and a Saleae analyzer.*
+
 ## The Owner Console
 
 The AI roles read and write a shared library. The owner's console is a small dashboard over that library: which role is active, and what the humans must answer or do at the bench.
@@ -16,9 +20,23 @@ Testing sat paused for **29 days** waiting on one answer from the owner: L8, a y
 
 ![L8 gearbox build confirmation, the blocker](docs/images/owner_console_l8_blocker.png)
 
-More of the queue: [hard questions and lab tasks](docs/images/owner_console_hard_questions.png), [low priority items](docs/images/owner_console_low_priority.png). The roles behind it: [cross-functional](docs/images/org_roles_cross_functional.png) and [specialist](docs/images/org_roles_specialist.png). Their rules and records are in the companion repo `ai-engineering-org-kit`.
+More of the queue:
 
-**Simulation, not bench data:** [`dynamometer_simulation.png`](docs/images/dynamometer_simulation.png) is a simulated dynamometer rig the owner had Claude build as a visualization idea. Nothing in it is measured, and it is not part of the test evidence.
+![Hard questions and lab tasks](docs/images/owner_console_hard_questions.png)
+
+![Low priority items](docs/images/owner_console_low_priority.png)
+
+The roles behind it:
+
+![Cross-functional roles](docs/images/org_roles_cross_functional.png)
+
+![Specialist roles](docs/images/org_roles_specialist.png)
+
+Their rules and records are in the companion repo [`ai-engineering-org-kit`](https://github.com/sketch386/ai-engineering-org-kit).
+
+**Simulation, not bench data.** This is a simulated dynamometer rig the owner had Claude build as a visualization idea. Nothing in it is measured, and it is not part of the test evidence.
+
+![Simulated dynamometer rig](docs/images/dynamometer_simulation.png)
 
 
 ## What is in here
@@ -28,6 +46,11 @@ More of the queue: [hard questions and lab tasks](docs/images/owner_console_hard
 - A full trail from plan to run to result to fix: test plans, campaign reports, a test index, and decision records tied to commits.
 
 ## The bench rig
+
+The diagram is at the top of this page. Its source is below.
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
 
 ```mermaid
 flowchart TD
@@ -55,6 +78,8 @@ flowchart TD
   b2 --- bus
   jet -.-> bus
 ```
+
+</details>
 
 Solid lines are in use. The dashed line (Jetson host) is pending.
 
