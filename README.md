@@ -97,7 +97,7 @@ The agent roles work under written rules in a companion knowledge base:
 
 This is a written protocol with a few mechanical checks (a pre-commit hook for decision IDs and a test-index check), not a gate enforced in code.
 
-The roles, charter, decision logs and knowledge-gap requests behind this work are in the companion repo `ai-engineering-org-kit` (published alongside this one).
+The roles, charter, decision logs and knowledge-gap requests behind this work are in the companion repo [`ai-engineering-org-kit`](https://github.com/sketch386/ai-engineering-org-kit).
 
 ## Tests and evidence
 

@@ -1,6 +1,6 @@
 # Bench test plans
 
-These are **plans, not results.** They were written by the Verification & Test role in the companion repo [`ai-engineering-org-kit`](../../../ai-engineering-org-kit), reviewed by the Chief Engineer role, and approved or revised there. Results of what actually ran are in `docs/test_campaign_*_report.md` and `docs/bench_data/`.
+These are **plans, not results.** They were written by the Verification & Test role in the companion repo [`ai-engineering-org-kit`](https://github.com/sketch386/ai-engineering-org-kit), reviewed by the Chief Engineer role, and approved or revised there. Results of what actually ran are in `docs/test_campaign_*_report.md` and `docs/bench_data/`.
 
 | File | What it plans | Status in this snapshot |
 |---|---|---|
